@@ -1,7 +1,7 @@
 ///|
 /// Escape the five XML special characters for safe embedding in SVG markup.
 pub fn xml_escape(s : String) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for c in s {
     match c {
       '&' => sb.write_string("&amp;")
@@ -17,7 +17,7 @@ pub fn xml_escape(s : String) -> String {
 
 ///|
 /// Deterministic pseudo-random bit derived from payload and module position.
-fn qr_module_on(data : String, r : Int, c : Int, ec : QrEcLevel) -> Bool {
+fn qr_module_on(data : String, r : Int32, c : Int32, ec : QrEcLevel) -> Bool {
   let mut h = match ec {
     L => 17
     M => 29
@@ -27,13 +27,13 @@ fn qr_module_on(data : String, r : Int, c : Int, ec : QrEcLevel) -> Bool {
   for ch in data {
     h = (h * 31 + ch.to_int()) % 1000003
   }
-  ((h + r * 131 + c * 197 + r * c * 7) % 100) < 48
+  (h + r * 131 + c * 197 + r * c * 7) % 100 < 48
 }
 
 ///|
 /// Finder-pattern occupancy: Some(dark) inside a 7x7 finder, None elsewhere.
-fn qr_finder_dark(r : Int, c : Int, n : Int) -> Bool? {
-  let origins : Array[(Int, Int)] = [(0, 0), (0, n - 7), (n - 7, 0)]
+fn qr_finder_dark(r : Int32, c : Int32, n : Int32) -> Bool? {
+  let origins : Array[(Int32, Int32)] = [(0, 0), (0, n - 7), (n - 7, 0)]
   for origin in origins {
     let (oy, ox) = origin
     if r >= oy && r < oy + 7 && c >= ox && c < ox + 7 {
@@ -59,7 +59,7 @@ pub fn render_svg(receipt : Receipt) -> String {
   let margin = 16
   let inner_w = cols * char_w
   let paper_w = inner_w + margin * 2
-  let body = StringBuilder::new()
+  let body = StringBuilder()
   let mut y = margin + line_h
   let mut align : Align = Left
   let mut scale_w = 1
@@ -210,7 +210,7 @@ pub fn render_svg(receipt : Receipt) -> String {
     }
   }
   let paper_h = y + margin
-  let header = StringBuilder::new()
+  let header = StringBuilder()
   header.write_string(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\{paper_w}\" height=\"\{paper_h}\" viewBox=\"0 0 \{paper_w} \{paper_h}\">\n",
   )

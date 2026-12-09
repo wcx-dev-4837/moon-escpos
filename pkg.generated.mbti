@@ -1,0 +1,215 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wcx-dev-4837/moon-escpos"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn build_apparel_receipt(ApparelOrder, paper? : PaperWidth) -> Receipt
+
+pub fn bytes_to_hex(Bytes) -> String
+
+pub fn char_display_width(Char) -> Int32
+
+pub fn disassemble_escpos(Bytes) -> String
+
+pub fn display_width(String) -> Int32
+
+pub fn encode_escpos(Receipt) -> Bytes
+
+pub fn encode_init_sequence() -> Bytes
+
+pub fn encode_utf8(String) -> Bytes
+
+pub fn format_cents(Int32) -> String
+
+pub fn format_kv_line(String, String, Int32) -> Array[String]
+
+pub fn format_row3(String, String, String, Int32) -> Array[String]
+
+pub fn inspect_escpos(Bytes) -> Array[DecodedEvent]
+
+pub fn pad_text(String, Int32, Align) -> String
+
+pub fn receipt_from_json(@json.Json) -> Receipt raise ReceiptJsonError
+
+pub fn receipt_from_json_string(String) -> Receipt raise ReceiptJsonError
+
+pub fn receipt_to_json(Receipt) -> @json.Json
+
+pub fn receipt_to_json_string(Receipt) -> String
+
+pub fn render_svg(Receipt) -> String
+
+pub fn render_text(Receipt) -> String
+
+pub fn repeat_char(Char, Int32) -> String
+
+pub fn wrap_by_width(String, Int32) -> Array[String]
+
+pub fn xml_escape(String) -> String
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ReceiptJsonError {
+  InvalidReceiptJson(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Align {
+  Left
+  Center
+  Right
+}
+pub impl Show for Align
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ApparelItem {
+  sku : String
+  name : String
+  spec : String
+  qty : Int32
+  unit_price_cents : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ApparelOrder {
+  store_name : String
+  order_no : String
+  cashier : String
+  items : Array[ApparelItem]
+  discount_label : String
+  discount_cents : Int32
+  payment_method : String
+  return_url : String
+  ean13_code : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BarcodeSystem {
+  Ean13
+  Code128
+  Code39
+}
+pub impl Show for BarcodeSystem
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CutMode {
+  Full
+  Partial
+}
+pub impl Show for CutMode
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DecodedEvent {
+  EvInit
+  EvAlign(Align)
+  EvBold(Bool)
+  EvUnderline(UnderlineMode)
+  EvInvert(Bool)
+  EvScale(Int32, Int32)
+  EvFeed(Int32)
+  EvCut(CutMode)
+  EvBarcodeHeight(Int32)
+  EvBarcode(BarcodeSystem, String)
+  EvQrModel(Int32)
+  EvQrSize(Int32)
+  EvQrEc(QrEcLevel)
+  EvQrStore(String)
+  EvQrPrint
+  EvTextLine(String)
+  EvUnknown(Array[Int32])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PaperWidth {
+  Mm58
+  Mm80
+  Custom(Int32)
+}
+pub fn PaperWidth::columns(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QrEcLevel {
+  L
+  M
+  Q
+  H
+}
+pub impl Show for QrEcLevel
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Receipt {
+  paper : PaperWidth
+  ops : Array[ReceiptOp]
+}
+pub fn Receipt::columns(Self) -> Int32
+pub fn Receipt::encode_escpos(Self) -> Bytes
+pub fn Receipt::new(PaperWidth) -> Self
+pub fn Receipt::op_count(Self) -> Int32
+pub fn Receipt::operations(Self) -> ArrayView[ReceiptOp]
+pub fn Receipt::paper_width(Self) -> PaperWidth
+pub fn Receipt::render_svg(Self) -> String
+pub fn Receipt::render_text(Self) -> String
+pub fn Receipt::to_json(Self) -> @json.Json
+pub fn Receipt::to_json_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct ReceiptBuilder {
+  paper : PaperWidth
+  ops : Array[ReceiptOp]
+}
+pub fn ReceiptBuilder::align(Self, Align) -> Self
+pub fn ReceiptBuilder::barcode(Self, BarcodeSystem, String, height? : Int32) -> Self
+pub fn ReceiptBuilder::bold(Self, Bool) -> Self
+pub fn ReceiptBuilder::build(Self) -> Receipt
+pub fn ReceiptBuilder::center(Self) -> Self
+pub fn ReceiptBuilder::cut(Self, CutMode) -> Self
+pub fn ReceiptBuilder::divider(Self, Char) -> Self
+pub fn ReceiptBuilder::empty_line(Self) -> Self
+pub fn ReceiptBuilder::feed(Self, Int32) -> Self
+pub fn ReceiptBuilder::invert(Self, Bool) -> Self
+pub fn ReceiptBuilder::kv_line(Self, String, String) -> Self
+pub fn ReceiptBuilder::left(Self) -> Self
+pub fn ReceiptBuilder::new(PaperWidth) -> Self
+pub fn ReceiptBuilder::qrcode(Self, String, module_size? : Int32, ec? : QrEcLevel) -> Self
+pub fn ReceiptBuilder::reset_style(Self) -> Self
+pub fn ReceiptBuilder::right(Self) -> Self
+pub fn ReceiptBuilder::row3(Self, String, String, String) -> Self
+pub fn ReceiptBuilder::scale(Self, Int32, Int32) -> Self
+pub fn ReceiptBuilder::text_line(Self, String) -> Self
+pub fn ReceiptBuilder::underline(Self, UnderlineMode) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptOp {
+  Init
+  SetAlign(Align)
+  SetBold(Bool)
+  SetUnderline(UnderlineMode)
+  SetInvert(Bool)
+  SetScale(Int32, Int32)
+  ResetStyle
+  TextLine(String)
+  Divider(Char)
+  KvLine(String, String)
+  Row3(String, String, String)
+  Barcode(BarcodeSystem, String, Int32)
+  QrCode(String, Int32, QrEcLevel)
+  Feed(Int32)
+  Cut(CutMode)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnderlineMode {
+  NoUnderline
+  Single
+  Double
+}
+pub impl Show for UnderlineMode
+
+// Type aliases
+
+// Traits

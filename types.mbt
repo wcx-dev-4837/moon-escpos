@@ -7,12 +7,12 @@ pub(all) enum PaperWidth {
   /// 80mm thermal roll (typically 48 ASCII columns / 24 CJK columns)
   Mm80
   /// Custom character column count
-  Custom(Int)
-} derive(Show)
+  Custom(Int32)
+}
 
 ///|
 /// Return the printable single-width ASCII column capacity for a paper preset.
-pub fn PaperWidth::columns(self : PaperWidth) -> Int {
+pub fn PaperWidth::columns(self : PaperWidth) -> Int32 {
   match self {
     Mm58 => 32
     Mm80 => 48
@@ -27,7 +27,18 @@ pub(all) enum Align {
   Left
   Center
   Right
-} derive(Show)
+}
+
+///|
+pub impl Show for Align with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Left => "Left"
+      Center => "Center"
+      Right => "Right"
+    },
+  )
+}
 
 ///|
 /// Underline modes supported by ESC/POS (`ESC - n`).
@@ -36,7 +47,18 @@ pub(all) enum UnderlineMode {
   NoUnderline
   Single
   Double
-} derive(Show)
+}
+
+///|
+pub impl Show for UnderlineMode with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      NoUnderline => "NoUnderline"
+      Single => "Single"
+      Double => "Double"
+    },
+  )
+}
 
 ///|
 /// Paper cutter modes supported by ESC/POS (`GS V m`).
@@ -44,7 +66,17 @@ pub(all) enum UnderlineMode {
 pub(all) enum CutMode {
   Full
   Partial
-} derive(Show)
+}
+
+///|
+pub impl Show for CutMode with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Full => "Full"
+      Partial => "Partial"
+    },
+  )
+}
 
 ///|
 /// 1D barcode symbologies supported by ESC/POS (`GS k m`).
@@ -53,7 +85,18 @@ pub(all) enum BarcodeSystem {
   Ean13
   Code128
   Code39
-} derive(Show)
+}
+
+///|
+pub impl Show for BarcodeSystem with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Ean13 => "Ean13"
+      Code128 => "Code128"
+      Code39 => "Code39"
+    },
+  )
+}
 
 ///|
 /// QR code error correction levels: L (7%), M (15%), Q (25%), H (30%).
@@ -63,7 +106,19 @@ pub(all) enum QrEcLevel {
   M
   Q
   H
-} derive(Show)
+}
+
+///|
+pub impl Show for QrEcLevel with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      L => "L"
+      M => "M"
+      Q => "Q"
+      H => "H"
+    },
+  )
+}
 
 ///|
 /// Declarative intermediate representation (IR) node for a thermal receipt.
@@ -74,17 +129,17 @@ pub(all) enum ReceiptOp {
   SetBold(Bool)
   SetUnderline(UnderlineMode)
   SetInvert(Bool)
-  SetScale(Int, Int) // width_mul (1..=2), height_mul (1..=2)
+  SetScale(Int32, Int32) // width_mul (1..=2), height_mul (1..=2)
   ResetStyle
   TextLine(String)
   Divider(Char)
   KvLine(String, String)
   Row3(String, String, String) // (item/spec, quantity, amount)
-  Barcode(BarcodeSystem, String, Int) // (system, content, height in dots)
-  QrCode(String, Int, QrEcLevel) // (content, module size 1..=8, EC level)
-  Feed(Int)
+  Barcode(BarcodeSystem, String, Int32) // (system, content, height in dots)
+  QrCode(String, Int32, QrEcLevel) // (content, module size 1..=8, EC level)
+  Feed(Int32)
   Cut(CutMode)
-} derive(Show)
+}
 
 ///|
 /// Receipt document ready for ESC/POS encoding or virtual rendering.
@@ -92,23 +147,23 @@ pub(all) enum ReceiptOp {
 pub(all) struct Receipt {
   paper : PaperWidth
   ops : Array[ReceiptOp]
-} derive(Show)
+}
 
 ///|
 /// Create an initialized empty receipt for the given paper width.
 pub fn Receipt::new(paper : PaperWidth) -> Receipt {
-  { paper, ops: [Init] }
+  { paper, ops: [Init], }
 }
 
 ///|
 /// Printable single-width ASCII column capacity of this receipt's paper.
-pub fn Receipt::columns(self : Receipt) -> Int {
+pub fn Receipt::columns(self : Receipt) -> Int32 {
   self.paper.columns()
 }
 
 ///|
 /// Number of operation nodes currently in the receipt AST.
-pub fn Receipt::op_count(self : Receipt) -> Int {
+pub fn Receipt::op_count(self : Receipt) -> Int32 {
   self.ops.length()
 }
 
@@ -127,7 +182,7 @@ pub fn Receipt::operations(self : Receipt) -> ArrayView[ReceiptOp] {
 ///|
 /// Encode basic ESC/POS initialization command (`ESC @` = 0x1B 0x40) for M1 skeleton verification.
 pub fn encode_init_sequence() -> Bytes {
-  let buf = @buffer.new()
+  let buf = Buffer()
   buf.write_byte(b'\x1B')
   buf.write_byte(b'\x40')
   buf.to_bytes()

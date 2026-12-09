@@ -3,7 +3,7 @@
 /// output line has an exact display width of `receipt.columns() + 4`.
 pub fn render_text(receipt : Receipt) -> String {
   let cols = receipt.columns()
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   let border = "+" + repeat_char('-', cols + 2) + "+\n"
   sb.write_string(border)
   let mut align : Align = Left
@@ -75,7 +75,7 @@ pub fn render_text(receipt : Receipt) -> String {
       Cut(mode) => {
         match mode {
           Partial => {
-            let inner = StringBuilder::new()
+            let inner = StringBuilder()
             for i in 0..<(cols + 2) {
               inner.write_char(if i % 2 == 0 { '-' } else { ' ' })
             }
