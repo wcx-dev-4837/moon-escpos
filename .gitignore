@@ -1,0 +1,6 @@
+target/
+_build/
+.mooncakes/
+*.wasm
+.DS_Store
+Thumbs.db
