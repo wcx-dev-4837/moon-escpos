@@ -1,0 +1,177 @@
+///|
+/// Chainable fluent builder producing a declarative `Receipt` IR document.
+pub struct ReceiptBuilder {
+  paper : PaperWidth
+  ops : Array[ReceiptOp]
+} derive(Show, Eq)
+
+///|
+/// Start a new builder for the given paper width (emits `Init` first).
+pub fn ReceiptBuilder::new(paper : PaperWidth) -> ReceiptBuilder {
+  { paper, ops: [Init] }
+}
+
+///|
+fn ReceiptBuilder::push(self : ReceiptBuilder, op : ReceiptOp) -> ReceiptBuilder {
+  self.ops.push(op)
+  self
+}
+
+///|
+/// Set horizontal alignment for subsequent text.
+pub fn ReceiptBuilder::align(self : ReceiptBuilder, a : Align) -> ReceiptBuilder {
+  self.push(SetAlign(a))
+}
+
+///|
+/// Shorthand for left alignment.
+pub fn ReceiptBuilder::left(self : ReceiptBuilder) -> ReceiptBuilder {
+  self.align(Left)
+}
+
+///|
+/// Shorthand for center alignment.
+pub fn ReceiptBuilder::center(self : ReceiptBuilder) -> ReceiptBuilder {
+  self.align(Center)
+}
+
+///|
+/// Shorthand for right alignment.
+pub fn ReceiptBuilder::right(self : ReceiptBuilder) -> ReceiptBuilder {
+  self.align(Right)
+}
+
+///|
+/// Toggle bold printing.
+pub fn ReceiptBuilder::bold(self : ReceiptBuilder, on : Bool) -> ReceiptBuilder {
+  self.push(SetBold(on))
+}
+
+///|
+/// Set underline mode.
+pub fn ReceiptBuilder::underline(
+  self : ReceiptBuilder,
+  mode : UnderlineMode,
+) -> ReceiptBuilder {
+  self.push(SetUnderline(mode))
+}
+
+///|
+/// Toggle black-on-white inverted printing.
+pub fn ReceiptBuilder::invert(self : ReceiptBuilder, on : Bool) -> ReceiptBuilder {
+  self.push(SetInvert(on))
+}
+
+///|
+/// Set character scale multipliers (each clamped to 1..=2).
+pub fn ReceiptBuilder::scale(
+  self : ReceiptBuilder,
+  width_mul : Int,
+  height_mul : Int,
+) -> ReceiptBuilder {
+  let w = if width_mul < 1 { 1 } else if width_mul > 2 { 2 } else { width_mul }
+  let h = if height_mul < 1 {
+    1
+  } else if height_mul > 2 {
+    2
+  } else {
+    height_mul
+  }
+  self.push(SetScale(w, h))
+}
+
+///|
+/// Reset all style attributes to printer defaults.
+pub fn ReceiptBuilder::reset_style(self : ReceiptBuilder) -> ReceiptBuilder {
+  self.push(ResetStyle)
+}
+
+///|
+/// Append a plain text line.
+pub fn ReceiptBuilder::text_line(
+  self : ReceiptBuilder,
+  text : String,
+) -> ReceiptBuilder {
+  self.push(TextLine(text))
+}
+
+///|
+/// Append an empty line.
+pub fn ReceiptBuilder::empty_line(self : ReceiptBuilder) -> ReceiptBuilder {
+  self.push(TextLine(""))
+}
+
+///|
+/// Append a full-width divider made of the given character.
+pub fn ReceiptBuilder::divider(self : ReceiptBuilder, c : Char) -> ReceiptBuilder {
+  self.push(Divider(c))
+}
+
+///|
+/// Append a key/value line laid out across the paper width.
+pub fn ReceiptBuilder::kv_line(
+  self : ReceiptBuilder,
+  left : String,
+  right : String,
+) -> ReceiptBuilder {
+  self.push(KvLine(left, right))
+}
+
+///|
+/// Append a 3-column retail detail row (item/spec, qty, amount).
+pub fn ReceiptBuilder::row3(
+  self : ReceiptBuilder,
+  name : String,
+  qty : String,
+  price : String,
+) -> ReceiptBuilder {
+  self.push(Row3(name, qty, price))
+}
+
+///|
+/// Append a 1D barcode with optional height in dots (default 64, clamped to 1..=255).
+pub fn ReceiptBuilder::barcode(
+  self : ReceiptBuilder,
+  system : BarcodeSystem,
+  data : String,
+  height~ : Int = 64,
+) -> ReceiptBuilder {
+  let h = if height < 1 { 1 } else if height > 255 { 255 } else { height }
+  self.push(Barcode(system, data, h))
+}
+
+///|
+/// Append a QR code (default module_size=6 clamped to 1..=8, default ec=M).
+pub fn ReceiptBuilder::qrcode(
+  self : ReceiptBuilder,
+  data : String,
+  module_size~ : Int = 6,
+  ec~ : QrEcLevel = M,
+) -> ReceiptBuilder {
+  let size = if module_size < 1 {
+    1
+  } else if module_size > 8 {
+    8
+  } else {
+    module_size
+  }
+  self.push(QrCode(data, size, ec))
+}
+
+///|
+/// Feed `n` blank lines (negative counts treated as 0).
+pub fn ReceiptBuilder::feed(self : ReceiptBuilder, n : Int) -> ReceiptBuilder {
+  self.push(Feed(if n < 0 { 0 } else { n }))
+}
+
+///|
+/// Cut the paper.
+pub fn ReceiptBuilder::cut(self : ReceiptBuilder, mode : CutMode) -> ReceiptBuilder {
+  self.push(Cut(mode))
+}
+
+///|
+/// Finalize into an immutable `Receipt` document (clones operation buffer).
+pub fn ReceiptBuilder::build(self : ReceiptBuilder) -> Receipt {
+  { paper: self.paper, ops: self.ops.copy() }
+}
