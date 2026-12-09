@@ -1,0 +1,253 @@
+///|
+fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
+  if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+///|
+/// Pure UTF-8 encoding of a string's Unicode scalar values (1..4 bytes each).
+pub fn encode_utf8(s : String) -> Bytes {
+  let buf = @buffer.new()
+  for c in s {
+    let cp = c.to_int()
+    if cp <= 0x7F {
+      buf.write_byte(cp.to_byte())
+    } else if cp <= 0x7FF {
+      buf.write_byte((0xC0 | (cp >> 6)).to_byte())
+      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
+    } else if cp <= 0xFFFF {
+      buf.write_byte((0xE0 | (cp >> 12)).to_byte())
+      buf.write_byte((0x80 | ((cp >> 6) & 0x3F)).to_byte())
+      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
+    } else {
+      buf.write_byte((0xF0 | (cp >> 18)).to_byte())
+      buf.write_byte((0x80 | ((cp >> 12) & 0x3F)).to_byte())
+      buf.write_byte((0x80 | ((cp >> 6) & 0x3F)).to_byte())
+      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
+    }
+  }
+  buf.to_bytes()
+}
+
+///|
+fn hex_digit(nibble : Int) -> Char {
+  match nibble & 0xF {
+    0 => '0'
+    1 => '1'
+    2 => '2'
+    3 => '3'
+    4 => '4'
+    5 => '5'
+    6 => '6'
+    7 => '7'
+    8 => '8'
+    9 => '9'
+    10 => 'A'
+    11 => 'B'
+    12 => 'C'
+    13 => 'D'
+    14 => 'E'
+    _ => 'F'
+  }
+}
+
+///|
+/// Uppercase space-separated hex dump of bytes ("1B 40"); empty input yields "".
+pub fn bytes_to_hex(data : Bytes) -> String {
+  let sb = StringBuilder::new()
+  for i, b in data {
+    if i > 0 {
+      sb.write_char(' ')
+    }
+    let v = b.to_int()
+    sb.write_char(hex_digit(v >> 4))
+    sb.write_char(hex_digit(v))
+  }
+  sb.to_string()
+}
+
+///|
+fn write_text_line(buf : @buffer.Buffer, line : String) -> Unit {
+  for b in encode_utf8(line) {
+    buf.write_byte(b)
+  }
+  buf.write_byte(b'\x0A')
+}
+
+///|
+fn write_raw(buf : @buffer.Buffer, data : Bytes) -> Unit {
+  for b in data {
+    buf.write_byte(b)
+  }
+}
+
+///|
+/// Compile a declarative receipt IR into an ESC/POS byte stream.
+pub fn encode_escpos(receipt : Receipt) -> Bytes {
+  let buf = @buffer.new()
+  let cols = receipt.columns()
+  let mut current_scale_w = 1
+  let mut effective_cols = cols
+  for op in receipt.operations() {
+    match op {
+      Init => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x40')
+      }
+      SetAlign(a) => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x61')
+        buf.write_byte(
+          match a {
+            Left => b'\x00'
+            Center => b'\x01'
+            Right => b'\x02'
+          },
+        )
+      }
+      SetBold(on) => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x45')
+        buf.write_byte(if on { b'\x01' } else { b'\x00' })
+      }
+      SetUnderline(mode) => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x2D')
+        buf.write_byte(
+          match mode {
+            NoUnderline => b'\x00'
+            Single => b'\x01'
+            Double => b'\x02'
+          },
+        )
+      }
+      SetInvert(on) => {
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x42')
+        buf.write_byte(if on { b'\x01' } else { b'\x00' })
+      }
+      SetScale(w, h) => {
+        let cw = clamp_int(w, 1, 8)
+        let ch = clamp_int(h, 1, 8)
+        current_scale_w = cw
+        effective_cols = if cols / current_scale_w < 1 {
+          1
+        } else {
+          cols / current_scale_w
+        }
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x21')
+        buf.write_byte((((cw - 1) << 4) | (ch - 1)).to_byte())
+      }
+      ResetStyle => {
+        current_scale_w = 1
+        effective_cols = cols
+        write_raw(
+          buf,
+          b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
+        )
+      }
+      TextLine(s) =>
+        for line in wrap_by_width(s, effective_cols) {
+          write_text_line(buf, line)
+        }
+      Divider(c) => {
+        let cw = char_display_width(c)
+        let repeat_n = if cw > 1 {
+          if effective_cols / cw < 1 { 1 } else { effective_cols / cw }
+        } else {
+          effective_cols
+        }
+        write_text_line(buf, repeat_char(c, repeat_n))
+      }
+      KvLine(l, r) =>
+        for line in format_kv_line(l, r, effective_cols) {
+          write_text_line(buf, line)
+        }
+      Row3(n, q, p) =>
+        for line in format_row3(n, q, p, effective_cols) {
+          write_text_line(buf, line)
+        }
+      Barcode(sys, data, h) => {
+        let height = clamp_int(h, 1, 255)
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x68')
+        buf.write_byte(height.to_byte())
+        let m = match sys {
+          Ean13 => 67
+          Code39 => 69
+          Code128 => 73
+        }
+        let payload = match sys {
+          Code128 => {
+            let mut starts_with_brace = false
+            for c in data {
+              starts_with_brace = c == '{'
+              break
+            }
+            if starts_with_brace { data } else { "{B" + data }
+          }
+          _ => data
+        }
+        let payload_bytes = encode_utf8(payload)
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x6B')
+        buf.write_byte(m.to_byte())
+        buf.write_byte(payload_bytes.length().to_byte())
+        write_raw(buf, payload_bytes)
+      }
+      QrCode(data, size, ec) => {
+        let s = clamp_int(size, 1, 8)
+        // Fn 165: select QR model 2
+        write_raw(buf, b"\x1D\x28\x6B\x04\x00\x31\x41\x32\x00")
+        // Fn 167: module size
+        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x43")
+        buf.write_byte(s.to_byte())
+        // Fn 169: error correction level
+        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x45")
+        buf.write_byte(
+          match ec {
+            L => b'\x30'
+            M => b'\x31'
+            Q => b'\x32'
+            H => b'\x33'
+          },
+        )
+        // Fn 180: store data (pL pH cover cn/fn/m + payload)
+        let payload_bytes = encode_utf8(data)
+        let total = payload_bytes.length() + 3
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x28')
+        buf.write_byte(b'\x6B')
+        buf.write_byte((total & 0xFF).to_byte())
+        buf.write_byte(((total >> 8) & 0xFF).to_byte())
+        write_raw(buf, b"\x31\x50\x30")
+        write_raw(buf, payload_bytes)
+        // Fn 181: print stored symbol
+        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x51\x30")
+      }
+      Feed(n) =>
+        if n > 0 {
+          buf.write_byte(b'\x1B')
+          buf.write_byte(b'\x64')
+          buf.write_byte(clamp_int(n, 1, 255).to_byte())
+        }
+      Cut(mode) => {
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x56')
+        buf.write_byte(
+          match mode {
+            Full => b'\x00'
+            Partial => b'\x01'
+          },
+        )
+      }
+    }
+  }
+  buf.to_bytes()
+}
+
+///|
+/// Compile this receipt into an ESC/POS byte stream.
+pub fn Receipt::encode_escpos(self : Receipt) -> Bytes {
+  encode_escpos(self)
+}
