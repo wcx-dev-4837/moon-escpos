@@ -120,9 +120,10 @@ test "inspect qr model size ec store print" {
 
 ///|
 test "inspect qr all ec levels and cjk store" {
-  for (ec, level) in [(L, L), (M, M), (Q, Q), (H, H)] {
+  let levels : Array[QrEcLevel] = [QrEcLevel::L, M, Q, H]
+  for ec in levels {
     let events = ops_events(Mm80, [QrCode("中文", 3, ec)])
-    assert_eq(events[3], EvQrEc(level))
+    assert_eq(events[3], EvQrEc(ec))
     assert_eq(events[4], EvQrStore("中文"))
   }
 }

@@ -1,9 +1,10 @@
 ///|
 /// Chainable fluent builder producing a declarative `Receipt` IR document.
+#derive(Eq, Debug)
 pub struct ReceiptBuilder {
   paper : PaperWidth
   ops : Array[ReceiptOp]
-} derive(Show, Eq)
+}
 
 ///|
 /// Start a new builder for the given paper width (emits `Init` first).
