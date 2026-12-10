@@ -1,0 +1,311 @@
+///|
+fn ops_events(paper : PaperWidth, ops : Array[ReceiptOp]) -> Array[DecodedEvent] {
+  let all_ops : Array[ReceiptOp] = [Init]
+  for op in ops {
+    all_ops.push(op)
+  }
+  inspect_escpos(encode_escpos({ paper, ops: all_ops }))
+}
+
+///|
+test "inspect init" {
+  assert_eq(inspect_escpos(b"\x1B\x40"), [EvInit])
+  assert_eq(inspect_escpos(b""), [])
+}
+
+///|
+test "inspect align variants" {
+  assert_eq(ops_events(Mm80, [SetAlign(Left)]), [EvInit, EvAlign(Left)])
+  assert_eq(ops_events(Mm80, [SetAlign(Center)]), [EvInit, EvAlign(Center)])
+  assert_eq(ops_events(Mm80, [SetAlign(Right)]), [EvInit, EvAlign(Right)])
+  // out-of-range n falls back to Right
+  assert_eq(inspect_escpos(b"\x1B\x61\x09"), [EvAlign(Right)])
+}
+
+///|
+test "inspect bold on off" {
+  assert_eq(ops_events(Mm80, [SetBold(true)]), [EvInit, EvBold(true)])
+  assert_eq(ops_events(Mm80, [SetBold(false)]), [EvInit, EvBold(false)])
+  assert_eq(inspect_escpos(b"\x1B\x45\x30"), [EvBold(true)])
+}
+
+///|
+test "inspect underline modes" {
+  assert_eq(
+    ops_events(Mm80, [SetUnderline(NoUnderline)]),
+    [EvInit, EvUnderline(NoUnderline)],
+  )
+  assert_eq(
+    ops_events(Mm80, [SetUnderline(Single)]),
+    [EvInit, EvUnderline(Single)],
+  )
+  assert_eq(
+    ops_events(Mm80, [SetUnderline(Double)]),
+    [EvInit, EvUnderline(Double)],
+  )
+  assert_eq(inspect_escpos(b"\x1B\x2D\x07"), [EvUnderline(Double)])
+}
+
+///|
+test "inspect invert toggle" {
+  assert_eq(ops_events(Mm80, [SetInvert(true)]), [EvInit, EvInvert(true)])
+  assert_eq(ops_events(Mm80, [SetInvert(false)]), [EvInit, EvInvert(false)])
+}
+
+///|
+test "inspect scale multipliers" {
+  assert_eq(ops_events(Mm80, [SetScale(1, 1)]), [EvInit, EvScale(1, 1)])
+  assert_eq(ops_events(Mm80, [SetScale(2, 2)]), [EvInit, EvScale(2, 2)])
+  assert_eq(inspect_escpos(b"\x1D\x21\x77"), [EvScale(8, 8)])
+}
+
+///|
+test "inspect feed lines" {
+  assert_eq(ops_events(Mm80, [Feed(3)]), [EvInit, EvFeed(3)])
+  assert_eq(inspect_escpos(b"\x1B\x64\xFF"), [EvFeed(255)])
+}
+
+///|
+test "inspect cut modes" {
+  assert_eq(ops_events(Mm80, [Cut(Full)]), [EvInit, EvCut(Full)])
+  assert_eq(ops_events(Mm80, [Cut(Partial)]), [EvInit, EvCut(Partial)])
+  assert_eq(inspect_escpos(b"\x1D\x56\x42"), [EvCut(Partial)])
+}
+
+///|
+test "inspect barcode height" {
+  assert_eq(inspect_escpos(b"\x1D\x68\x50"), [EvBarcodeHeight(80)])
+  assert_eq(inspect_escpos(b"\x1D\x68\xFF"), [EvBarcodeHeight(255)])
+}
+
+///|
+test "inspect barcode ean13 payload" {
+  let events = ops_events(Mm80, [Barcode(Ean13, "6901234567892", 80)])
+  assert_eq(
+    events,
+    [EvInit, EvBarcodeHeight(80), EvBarcode(Ean13, "6901234567892")],
+  )
+}
+
+///|
+test "inspect barcode code39 payload" {
+  let events = ops_events(Mm80, [Barcode(Code39, "MOON", 64)])
+  assert_eq(events, [EvInit, EvBarcodeHeight(64), EvBarcode(Code39, "MOON")])
+}
+
+///|
+test "inspect barcode code128 keeps code set prefix" {
+  let events = ops_events(Mm80, [Barcode(Code128, "MOON-001", 64)])
+  assert_eq(
+    events,
+    [EvInit, EvBarcodeHeight(64), EvBarcode(Code128, "{BMOON-001")],
+  )
+}
+
+///|
+test "inspect qr model size ec store print" {
+  let events = ops_events(Mm80, [QrCode("https://example.com/r/1", 6, M)])
+  assert_eq(
+    events,
+    [
+      EvInit,
+      EvQrModel(2),
+      EvQrSize(6),
+      EvQrEc(M),
+      EvQrStore("https://example.com/r/1"),
+      EvQrPrint,
+    ],
+  )
+}
+
+///|
+test "inspect qr all ec levels and cjk store" {
+  for (ec, level) in [(L, L), (M, M), (Q, Q), (H, H)] {
+    let events = ops_events(Mm80, [QrCode("中文", 3, ec)])
+    assert_eq(events[3], EvQrEc(level))
+    assert_eq(events[4], EvQrStore("中文"))
+  }
+}
+
+///|
+test "inspect text lines ascii cjk and empty" {
+  assert_eq(
+    ops_events(Mm80, [TextLine("Hello"), TextLine(""), TextLine("月光服饰")]),
+    [EvInit, EvTextLine("Hello"), EvTextLine(""), EvTextLine("月光服饰")],
+  )
+}
+
+///|
+test "inspect trailing text without final line feed" {
+  assert_eq(inspect_escpos(encode_utf8("tail")), [EvTextLine("tail")])
+  assert_eq(
+    inspect_escpos(b"\x1B\x40" + encode_utf8("tail")),
+    [EvInit, EvTextLine("tail")],
+  )
+}
+
+///|
+test "closed loop chinese apparel receipt roundtrip" {
+  let receipt = ReceiptBuilder::new(Mm80)
+    .center()
+    .bold(true)
+    .scale(2, 2)
+    .text_line("月光服饰")
+    .reset_style()
+    .center()
+    .text_line("MOON APPAREL")
+    .left()
+    .divider('-')
+    .row3("卫衣", "x1", "299.00")
+    .row3("牛仔裤", "x2", "398.00")
+    .kv_line("合计", "697.00")
+    .barcode(Code128, "MOON-001", height=80)
+    .qrcode("https://example.com/r/1", module_size=6, ec=M)
+    .feed(3)
+    .cut(Partial)
+    .build()
+  let events = inspect_escpos(receipt.encode_escpos())
+  let expected : Array[DecodedEvent] = [
+    EvInit,
+    EvAlign(Center),
+    EvBold(true),
+    EvScale(2, 2),
+    EvTextLine("月光服饰"),
+    EvAlign(Left),
+    EvBold(false),
+    EvUnderline(NoUnderline),
+    EvInvert(false),
+    EvScale(1, 1),
+    EvAlign(Center),
+    EvTextLine("MOON APPAREL"),
+    EvAlign(Left),
+    EvTextLine(repeat_char('-', 48)),
+  ]
+  for line in format_row3("卫衣", "x1", "299.00", 48) {
+    expected.push(EvTextLine(line))
+  }
+  for line in format_row3("牛仔裤", "x2", "398.00", 48) {
+    expected.push(EvTextLine(line))
+  }
+  for line in format_kv_line("合计", "697.00", 48) {
+    expected.push(EvTextLine(line))
+  }
+  expected.push(EvBarcodeHeight(80))
+  expected.push(EvBarcode(Code128, "{BMOON-001"))
+  expected.push(EvQrModel(2))
+  expected.push(EvQrSize(6))
+  expected.push(EvQrEc(M))
+  expected.push(EvQrStore("https://example.com/r/1"))
+  expected.push(EvQrPrint)
+  expected.push(EvFeed(3))
+  expected.push(EvCut(Partial))
+  assert_eq(events, expected)
+}
+
+///|
+test "disassemble readable log lines" {
+  let receipt = ReceiptBuilder::new(Mm80)
+    .center()
+    .text_line("你好")
+    .barcode(Code128, "MOON-001", height=80)
+    .qrcode("https://example.com/r/1", module_size=6, ec=M)
+    .cut(Partial)
+    .build()
+  let log = disassemble_escpos(receipt.encode_escpos())
+  let expected = StringBuilder::new()
+  expected.write_string("INIT\n")
+  expected.write_string("ALIGN Center\n")
+  expected.write_string("TEXT \"你好\"\n")
+  expected.write_string("BARCODE_HEIGHT 80\n")
+  expected.write_string("BARCODE Code128 \"{BMOON-001\"\n")
+  expected.write_string("QR_MODEL 2\n")
+  expected.write_string("QR_SIZE 6\n")
+  expected.write_string("QR_EC M\n")
+  expected.write_string("QR_STORE \"https://example.com/r/1\"\n")
+  expected.write_string("QR_PRINT\n")
+  expected.write_string("CUT Partial\n")
+  assert_eq(log, expected.to_string())
+}
+
+///|
+test "disassemble unknown bytes as hex" {
+  assert_eq(disassemble_escpos(b"\x1B\x5A"), "UNKNOWN [1B 5A]\n")
+  assert_eq(disassemble_escpos(b""), "")
+}
+
+///|
+test "truncated escape sequences yield unknown without panic" {
+  assert_eq(inspect_escpos(b"\x1B"), [EvUnknown([0x1B])])
+  assert_eq(inspect_escpos(b"\x1B\x61"), [EvUnknown([0x1B, 0x61])])
+  assert_eq(inspect_escpos(b"\x1D"), [EvUnknown([0x1D])])
+  assert_eq(inspect_escpos(b"\x1D\x21"), [EvUnknown([0x1D, 0x21])])
+  assert_eq(
+    inspect_escpos(b"\x1B\x40\x1B\x45"),
+    [EvInit, EvUnknown([0x1B, 0x45])],
+  )
+}
+
+///|
+test "unknown escape opcode consumes prefix only" {
+  assert_eq(
+    inspect_escpos(b"\x1B\x5A\x1B\x40"),
+    [EvUnknown([0x1B, 0x5A]), EvInit],
+  )
+  assert_eq(
+    inspect_escpos(b"\x1D\x7A\x1D\x56\x01"),
+    [EvUnknown([0x1D, 0x7A]), EvCut(Partial)],
+  )
+}
+
+///|
+test "truncated barcode framing yields unknown" {
+  // header only
+  assert_eq(inspect_escpos(b"\x1D\x6B\x49"), [EvUnknown([0x1D, 0x6B, 0x49])])
+  // declared length exceeds remaining payload
+  assert_eq(
+    inspect_escpos(b"\x1D\x6B\x49\x05\x41\x42"),
+    [EvUnknown([0x1D, 0x6B, 0x49, 0x05, 0x41, 0x42])],
+  )
+  // unsupported symbology m
+  assert_eq(
+    inspect_escpos(b"\x1D\x6B\x04\x01\x41"),
+    [EvUnknown([0x1D, 0x6B, 0x04, 0x01, 0x41])],
+  )
+}
+
+///|
+test "truncated and malformed qr subcommands yield unknown" {
+  // missing pL/pH/fn bytes
+  assert_eq(
+    inspect_escpos(b"\x1D\x28\x6B\x03\x00"),
+    [EvUnknown([0x1D, 0x28, 0x6B, 0x03, 0x00])],
+  )
+  // total declares more bytes than remain
+  assert_eq(
+    inspect_escpos(b"\x1D\x28\x6B\x05\x00\x31\x50\x30"),
+    [EvUnknown([0x1D, 0x28, 0x6B, 0x05, 0x00, 0x31, 0x50, 0x30])],
+  )
+  // total < 2
+  assert_eq(
+    inspect_escpos(b"\x1D\x28\x6B\x01\x00\x31"),
+    [EvUnknown([0x1D, 0x28, 0x6B, 0x01, 0x00, 0x31])],
+  )
+  // unknown fn with well-formed framing consumes exactly the frame
+  assert_eq(
+    inspect_escpos(b"\x1D\x28\x6B\x03\x00\x31\x7F\x30\x1B\x40"),
+    [EvUnknown([0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x7F, 0x30]), EvInit],
+  )
+  // GS ( with wrong family byte: 1D 28 is unknown prefix, 3F ('?') is parsed as text before 1B 40
+  assert_eq(
+    inspect_escpos(b"\x1D\x28\x3F\x1B\x40"),
+    [EvUnknown([0x1D, 0x28]), EvTextLine("?"), EvInit],
+  )
+}
+
+///|
+test "text run stops before embedded escape prefix" {
+  assert_eq(
+    inspect_escpos(encode_utf8("ab") + b"\x1B\x40" + encode_utf8("cd\n")),
+    [EvTextLine("ab"), EvInit, EvTextLine("cd")],
+  )
+}

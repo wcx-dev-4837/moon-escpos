@@ -1,0 +1,269 @@
+///|
+/// Semantic event recovered from an ESC/POS byte stream by the disassembler.
+pub(all) enum DecodedEvent {
+  EvInit
+  EvAlign(Align)
+  EvBold(Bool)
+  EvUnderline(UnderlineMode)
+  EvInvert(Bool)
+  EvScale(Int, Int)
+  EvFeed(Int)
+  EvCut(CutMode)
+  EvBarcodeHeight(Int)
+  EvBarcode(BarcodeSystem, String)
+  EvQrModel(Int)
+  EvQrSize(Int)
+  EvQrEc(QrEcLevel)
+  EvQrStore(String)
+  EvQrPrint
+  EvTextLine(String)
+  EvUnknown(Array[Int])
+} derive(Show, Eq)
+
+///|
+fn decode_unknown(data : Bytes, start : Int, end_ : Int) -> DecodedEvent {
+  let bytes : Array[Int] = []
+  for i in start..<end_ {
+    bytes.push(data[i].to_int())
+  }
+  EvUnknown(bytes)
+}
+
+///|
+fn barcode_system_of(m : Int) -> BarcodeSystem? {
+  match m {
+    67 => Some(Ean13)
+    69 => Some(Code39)
+    73 => Some(Code128)
+    _ => None
+  }
+}
+
+///|
+/// Decode a GS ( k QR subcommand starting at `i` (data[i] == 0x1D).
+/// Returns the event and the index just past the consumed sequence.
+fn decode_qr_command(data : Bytes, i : Int) -> (DecodedEvent, Int) {
+  let n = data.length()
+  if i + 7 >= n {
+    return (decode_unknown(data, i, n), n)
+  }
+  let total = data[i + 3].to_int() | (data[i + 4].to_int() << 8)
+  let end_ = i + 5 + total
+  if total < 2 || end_ > n {
+    return (decode_unknown(data, i, n), n)
+  }
+  let fn_byte = data[i + 6].to_int()
+  let event = match fn_byte {
+    0x41 =>
+      if total == 4 {
+        EvQrModel(data[i + 7].to_int() - 48)
+      } else {
+        decode_unknown(data, i, end_)
+      }
+    0x43 =>
+      if total == 3 {
+        EvQrSize(data[i + 7].to_int())
+      } else {
+        decode_unknown(data, i, end_)
+      }
+    0x45 =>
+      if total == 3 {
+        EvQrEc(
+          match data[i + 7].to_int() {
+            0x30 => L
+            0x31 => M
+            0x32 => Q
+            _ => H
+          },
+        )
+      } else {
+        decode_unknown(data, i, end_)
+      }
+    0x50 =>
+      if total >= 3 && data[i + 7] == b'\x30' {
+        EvQrStore(@utf8.decode_lossy(data[i + 8:end_]))
+      } else {
+        decode_unknown(data, i, end_)
+      }
+    0x51 =>
+      if total == 3 {
+        EvQrPrint
+      } else {
+        decode_unknown(data, i, end_)
+      }
+    _ => decode_unknown(data, i, end_)
+  }
+  (event, end_)
+}
+
+///|
+/// Disassemble an ESC/POS byte stream into semantic events.
+/// Malformed or truncated sequences become `EvUnknown` without panicking.
+pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
+  let events : Array[DecodedEvent] = []
+  let n = data.length()
+  let mut i = 0
+  while i < n {
+    let b = data[i]
+    if b == b'\x1B' {
+      if i + 1 >= n {
+        events.push(decode_unknown(data, i, n))
+        i = n
+        continue
+      }
+      let cmd = data[i + 1]
+      if cmd == b'\x40' {
+        events.push(EvInit)
+        i += 2
+        continue
+      }
+      if i + 2 >= n {
+        events.push(decode_unknown(data, i, n))
+        i = n
+        continue
+      }
+      let arg = data[i + 2].to_int()
+      match cmd {
+        b'\x61' =>
+          events.push(
+            EvAlign(
+              match arg {
+                0 => Left
+                1 => Center
+                _ => Right
+              },
+            ),
+          )
+        b'\x45' => events.push(EvBold(arg != 0))
+        b'\x2D' =>
+          events.push(
+            EvUnderline(
+              match arg {
+                0 => NoUnderline
+                1 => Single
+                _ => Double
+              },
+            ),
+          )
+        b'\x64' => events.push(EvFeed(arg))
+        _ => {
+          events.push(decode_unknown(data, i, i + 2))
+          i += 2
+          continue
+        }
+      }
+      i += 3
+      continue
+    }
+    if b == b'\x1D' {
+      if i + 1 >= n {
+        events.push(decode_unknown(data, i, n))
+        i = n
+        continue
+      }
+      let cmd = data[i + 1]
+      if cmd == b'\x28' {
+        if i + 2 < n && data[i + 2] == b'\x6B' {
+          let (event, next) = decode_qr_command(data, i)
+          events.push(event)
+          i = next
+        } else {
+          events.push(decode_unknown(data, i, i + 2))
+          i += 2
+        }
+        continue
+      }
+      if cmd == b'\x6B' {
+        if i + 3 >= n {
+          events.push(decode_unknown(data, i, n))
+          i = n
+          continue
+        }
+        let m = data[i + 2].to_int()
+        let len = data[i + 3].to_int()
+        let payload_end = i + 4 + len
+        match barcode_system_of(m) {
+          Some(sys) if payload_end <= n => {
+            events.push(EvBarcode(sys, @utf8.decode_lossy(data[i + 4:payload_end])))
+            i = payload_end
+          }
+          _ => {
+            events.push(decode_unknown(data, i, n))
+            i = n
+          }
+        }
+        continue
+      }
+      if i + 2 >= n {
+        events.push(decode_unknown(data, i, n))
+        i = n
+        continue
+      }
+      let arg = data[i + 2].to_int()
+      match cmd {
+        b'\x42' => events.push(EvInvert(arg != 0))
+        b'\x21' => events.push(EvScale(((arg >> 4) & 0xF) + 1, (arg & 0xF) + 1))
+        b'\x56' => events.push(EvCut(if arg == 0 { Full } else { Partial }))
+        b'\x68' => events.push(EvBarcodeHeight(arg))
+        _ => {
+          events.push(decode_unknown(data, i, i + 2))
+          i += 2
+          continue
+        }
+      }
+      i += 3
+      continue
+    }
+    // Text run: consume up to LF, stopping before any embedded escape prefix.
+    let mut j = i
+    while j < n && data[j] != b'\x0A' && data[j] != b'\x1B' && data[j] != b'\x1D' {
+      j += 1
+    }
+    if j > i {
+      events.push(EvTextLine(@utf8.decode_lossy(data[i:j])))
+      i = j
+    }
+    if i < n && data[i] == b'\x0A' {
+      if j == i {
+        events.push(EvTextLine(""))
+      }
+      i += 1
+    }
+  }
+  events
+}
+
+///|
+/// Human-readable multi-line disassembly log, one event per line.
+pub fn disassemble_escpos(data : Bytes) -> String {
+  let sb = StringBuilder::new()
+  for event in inspect_escpos(data) {
+    match event {
+      EvInit => sb.write_string("INIT")
+      EvAlign(a) => sb.write_string("ALIGN \{a}")
+      EvBold(on) => sb.write_string("BOLD \{on}")
+      EvUnderline(mode) => sb.write_string("UNDERLINE \{mode}")
+      EvInvert(on) => sb.write_string("INVERT \{on}")
+      EvScale(w, h) => sb.write_string("SCALE \{w}x\{h}")
+      EvFeed(lines) => sb.write_string("FEED \{lines}")
+      EvCut(mode) => sb.write_string("CUT \{mode}")
+      EvBarcodeHeight(h) => sb.write_string("BARCODE_HEIGHT \{h}")
+      EvBarcode(sys, payload) => sb.write_string("BARCODE \{sys} \"\{payload}\"")
+      EvQrModel(model) => sb.write_string("QR_MODEL \{model}")
+      EvQrSize(size) => sb.write_string("QR_SIZE \{size}")
+      EvQrEc(level) => sb.write_string("QR_EC \{level}")
+      EvQrStore(payload) => sb.write_string("QR_STORE \"\{payload}\"")
+      EvQrPrint => sb.write_string("QR_PRINT")
+      EvTextLine(line) => sb.write_string("TEXT \"\{line}\"")
+      EvUnknown(bytes) => {
+        let buf = @buffer.new()
+        for v in bytes {
+          buf.write_byte(v.to_byte())
+        }
+        sb.write_string("UNKNOWN [\{bytes_to_hex(buf.to_bytes())}]")
+      }
+    }
+    sb.write_char('\n')
+  }
+  sb.to_string()
+}
