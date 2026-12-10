@@ -1,6 +1,6 @@
 ///|
 /// Display column width of a single character on thermal printer fonts.
-pub fn char_display_width(c : Char) -> Int {
+pub fn char_display_width(c : Char) -> Int32 {
   let cp = c.to_int()
   if cp < 0x20 || cp == 0x7F {
     0
@@ -23,7 +23,7 @@ pub fn char_display_width(c : Char) -> Int {
 
 ///|
 /// Total display column width of a string (CJK characters count as 2).
-pub fn display_width(s : String) -> Int {
+pub fn display_width(s : String) -> Int32 {
   let mut w = 0
   for c in s {
     w += char_display_width(c)
@@ -33,11 +33,11 @@ pub fn display_width(s : String) -> Int {
 
 ///|
 /// Build a string by repeating a character `count` times (negative counts yield "").
-pub fn repeat_char(c : Char, count : Int) -> String {
+pub fn repeat_char(c : Char, count : Int32) -> String {
   if count <= 0 {
     return ""
   }
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for _ in 0..<count {
     sb.write_char(c)
   }
@@ -46,7 +46,7 @@ pub fn repeat_char(c : Char, count : Int) -> String {
 
 ///|
 /// Pad a string with spaces to `target_cols` display columns per alignment.
-pub fn pad_text(s : String, target_cols : Int, align : Align) -> String {
+pub fn pad_text(s : String, target_cols : Int32, align : Align) -> String {
   let w = display_width(s)
   if w >= target_cols {
     return s
@@ -65,22 +65,22 @@ pub fn pad_text(s : String, target_cols : Int, align : Align) -> String {
 ///|
 /// Wrap text into lines no wider than `max_cols`, splitting on newlines first
 /// and never breaking a 2-column CJK character across a line boundary.
-pub fn wrap_by_width(text : String, max_cols : Int) -> Array[String] {
+pub fn wrap_by_width(text : String, max_cols : Int32) -> Array[String] {
   let cols = if max_cols < 1 { 1 } else { max_cols }
   let result : Array[String] = []
-  let mut line = StringBuilder::new()
+  let mut line = StringBuilder()
   let mut cur_w = 0
   for c in text {
     if c == '\n' {
       result.push(line.to_string())
-      line = StringBuilder::new()
+      line = StringBuilder()
       cur_w = 0
       continue
     }
     let w = char_display_width(c)
     if cur_w + w > cols {
       result.push(line.to_string())
-      line = StringBuilder::new()
+      line = StringBuilder()
       cur_w = 0
     }
     line.write_char(c)
@@ -96,7 +96,7 @@ pub fn wrap_by_width(text : String, max_cols : Int) -> Array[String] {
 pub fn format_kv_line(
   left : String,
   right : String,
-  total_cols : Int,
+  total_cols : Int32,
 ) -> Array[String] {
   let lw = display_width(left)
   let rw = display_width(right)
@@ -116,7 +116,7 @@ pub fn format_row3(
   name : String,
   qty : String,
   price : String,
-  total_cols : Int,
+  total_cols : Int32,
 ) -> Array[String] {
   let (qty_cols, price_cols) = if total_cols >= 48 { (6, 10) } else { (5, 8) }
   let name_cols = total_cols - qty_cols - price_cols - 2
@@ -126,7 +126,10 @@ pub fn format_row3(
     let padded_name = pad_text(part, name_cols, Left)
     if i == 0 {
       result.push(
-        padded_name + " " + pad_text(qty, qty_cols, Right) + " " +
+        padded_name +
+        " " +
+        pad_text(qty, qty_cols, Right) +
+        " " +
         pad_text(price, price_cols, Right),
       )
     } else {

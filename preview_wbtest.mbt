@@ -1,25 +1,25 @@
 ///|
 fn apparel_receipt(paper : PaperWidth) -> Receipt {
   ReceiptBuilder::new(paper)
-    .center()
-    .bold(true)
-    .scale(2, 2)
-    .text_line("MOON APPAREL 旗舰店")
-    .reset_style()
-    .divider('-')
-    .row3("重磅加绒连帽卫衣 (黑色/XL)", "x1", "299.00")
-    .row3("直筒牛仔长裤 (复古蓝/L)", "x1", "259.00")
-    .divider('-')
-    .kv_line("实付金额 (微信支付)", "RMB 498.00")
-    .barcode(Code128, "POS-20261209-018")
-    .qrcode("https://example.com/order/POS-20261209-018")
-    .feed(2)
-    .cut(Partial)
-    .build()
+  .center()
+  .bold(true)
+  .scale(2, 2)
+  .text_line("MOON APPAREL 旗舰店")
+  .reset_style()
+  .divider('-')
+  .row3("重磅加绒连帽卫衣 (黑色/XL)", "x1", "299.00")
+  .row3("直筒牛仔长裤 (复古蓝/L)", "x1", "259.00")
+  .divider('-')
+  .kv_line("实付金额 (微信支付)", "RMB 498.00")
+  .barcode(Code128, "POS-20261209-018")
+  .qrcode("https://example.com/order/POS-20261209-018")
+  .feed(2)
+  .cut(Partial)
+  .build()
 }
 
 ///|
-fn assert_all_lines_width(text : String, expected : Int) -> Unit raise {
+fn assert_all_lines_width(text : String, expected : Int32) -> Unit raise {
   for line in wrap_by_width(text, 100000) {
     if display_width(line) > 0 {
       assert_eq(display_width(line), expected)
@@ -64,7 +64,7 @@ test "render_text partial cut marker exact width" {
   assert_true(text.contains("- - -"))
   assert_all_lines_width(text, 36)
   // Ends with the cut line itself: no extra bottom border appended.
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for i in 0..<34 {
     sb.write_char(if i % 2 == 0 { '-' } else { ' ' })
   }
@@ -103,7 +103,9 @@ test "render_text qr marker appears with ec level" {
 ///|
 test "render_text long qr payload wraps within frame" {
   let receipt = ReceiptBuilder::new(Mm58)
-    .qrcode("https://example.com/very/long/order/path/POS-20261209-018?token=abcdef123456")
+    .qrcode(
+      "https://example.com/very/long/order/path/POS-20261209-018?token=abcdef123456",
+    )
     .build()
   assert_all_lines_width(render_text(receipt), 36)
 }
@@ -178,7 +180,9 @@ test "render_svg contains escaped store text" {
     .build()
   let svg = receipt.render_svg()
   assert_true(
-    svg.contains("Tom &amp; Jerry &lt;Store&gt; &quot;旗舰&quot; &apos;A&apos;"),
+    svg.contains(
+      "Tom &amp; Jerry &lt;Store&gt; &quot;旗舰&quot; &apos;A&apos;",
+    ),
   )
   assert_true(!svg.contains("<Store>"))
 }
@@ -232,7 +236,7 @@ test "render_svg dashed cut line present" {
 }
 
 ///|
-fn svg_header_attr(svg : String, attr : String) -> Int raise {
+fn svg_header_attr(svg : String, attr : String) -> Int32 raise {
   let header = wrap_by_width(svg, 100000)[0]
   let marker = attr + "=\""
   let chars = header.to_array()

@@ -7,23 +7,23 @@ pub(all) enum DecodedEvent {
   EvBold(Bool)
   EvUnderline(UnderlineMode)
   EvInvert(Bool)
-  EvScale(Int, Int)
-  EvFeed(Int)
+  EvScale(Int32, Int32)
+  EvFeed(Int32)
   EvCut(CutMode)
-  EvBarcodeHeight(Int)
+  EvBarcodeHeight(Int32)
   EvBarcode(BarcodeSystem, String)
-  EvQrModel(Int)
-  EvQrSize(Int)
+  EvQrModel(Int32)
+  EvQrSize(Int32)
   EvQrEc(QrEcLevel)
   EvQrStore(String)
   EvQrPrint
   EvTextLine(String)
-  EvUnknown(Array[Int])
+  EvUnknown(Array[Int32])
 }
 
 ///|
-fn decode_unknown(data : Bytes, start : Int, end_ : Int) -> DecodedEvent {
-  let bytes : Array[Int] = []
+fn decode_unknown(data : Bytes, start : Int32, end_ : Int32) -> DecodedEvent {
+  let bytes : Array[Int32] = []
   for i in start..<end_ {
     bytes.push(data[i].to_int())
   }
@@ -31,7 +31,7 @@ fn decode_unknown(data : Bytes, start : Int, end_ : Int) -> DecodedEvent {
 }
 
 ///|
-fn barcode_system_of(m : Int) -> BarcodeSystem? {
+fn barcode_system_of(m : Int32) -> BarcodeSystem? {
   match m {
     67 => Some(Ean13)
     69 => Some(Code39)
@@ -43,7 +43,7 @@ fn barcode_system_of(m : Int) -> BarcodeSystem? {
 ///|
 /// Decode a GS ( k QR subcommand starting at `i` (data[i] == 0x1D).
 /// Returns the event and the index just past the consumed sequence.
-fn decode_qr_command(data : Bytes, i : Int) -> (DecodedEvent, Int) {
+fn decode_qr_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
   let n = data.length()
   if i + 7 >= n {
     return (decode_unknown(data, i, n), n)
@@ -86,12 +86,7 @@ fn decode_qr_command(data : Bytes, i : Int) -> (DecodedEvent, Int) {
       } else {
         decode_unknown(data, i, end_)
       }
-    0x51 =>
-      if total == 3 {
-        EvQrPrint
-      } else {
-        decode_unknown(data, i, end_)
-      }
+    0x51 => if total == 3 { EvQrPrint } else { decode_unknown(data, i, end_) }
     _ => decode_unknown(data, i, end_)
   }
   (event, end_)
@@ -185,7 +180,9 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
         let payload_end = i + 4 + len
         match barcode_system_of(m) {
           Some(sys) if payload_end <= n => {
-            events.push(EvBarcode(sys, @utf8.decode_lossy(data[i + 4:payload_end])))
+            events.push(
+              EvBarcode(sys, @utf8.decode_lossy(data[i + 4:payload_end])),
+            )
             i = payload_end
           }
           _ => {
@@ -218,7 +215,10 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
     // Text run: consume up to LF, stopping before any embedded escape prefix.
     let start = i
     let mut j = i
-    while j < n && data[j] != b'\x0A' && data[j] != b'\x1B' && data[j] != b'\x1D' {
+    while j < n &&
+          data[j] != b'\x0A' &&
+          data[j] != b'\x1B' &&
+          data[j] != b'\x1D' {
       j += 1
     }
     if j > start {
@@ -238,7 +238,7 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
 ///|
 /// Human-readable multi-line disassembly log, one event per line.
 pub fn disassemble_escpos(data : Bytes) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for event in inspect_escpos(data) {
     match event {
       EvInit => sb.write_string("INIT")
@@ -250,7 +250,8 @@ pub fn disassemble_escpos(data : Bytes) -> String {
       EvFeed(lines) => sb.write_string("FEED \{lines}")
       EvCut(mode) => sb.write_string("CUT \{mode}")
       EvBarcodeHeight(h) => sb.write_string("BARCODE_HEIGHT \{h}")
-      EvBarcode(sys, payload) => sb.write_string("BARCODE \{sys} \"\{payload}\"")
+      EvBarcode(sys, payload) =>
+        sb.write_string("BARCODE \{sys} \"\{payload}\"")
       EvQrModel(model) => sb.write_string("QR_MODEL \{model}")
       EvQrSize(size) => sb.write_string("QR_SIZE \{size}")
       EvQrEc(level) => sb.write_string("QR_EC \{level}")
@@ -258,7 +259,7 @@ pub fn disassemble_escpos(data : Bytes) -> String {
       EvQrPrint => sb.write_string("QR_PRINT")
       EvTextLine(line) => sb.write_string("TEXT \"\{line}\"")
       EvUnknown(bytes) => {
-        let buf = @buffer.new()
+        let buf = Buffer()
         for v in bytes {
           buf.write_byte(v.to_byte())
         }

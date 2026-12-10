@@ -31,8 +31,8 @@ test "ascii char display width" {
 test "control char display width is zero" {
   assert_eq(char_display_width('\n'), 0)
   assert_eq(char_display_width('\t'), 0)
-  assert_eq(char_display_width('\x00'), 0)
-  assert_eq(char_display_width('\x7F'), 0)
+  assert_eq(char_display_width('\u0000'), 0)
+  assert_eq(char_display_width('\u007F'), 0)
 }
 
 ///|
@@ -149,7 +149,10 @@ test "format_row3 80mm short name single row" {
   assert_eq(rows.length(), 1)
   assert_eq(display_width(rows[0]), 48)
   // pad_text("x2", 6, Right) == "    x2", pad_text("199.00", 10, Right) == "    199.00"
-  assert_eq(rows[0], pad_text("T恤", 30, Left) + " " + "    x2" + " " + "    199.00")
+  assert_eq(
+    rows[0],
+    pad_text("T恤", 30, Left) + " " + "    x2" + " " + "    199.00",
+  )
 }
 
 ///|
@@ -158,16 +161,17 @@ test "format_row3 80mm long apparel name wraps" {
   // First 30 cols: 12 CJK (24) + " (" (2) + "曜石" (4) = 30 cols -> "秋冬重磅加绒连帽卫衣外套 (曜石"
   // Remainder: "黑/XXL)" (7 cols)
   let rows = format_row3(
-    "秋冬重磅加绒连帽卫衣外套 (曜石黑/XXL)",
-    "x1",
-    "12,999.00",
-    48,
+    "秋冬重磅加绒连帽卫衣外套 (曜石黑/XXL)", "x1", "12,999.00", 48,
   )
   assert_eq(rows.length(), 2)
   assert_eq(display_width(rows[0]), 48)
   assert_eq(
     rows[0],
-    "秋冬重磅加绒连帽卫衣外套 (曜石" + " " + "    x1" + " " + " 12,999.00",
+    "秋冬重磅加绒连帽卫衣外套 (曜石" +
+    " " +
+    "    x1" +
+    " " +
+    " 12,999.00",
   )
   assert_eq(rows[1], pad_text("黑/XXL)", 30, Left))
   assert_eq(display_width(rows[1]), 30)
@@ -179,18 +183,27 @@ test "format_row3 58mm shrinks column budget" {
   let rows = format_row3("卫衣", "x1", "299.00", 32)
   assert_eq(rows.length(), 1)
   assert_eq(display_width(rows[0]), 32)
-  assert_eq(rows[0], pad_text("卫衣", 17, Left) + " " + "   x1" + " " + "  299.00")
+  assert_eq(
+    rows[0],
+    pad_text("卫衣", 17, Left) + " " + "   x1" + " " + "  299.00",
+  )
 }
 
 ///|
 test "format_row3 58mm long name continuation lines" {
   // name_cols=17: 8 CJK chars = 16 cols fits on row 1 ("重磅加绒连帽卫衣"); 9th CJK char '曜' wraps to row 2 ("曜石黑XL")
-  let rows = format_row3("重磅加绒连帽卫衣曜石黑XL", "x2", "1,299.00", 32)
+  let rows = format_row3(
+    "重磅加绒连帽卫衣曜石黑XL", "x2", "1,299.00", 32,
+  )
   assert_eq(rows.length(), 2)
   assert_eq(display_width(rows[0]), 32)
   assert_eq(
     rows[0],
-    pad_text("重磅加绒连帽卫衣", 17, Left) + " " + "   x2" + " " + "1,299.00",
+    pad_text("重磅加绒连帽卫衣", 17, Left) +
+    " " +
+    "   x2" +
+    " " +
+    "1,299.00",
   )
   assert_eq(rows[1], pad_text("曜石黑XL", 17, Left))
 }

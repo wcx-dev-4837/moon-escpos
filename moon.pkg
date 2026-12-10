@@ -1,5 +1,8 @@
 import {
-  "moonbitlang/core/buffer",
-  "moonbitlang/core/encoding/utf8" @utf8,
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
+
+import {
+  "wcx-dev-4837/moon-escpos" @escpos,
+} for "test"

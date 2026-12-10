@@ -48,58 +48,114 @@
 moon-escpos/
 ├── moon.mod                   # MoonBit 模块元数据定义
 ├── moon.pkg                   # 核心库包配置
+├── pkg.generated.mbti         # 自动生成的模块公共接口签名文件
 ├── LICENSE                    # MIT 开源许可证
 ├── README.md                  # 项目说明文档
 ├── types.mbt                  # 纸张规格、对齐方式、字体样式与小票节点 AST (Receipt IR)
-├── width.mbt                  # 中英文混排显示宽度计算与智能列排版辅助函数（规划）
-├── builder.mbt                # 链式声明式小票构建器 API (ReceiptBuilder)（规划）
-├── encoder.mbt                # ESC/POS 标准二进制字节流编码器与指令反解析校验（规划）
-├── preview_text.mbt           # 终端 ASCII/Unicode 虚拟小票预览渲染器（规划）
-├── preview_svg.mbt            # 矢量 SVG 仿真纸质小票渲染器（规划）
-├── escpos_test.mbt            # 核心协议与排版快照测试集
-└── cmd/main/                  # 可运行示例：服装店铺收银结账小票生成与预览 Demo
+├── width.mbt                  # 中英文 CJK/ASCII 混排显示宽度计算与多列自动折行引擎
+├── builder.mbt                # 链式声明式小票构建器 API (ReceiptBuilder)
+├── encoder.mbt                # ESC/POS 标准二进制字节流编码器与十六进制工具
+├── inspector.mbt              # ESC/POS 字节流反解析校验器 (Disassembler)
+├── preview_text.mbt           # 终端 ASCII/Unicode 虚拟小票预览渲染器
+├── preview_svg.mbt            # 矢量 SVG 仿真纸质热敏小票渲染器
+├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
+├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
+├── *_wbtest.mbt / *_test.mbt  # 134 个单元、协议闭环、JSON 往返与快照测试
+└── cmd/main/                  # 可运行示例：服装店铺收银结账小票生成与预览 CLI
 ```
 
 ---
 
-## 4. 快速体验示例（设计预览）
+## 4. 快速上手与运行验证
+
+### 运行全量测试与 CLI 示例
+
+```bash
+# 运行全部 134 个单元与协议闭环测试
+moon test
+
+# 运行服装门店收银出票完整示例
+moon run cmd/main
+```
+
+### 核心代码示例
 
 ```moonbit
-// 构建一张 80mm 服装门店收银小票
-let receipt = @escpos.ReceiptBuilder::new(PaperWidth::Mm80)
-  .align(Align::Center)
+// 方式 1：使用链式 ReceiptBuilder 自定义排版
+let receipt = @escpos.ReceiptBuilder::new(@escpos.PaperWidth::Mm80)
+  .center()
   .bold(true)
   .scale(2, 2)
   .text_line("MOON APPAREL 旗舰店")
   .reset_style()
-  .align(Align::Center)
+  .center()
   .text_line("门店收银凭据 / SALES RECEIPT")
+  .left()
   .divider('-')
   .kv_line("单号: POS-20261209-018", "收银员: 01")
   .divider('-')
   .row3("商品/规格", "数量", "金额")
-  .row3("重磅连帽卫衣 (黑色/XL)", "x1", "299.00")
+  .row3("重磅加绒连帽卫衣 (黑色/XL)", "x1", "299.00")
   .row3("直筒牛仔长裤 (复古蓝/L)", "x1", "259.00")
   .divider('-')
   .kv_line("商品合计", "558.00")
   .kv_line("冬季满 500 减 60", "-60.00")
   .bold(true)
   .kv_line("实付金额 (微信支付)", "RMB 498.00")
-  .bold(false)
+  .reset_style()
   .divider('=')
-  .align(Align::Center)
+  .center()
+  .barcode(@escpos.BarcodeSystem::Ean13, "6901234567892", height=64)
   .qrcode("https://example.com/order/POS-20261209-018")
   .text_line("凭小票 7 天内吊牌完好可退换")
   .feed(3)
-  .cut(CutMode::Partial)
+  .cut(@escpos.CutMode::Partial)
   .build()
 
-// 1. 导出物理热敏打印机 ESC/POS 二进制字节流
+// 1. 导出物理热敏打印机标准 ESC/POS 二进制字节流，并支持反解析调试
 let raw_bytes : Bytes = receipt.encode_escpos()
+let disasm_log : String = @escpos.disassemble_escpos(raw_bytes)
 
-// 2. 在无打印机环境下直接生成终端虚拟小票或 SVG 预览
+// 2. 在无打印机环境下直接生成终端虚拟小票或矢量 SVG 仿真小票
 let ascii_preview : String = receipt.render_text()
 let svg_preview : String = receipt.render_svg()
+
+// 3. 结构化 JSON 模板无损导入导出
+let json_str : String = receipt.to_json_string()
+```
+
+### `moon run cmd/main` 终端虚拟小票实测输出
+
+```text
++--------------------------------------------------+
+|               MOON APPAREL 旗舰店                |
+|              销售小票 SALES RECEIPT              |
+| ------------------------------------------------ |
+| 单号                            POS-20261209-018 |
+| 收银员                           小月 (工号 007) |
+| ------------------------------------------------ |
+| 重磅加绒连帽卫衣 (黑色/XL)                       |
+|   HD-XL-BLK @299.00                x1     299.00 |
+| 直筒牛仔长裤 (复古蓝/L)                          |
+|   JN-L-BLU @259.00                 x1     259.00 |
+| 纯棉基础短袖T恤 (白色/M)                         |
+|   TS-M-WHT @69.00                  x2     138.00 |
+| ------------------------------------------------ |
+| 小计                                      696.00 |
+| 会员立减                                  -60.00 |
+| 实付金额 (微信支付)                   RMB 636.00 |
+| ================================================ |
+|              || ||| | |||| | || |||              |
+|          [BARCODE Ean13: 6901234567892]          |
+|                  6901234567892                   |
+|                扫码查看退换货政策                |
+| [QR (M): https://example.com/order/POS-20261209- |
+|                       018]                       |
+|             谢谢惠顾，欢迎再次光临！             |
+|                                                  |
+|                                                  |
+|                                                  |
++- - - - - - - - - - - - - - - - - - - - - - - - - +
 ```
 
 ---
@@ -107,11 +163,11 @@ let svg_preview : String = receipt.render_svg()
 ## 5. 开发路线图（2026 十二月赛里程碑）
 
 - [x] **M1：项目立项与工程骨架初始化**（模块定义、架构设计、基础类型骨架）
-- [ ] **M2：小票文档 AST 与链式 Builder API**（样式状态、58mm/80mm 规格、中英文双宽对齐排版）
-- [ ] **M3：ESC/POS 核心指令二进制编码器**（`ESC @` 初始化、对齐、倍宽倍高、加粗、走纸、切纸、条码与 QRCode 指令）
-- [ ] **M4：指令流反解析器与协议单元测试集**（验证每条生成指令的字节序列精确符合 ESC/POS 规范）
-- [ ] **M5：双模虚拟小票渲染器**（终端字符仿真预览 + SVG 纸质仿真小票输出）
-- [ ] **M6：服装门店收银小票完整示例、文档完善与验收交付**
+- [x] **M2：小票文档 AST 与链式 Builder API**（样式状态、58mm/80mm 规格、中英文双宽对齐排版）
+- [x] **M3：ESC/POS 核心指令二进制编码器**（`ESC @` 初始化、对齐、倍宽倍高、加粗、走纸、切纸、条码与 QRCode 指令）
+- [x] **M4：指令流反解析器与协议单元测试集**（验证每条生成指令的字节序列精确符合 ESC/POS 规范）
+- [x] **M5：双模虚拟小票渲染器**（终端字符仿真预览 + SVG 纸质仿真小票输出）
+- [x] **M6：JSON 票据模板互转、服装门店收银小票完整示例与全量回归测试（134 项测试通过）**
 
 ---
 

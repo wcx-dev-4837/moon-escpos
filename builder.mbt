@@ -9,18 +9,24 @@ pub struct ReceiptBuilder {
 ///|
 /// Start a new builder for the given paper width (emits `Init` first).
 pub fn ReceiptBuilder::new(paper : PaperWidth) -> ReceiptBuilder {
-  { paper, ops: [Init] }
+  { paper, ops: [Init], }
 }
 
 ///|
-fn ReceiptBuilder::push(self : ReceiptBuilder, op : ReceiptOp) -> ReceiptBuilder {
+fn ReceiptBuilder::push(
+  self : ReceiptBuilder,
+  op : ReceiptOp,
+) -> ReceiptBuilder {
   self.ops.push(op)
   self
 }
 
 ///|
 /// Set horizontal alignment for subsequent text.
-pub fn ReceiptBuilder::align(self : ReceiptBuilder, a : Align) -> ReceiptBuilder {
+pub fn ReceiptBuilder::align(
+  self : ReceiptBuilder,
+  a : Align,
+) -> ReceiptBuilder {
   self.push(SetAlign(a))
 }
 
@@ -59,7 +65,10 @@ pub fn ReceiptBuilder::underline(
 
 ///|
 /// Toggle black-on-white inverted printing.
-pub fn ReceiptBuilder::invert(self : ReceiptBuilder, on : Bool) -> ReceiptBuilder {
+pub fn ReceiptBuilder::invert(
+  self : ReceiptBuilder,
+  on : Bool,
+) -> ReceiptBuilder {
   self.push(SetInvert(on))
 }
 
@@ -67,8 +76,8 @@ pub fn ReceiptBuilder::invert(self : ReceiptBuilder, on : Bool) -> ReceiptBuilde
 /// Set character scale multipliers (each clamped to 1..=2).
 pub fn ReceiptBuilder::scale(
   self : ReceiptBuilder,
-  width_mul : Int,
-  height_mul : Int,
+  width_mul : Int32,
+  height_mul : Int32,
 ) -> ReceiptBuilder {
   let w = if width_mul < 1 { 1 } else if width_mul > 2 { 2 } else { width_mul }
   let h = if height_mul < 1 {
@@ -104,7 +113,10 @@ pub fn ReceiptBuilder::empty_line(self : ReceiptBuilder) -> ReceiptBuilder {
 
 ///|
 /// Append a full-width divider made of the given character.
-pub fn ReceiptBuilder::divider(self : ReceiptBuilder, c : Char) -> ReceiptBuilder {
+pub fn ReceiptBuilder::divider(
+  self : ReceiptBuilder,
+  c : Char,
+) -> ReceiptBuilder {
   self.push(Divider(c))
 }
 
@@ -135,7 +147,7 @@ pub fn ReceiptBuilder::barcode(
   self : ReceiptBuilder,
   system : BarcodeSystem,
   data : String,
-  height~ : Int = 64,
+  height~ : Int32 = 64,
 ) -> ReceiptBuilder {
   let h = if height < 1 { 1 } else if height > 255 { 255 } else { height }
   self.push(Barcode(system, data, h))
@@ -146,7 +158,7 @@ pub fn ReceiptBuilder::barcode(
 pub fn ReceiptBuilder::qrcode(
   self : ReceiptBuilder,
   data : String,
-  module_size~ : Int = 6,
+  module_size~ : Int32 = 6,
   ec~ : QrEcLevel = M,
 ) -> ReceiptBuilder {
   let size = if module_size < 1 {
@@ -161,18 +173,21 @@ pub fn ReceiptBuilder::qrcode(
 
 ///|
 /// Feed `n` blank lines (negative counts treated as 0).
-pub fn ReceiptBuilder::feed(self : ReceiptBuilder, n : Int) -> ReceiptBuilder {
+pub fn ReceiptBuilder::feed(self : ReceiptBuilder, n : Int32) -> ReceiptBuilder {
   self.push(Feed(if n < 0 { 0 } else { n }))
 }
 
 ///|
 /// Cut the paper.
-pub fn ReceiptBuilder::cut(self : ReceiptBuilder, mode : CutMode) -> ReceiptBuilder {
+pub fn ReceiptBuilder::cut(
+  self : ReceiptBuilder,
+  mode : CutMode,
+) -> ReceiptBuilder {
   self.push(Cut(mode))
 }
 
 ///|
 /// Finalize into an immutable `Receipt` document (clones operation buffer).
 pub fn ReceiptBuilder::build(self : ReceiptBuilder) -> Receipt {
-  { paper: self.paper, ops: self.ops.copy() }
+  { paper: self.paper, ops: self.ops.copy(), }
 }

@@ -1,6 +1,6 @@
 ///|
 fn encode_ops(paper : PaperWidth, ops : Array[ReceiptOp]) -> Bytes {
-  encode_escpos({ paper, ops })
+  encode_escpos({ paper, ops, })
 }
 
 ///|
@@ -93,10 +93,7 @@ test "reset style command hex" {
 test "text line utf8 payload with line feed" {
   assert_eq(bytes_to_hex(encode_ops(Mm80, [TextLine("AB")])), "41 42 0A")
   assert_eq(bytes_to_hex(encode_ops(Mm80, [TextLine("")])), "0A")
-  assert_eq(
-    bytes_to_hex(encode_ops(Mm80, [TextLine("中")])),
-    "E4 B8 AD 0A",
-  )
+  assert_eq(bytes_to_hex(encode_ops(Mm80, [TextLine("中")])), "E4 B8 AD 0A")
 }
 
 ///|
@@ -113,17 +110,19 @@ test "scaled text uses effective column width" {
   // scale w=2 on 32-col paper -> effective 16 cols
   let bytes = encode_ops(Mm58, [SetScale(2, 2), TextLine(repeat_char('b', 20))])
   let expected = "1D 21 11 " +
-    bytes_to_hex(encode_utf8(repeat_char('b', 16) + "\n")) + " " +
+    bytes_to_hex(encode_utf8(repeat_char('b', 16) + "\n")) +
+    " " +
     bytes_to_hex(encode_utf8(repeat_char('b', 4) + "\n"))
   assert_eq(bytes_to_hex(bytes), expected)
 }
 
 ///|
 test "reset style restores full column width after scale" {
-  let bytes = encode_ops(
-    Mm58,
-    [SetScale(2, 1), ResetStyle, TextLine(repeat_char('c', 32))],
-  )
+  let bytes = encode_ops(Mm58, [
+    SetScale(2, 1),
+    ResetStyle,
+    TextLine(repeat_char('c', 32)),
+  ])
   let expected = "1D 21 10 1B 61 00 1B 45 00 1B 2D 00 1D 42 00 1D 21 00 " +
     bytes_to_hex(encode_utf8(repeat_char('c', 32) + "\n"))
   assert_eq(bytes_to_hex(bytes), expected)
@@ -145,24 +144,30 @@ test "divider repeats char across effective columns" {
 test "kv line layout encoded with line feeds" {
   let bytes = encode_ops(Mm58, [KvLine("合计", "99.00")])
   let lines = format_kv_line("合计", "99.00", 32)
-  let expected = StringBuilder::new()
+  let expected = StringBuilder()
   for line in lines {
     expected.write_string(line)
     expected.write_char('\n')
   }
-  assert_eq(bytes_to_hex(bytes), bytes_to_hex(encode_utf8(expected.to_string())))
+  assert_eq(
+    bytes_to_hex(bytes),
+    bytes_to_hex(encode_utf8(expected.to_string())),
+  )
 }
 
 ///|
 test "row3 layout encoded with line feeds" {
   let bytes = encode_ops(Mm80, [Row3("卫衣", "x1", "299.00")])
   let lines = format_row3("卫衣", "x1", "299.00", 48)
-  let expected = StringBuilder::new()
+  let expected = StringBuilder()
   for line in lines {
     expected.write_string(line)
     expected.write_char('\n')
   }
-  assert_eq(bytes_to_hex(bytes), bytes_to_hex(encode_utf8(expected.to_string())))
+  assert_eq(
+    bytes_to_hex(bytes),
+    bytes_to_hex(encode_utf8(expected.to_string())),
+  )
 }
 
 ///|
@@ -216,8 +221,10 @@ test "qrcode five step sequence with pL pH framing" {
   // store: k=2, total=k+3=5 -> pL=05 pH=00
   assert_eq(
     bytes_to_hex(bytes),
-    "1D 28 6B 04 00 31 41 32 00 " + "1D 28 6B 03 00 31 43 06 " +
-    "1D 28 6B 03 00 31 45 31 " + "1D 28 6B 05 00 31 50 30 41 42 " +
+    "1D 28 6B 04 00 31 41 32 00 " +
+    "1D 28 6B 03 00 31 43 06 " +
+    "1D 28 6B 03 00 31 45 31 " +
+    "1D 28 6B 05 00 31 50 30 41 42 " +
     "1D 28 6B 03 00 31 51 30",
   )
 }
@@ -275,7 +282,10 @@ test "cut command hex" {
 
 ///|
 test "receipt method matches free function" {
-  let receipt = ReceiptBuilder::new(Mm58).text_line("你好").cut(Partial).build()
+  let receipt = ReceiptBuilder::new(Mm58)
+    .text_line("你好")
+    .cut(Partial)
+    .build()
   assert_eq(
     bytes_to_hex(receipt.encode_escpos()),
     bytes_to_hex(encode_escpos(receipt)),
@@ -301,11 +311,13 @@ test "full apparel receipt encode" {
     .feed(3)
     .cut(Partial)
     .build()
-  let expected = StringBuilder::new()
+  let expected = StringBuilder()
   expected.write_string("1B 40 1B 61 01 1B 45 01 1D 21 11 ")
   // scaled title: 48/2 = 24 effective cols, 8-col title fits on one line
   expected.write_string(bytes_to_hex(encode_utf8("月光服饰\n")))
-  expected.write_string(" 1B 61 00 1B 45 00 1B 2D 00 1D 42 00 1D 21 00 1B 61 01 ")
+  expected.write_string(
+    " 1B 61 00 1B 45 00 1B 2D 00 1D 42 00 1D 21 00 1B 61 01 ",
+  )
   expected.write_string(bytes_to_hex(encode_utf8("MOON APPAREL\n")))
   expected.write_string(" 1B 61 00 ")
   expected.write_string(bytes_to_hex(encode_utf8(repeat_char('-', 48) + "\n")))

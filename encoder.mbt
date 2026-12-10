@@ -1,12 +1,18 @@
 ///|
-fn clamp_int(v : Int, lo : Int, hi : Int) -> Int {
-  if v < lo { lo } else if v > hi { hi } else { v }
+fn clamp_int(v : Int32, lo : Int32, hi : Int32) -> Int32 {
+  if v < lo {
+    lo
+  } else if v > hi {
+    hi
+  } else {
+    v
+  }
 }
 
 ///|
 /// Pure UTF-8 encoding of a string's Unicode scalar values (1..4 bytes each).
 pub fn encode_utf8(s : String) -> Bytes {
-  let buf = @buffer.new()
+  let buf = Buffer()
   for c in s {
     let cp = c.to_int()
     if cp <= 0x7F {
@@ -29,7 +35,7 @@ pub fn encode_utf8(s : String) -> Bytes {
 }
 
 ///|
-fn hex_digit(nibble : Int) -> Char {
+fn hex_digit(nibble : Int32) -> Char {
   match nibble & 0xF {
     0 => '0'
     1 => '1'
@@ -53,7 +59,7 @@ fn hex_digit(nibble : Int) -> Char {
 ///|
 /// Uppercase space-separated hex dump of bytes ("1B 40"); empty input yields "".
 pub fn bytes_to_hex(data : Bytes) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   for i, b in data {
     if i > 0 {
       sb.write_char(' ')
@@ -66,7 +72,7 @@ pub fn bytes_to_hex(data : Bytes) -> String {
 }
 
 ///|
-fn write_text_line(buf : @buffer.Buffer, line : String) -> Unit {
+fn write_text_line(buf : Buffer, line : String) -> Unit {
   for b in encode_utf8(line) {
     buf.write_byte(b)
   }
@@ -74,7 +80,7 @@ fn write_text_line(buf : @buffer.Buffer, line : String) -> Unit {
 }
 
 ///|
-fn write_raw(buf : @buffer.Buffer, data : Bytes) -> Unit {
+fn write_raw(buf : Buffer, data : Bytes) -> Unit {
   for b in data {
     buf.write_byte(b)
   }
@@ -83,7 +89,7 @@ fn write_raw(buf : @buffer.Buffer, data : Bytes) -> Unit {
 ///|
 /// Compile a declarative receipt IR into an ESC/POS byte stream.
 pub fn encode_escpos(receipt : Receipt) -> Bytes {
-  let buf = @buffer.new()
+  let buf = Buffer()
   let cols = receipt.columns()
   let mut current_scale_w = 1
   let mut effective_cols = cols
@@ -142,8 +148,7 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
         current_scale_w = 1
         effective_cols = cols
         write_raw(
-          buf,
-          b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
+          buf, b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
         )
       }
       TextLine(s) =>
@@ -153,7 +158,11 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
       Divider(c) => {
         let cw = char_display_width(c)
         let repeat_n = if cw > 1 {
-          if effective_cols / cw < 1 { 1 } else { effective_cols / cw }
+          if effective_cols / cw < 1 {
+            1
+          } else {
+            effective_cols / cw
+          }
         } else {
           effective_cols
         }
@@ -184,7 +193,11 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
               starts_with_brace = c == '{'
               break
             }
-            if starts_with_brace { data } else { "{B" + data }
+            if starts_with_brace {
+              data
+            } else {
+              "{B" + data
+            }
           }
           _ => data
         }
