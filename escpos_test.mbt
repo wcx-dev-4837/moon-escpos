@@ -132,7 +132,7 @@ test "wrap_by_width newline splits segments" {
 
 ///|
 test "format_kv_line fits on one line" {
-  assert_eq(format_kv_line("合计", "99.00", 16), ["合计        99.00"])
+  assert_eq(format_kv_line("合计", "99.00", 16), ["合计       99.00"])
   assert_eq(display_width(format_kv_line("合计", "99.00", 16)[0]), 16)
 }
 

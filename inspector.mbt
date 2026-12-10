@@ -1,5 +1,6 @@
 ///|
 /// Semantic event recovered from an ESC/POS byte stream by the disassembler.
+#derive(Eq, Debug)
 pub(all) enum DecodedEvent {
   EvInit
   EvAlign(Align)
@@ -18,7 +19,7 @@ pub(all) enum DecodedEvent {
   EvQrPrint
   EvTextLine(String)
   EvUnknown(Array[Int])
-} derive(Show, Eq)
+}
 
 ///|
 fn decode_unknown(data : Bytes, start : Int, end_ : Int) -> DecodedEvent {
@@ -215,16 +216,17 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
       continue
     }
     // Text run: consume up to LF, stopping before any embedded escape prefix.
+    let start = i
     let mut j = i
     while j < n && data[j] != b'\x0A' && data[j] != b'\x1B' && data[j] != b'\x1D' {
       j += 1
     }
-    if j > i {
-      events.push(EvTextLine(@utf8.decode_lossy(data[i:j])))
+    if j > start {
+      events.push(EvTextLine(@utf8.decode_lossy(data[start:j])))
       i = j
     }
     if i < n && data[i] == b'\x0A' {
-      if j == i {
+      if j == start {
         events.push(EvTextLine(""))
       }
       i += 1

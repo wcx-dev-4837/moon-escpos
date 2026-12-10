@@ -1,5 +1,6 @@
 ///|
 /// Standard thermal receipt paper width presets.
+#derive(Eq, Debug)
 pub(all) enum PaperWidth {
   /// 58mm thermal roll (typically 32 ASCII columns / 16 CJK columns)
   Mm58
@@ -7,7 +8,7 @@ pub(all) enum PaperWidth {
   Mm80
   /// Custom character column count
   Custom(Int)
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// Return the printable single-width ASCII column capacity for a paper preset.
@@ -21,46 +22,52 @@ pub fn PaperWidth::columns(self : PaperWidth) -> Int {
 
 ///|
 /// Horizontal text alignment modes supported by ESC/POS (`ESC a n`).
+#derive(Eq, Debug)
 pub(all) enum Align {
   Left
   Center
   Right
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// Underline modes supported by ESC/POS (`ESC - n`).
+#derive(Eq, Debug)
 pub(all) enum UnderlineMode {
   NoUnderline
   Single
   Double
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// Paper cutter modes supported by ESC/POS (`GS V m`).
+#derive(Eq, Debug)
 pub(all) enum CutMode {
   Full
   Partial
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// 1D barcode symbologies supported by ESC/POS (`GS k m`).
+#derive(Eq, Debug)
 pub(all) enum BarcodeSystem {
   Ean13
   Code128
   Code39
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// QR code error correction levels: L (7%), M (15%), Q (25%), H (30%).
+#derive(Eq, Debug)
 pub(all) enum QrEcLevel {
   L
   M
   Q
   H
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// Declarative intermediate representation (IR) node for a thermal receipt.
+#derive(Eq, Debug)
 pub(all) enum ReceiptOp {
   Init
   SetAlign(Align)
@@ -77,14 +84,15 @@ pub(all) enum ReceiptOp {
   QrCode(String, Int, QrEcLevel) // (content, module size 1..=8, EC level)
   Feed(Int)
   Cut(CutMode)
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
-/// Immutable receipt document ready for ESC/POS encoding or virtual rendering.
-pub struct Receipt {
+/// Receipt document ready for ESC/POS encoding or virtual rendering.
+#derive(Eq, Debug)
+pub(all) struct Receipt {
   paper : PaperWidth
   ops : Array[ReceiptOp]
-} derive(Show, Eq)
+} derive(Show)
 
 ///|
 /// Create an initialized empty receipt for the given paper width.
