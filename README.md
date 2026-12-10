@@ -60,22 +60,30 @@ moon-escpos/
 ├── preview_svg.mbt            # 矢量 SVG 仿真纸质热敏小票渲染器
 ├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
-├── *_wbtest.mbt / *_test.mbt  # 134 个单元、协议闭环、JSON 往返与快照测试
-└── cmd/main/                  # 可运行示例：服装店铺收银结账小票生成与预览 CLI
+├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
+├── *_wbtest.mbt / *_test.mbt  # 162 个单元、协议闭环、JSON 往返、CLI 参数与快照测试
+└── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
 ```
 
 ---
 
 ## 4. 快速上手与运行验证
 
-### 运行全量测试与 CLI 示例
+### 运行全量测试与 CLI 出票工具
 
 ```bash
-# 运行全部 134 个单元与协议闭环测试
+# 1. 运行全部 162 个单元与协议闭环测试
 moon test
 
-# 运行服装门店收银出票完整示例
+# 2. 默认演示模式：一键将内置商品明细编译为终端虚拟小票 + 可打印 ESC/POS 十六进制字节流 + 指令反解析清单
 moon run cmd/main
+
+# 3. 命令行自定义商品明细出票（支持 58mm/80mm 切换，以及 all/text/hex/disasm/svg/json 输出格式）
+moon run cmd/main -- --paper 58mm --store "星辰女装店" --item "羊毛大衣,驼色/M,1,899.00" --item "真丝丝巾,香槟金,2,129.50" --discount 100.00 --format all
+
+# 4. 仅导出可下发打印机的纯 ESC/POS 十六进制字节流或独立矢量 SVG 虚拟小票文件
+moon run cmd/main -- --item "加绒卫衣,黑色/XL,1,299.00" --format hex
+moon run cmd/main -- --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
 ```
 
 ### 核心代码示例

@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/env",
   "wcx-dev-4837/moon-escpos" @escpos,
 }
 

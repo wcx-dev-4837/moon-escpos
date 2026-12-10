@@ -13,6 +13,10 @@ pub fn bytes_to_hex(Bytes) -> String
 
 pub fn char_display_width(Char) -> Int32
 
+pub fn cli_usage() -> String
+
+pub fn default_demo_order() -> ApparelOrder
+
 pub fn disassemble_escpos(Bytes) -> String
 
 pub fn display_width(String) -> Int32
@@ -31,7 +35,17 @@ pub fn format_row3(String, String, String, Int32) -> Array[String]
 
 pub fn inspect_escpos(Bytes) -> Array[DecodedEvent]
 
+pub fn order_from_json_string(String) -> ApparelOrder raise CliParseError
+
+pub fn order_to_json(ApparelOrder) -> @json.Json
+
 pub fn pad_text(String, Int32, Align) -> String
+
+pub fn parse_cli_args(ArrayView[String]) -> CliConfig raise CliParseError
+
+pub fn parse_item_spec(String, Int32) -> ApparelItem raise CliParseError
+
+pub fn parse_price_to_cents(String) -> Int32 raise CliParseError
 
 pub fn receipt_from_json(@json.Json) -> Receipt raise ReceiptJsonError
 
@@ -47,11 +61,19 @@ pub fn render_text(Receipt) -> String
 
 pub fn repeat_char(Char, Int32) -> String
 
+pub fn run_cli_args(ArrayView[String]) -> String
+
 pub fn wrap_by_width(String, Int32) -> Array[String]
 
 pub fn xml_escape(String) -> String
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CliParseError {
+  InvalidCliArg(String)
+}
+pub impl Show for CliParseError
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror ReceiptJsonError {
   InvalidReceiptJson(String)
@@ -97,6 +119,14 @@ pub(all) enum BarcodeSystem {
 pub impl Show for BarcodeSystem
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CliConfig {
+  paper : PaperWidth
+  format : OutputFormat
+  show_help : Bool
+  order : ApparelOrder
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CutMode {
   Full
   Partial
@@ -122,6 +152,16 @@ pub(all) enum DecodedEvent {
   EvQrPrint
   EvTextLine(String)
   EvUnknown(Array[Int32])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutputFormat {
+  All
+  TextOnly
+  HexOnly
+  DisasmOnly
+  SvgOnly
+  JsonOnly
 }
 
 #derive(Eq, @debug.Debug)
