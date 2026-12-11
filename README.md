@@ -170,12 +170,19 @@ let json_str : String = receipt.to_json_string()
 
 ## 5. 开发路线图（2026 十二月赛里程碑）
 
+### Phase 1：初审核心 MVP（已完成）
 - [x] **M1：项目立项与工程骨架初始化**（模块定义、架构设计、基础类型骨架）
 - [x] **M2：小票文档 AST 与链式 Builder API**（样式状态、58mm/80mm 规格、中英文双宽对齐排版）
 - [x] **M3：ESC/POS 核心指令二进制编码器**（`ESC @` 初始化、对齐、倍宽倍高、加粗、走纸、切纸、条码与 QRCode 指令）
 - [x] **M4：指令流反解析器与协议单元测试集**（验证每条生成指令的字节序列精确符合 ESC/POS 规范）
 - [x] **M5：双模虚拟小票渲染器**（终端字符仿真预览 + SVG 纸质仿真小票输出）
-- [x] **M6：JSON 票据模板互转、服装门店收银小票完整示例与全量回归测试（134 项测试通过）**
+- [x] **M6–M7：JSON 票据模板互转、命令行动态商品明细出票管线与回归测试（162 项测试通过）**
+
+### Phase 2：集中开发期功能深化与生态发布（进行中）
+- [ ] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
+- [ ] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
+- [ ] **M10：GitHub Actions 自动化 CI 与官方包仓库发布**（零警告编译/全量测试门禁、完整指令对照矩阵文档与 `mooncakes.io` 发布 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
+- [ ] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
 
 ---
 
