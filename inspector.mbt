@@ -18,6 +18,9 @@ pub(all) enum DecodedEvent {
   EvQrStore(String)
   EvQrPrint
   EvTextLine(String)
+  EvPulseDrawer(DrawerPin, Int32, Int32) // (pin, on_ms, off_ms)
+  EvBeep(Int32, Int32) // (count, duration_unit)
+  EvRasterImage(RasterMode, Int32, Int32, Bytes) // (mode, width_bytes, height, raw)
   EvUnknown(Array[Int32])
 }
 
@@ -93,6 +96,35 @@ fn decode_qr_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
 }
 
 ///|
+fn raster_mode_of(m : Int32) -> RasterMode? {
+  match m {
+    0 => Some(Normal)
+    1 => Some(DoubleWidth)
+    2 => Some(DoubleHeight)
+    3 => Some(Quadruple)
+    _ => None
+  }
+}
+
+///|
+/// Decode a GS v 0 raster image starting at `i` (data[i] == 0x1D).
+/// Returns the event and the index just past the consumed sequence.
+fn decode_raster_image(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
+  let n = data.length()
+  if i + 8 > n {
+    return (decode_unknown(data, i, n), n)
+  }
+  let wb = data[i + 4].to_int() | (data[i + 5].to_int() << 8)
+  let h = data[i + 6].to_int() | (data[i + 7].to_int() << 8)
+  let end_ = i + 8 + wb * h
+  match raster_mode_of(data[i + 3].to_int()) {
+    Some(mode) if wb > 0 && h > 0 && end_ <= n =>
+      (EvRasterImage(mode, wb, h, data[i + 8:end_].to_owned()), end_)
+    _ => (decode_unknown(data, i, n), n)
+  }
+}
+
+///|
 /// Disassemble an ESC/POS byte stream into semantic events.
 /// Malformed or truncated sequences become `EvUnknown` without panicking.
 pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
@@ -111,6 +143,29 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
       if cmd == b'\x40' {
         events.push(EvInit)
         i += 2
+        continue
+      }
+      if cmd == b'\x70' {
+        if i + 5 > n {
+          events.push(decode_unknown(data, i, n))
+          i = n
+          continue
+        }
+        let pin = if data[i + 2].to_int() == 1 { Pin5 } else { Pin2 }
+        events.push(
+          EvPulseDrawer(pin, data[i + 3].to_int() * 2, data[i + 4].to_int() * 2),
+        )
+        i += 5
+        continue
+      }
+      if cmd == b'\x42' {
+        if i + 4 > n {
+          events.push(decode_unknown(data, i, n))
+          i = n
+          continue
+        }
+        events.push(EvBeep(data[i + 2].to_int(), data[i + 3].to_int()))
+        i += 4
         continue
       }
       if i + 2 >= n {
@@ -158,6 +213,17 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
         continue
       }
       let cmd = data[i + 1]
+      if cmd == b'\x76' {
+        if i + 2 < n && data[i + 2] == b'\x30' {
+          let (event, next) = decode_raster_image(data, i)
+          events.push(event)
+          i = next
+        } else {
+          events.push(decode_unknown(data, i, i + 2))
+          i += 2
+        }
+        continue
+      }
       if cmd == b'\x28' {
         if i + 2 < n && data[i + 2] == b'\x6B' {
           let (event, next) = decode_qr_command(data, i)
@@ -258,6 +324,12 @@ pub fn disassemble_escpos(data : Bytes) -> String {
       EvQrStore(payload) => sb.write_string("QR_STORE \"\{payload}\"")
       EvQrPrint => sb.write_string("QR_PRINT")
       EvTextLine(line) => sb.write_string("TEXT \"\{line}\"")
+      EvPulseDrawer(pin, on_ms, off_ms) =>
+        sb.write_string("PULSE_DRAWER \{pin} on=\{on_ms}ms off=\{off_ms}ms")
+      EvBeep(count, dur) =>
+        sb.write_string("BEEP count=\{count} duration=\{dur}")
+      EvRasterImage(mode, wb, h, raw) =>
+        sb.write_string("RASTER \{mode} \{wb * 8}x\{h} (\{raw.length()} bytes)")
       EvUnknown(bytes) => {
         let buf = Buffer()
         for v in bytes {

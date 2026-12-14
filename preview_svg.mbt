@@ -51,6 +51,22 @@ fn qr_finder_dark(r : Int32, c : Int32, n : Int32) -> Bool? {
 }
 
 ///|
+fn emit_caption_badge(
+  body : StringBuilder,
+  text : String,
+  x : Int32,
+  y : Int32,
+) -> Unit {
+  let badge_w = display_width(text) * 8 + 16
+  body.write_string(
+    "<rect class=\"caption-badge\" x=\"\{x}\" y=\"\{y}\" width=\"\{badge_w}\" height=\"20\" rx=\"4\" fill=\"#EFEDE6\" stroke=\"#D8D5CC\" stroke-width=\"1\"/>\n",
+  )
+  body.write_string(
+    "<text xml:space=\"preserve\" x=\"\{x + 8}\" y=\"\{y + 14}\" font-family=\"monospace\" font-size=\"12\" fill=\"#8A877E\">\{xml_escape(text)}</text>\n",
+  )
+}
+
+///|
 /// Render the receipt as a standalone SVG thermal-paper graphic.
 pub fn render_svg(receipt : Receipt) -> String {
   let cols = receipt.columns()
@@ -201,6 +217,64 @@ pub fn render_svg(receipt : Receipt) -> String {
         emit_centered("[QR (\{ec}): \{data}]")
       }
       Feed(n) => y += line_h * n
+      PulseDrawer(pin, on_ms, off_ms) => {
+        let text = "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]"
+        let badge_w = display_width(text) * 8 + 16
+        emit_caption_badge(
+          body,
+          text,
+          margin + (inner_w - badge_w) / 2,
+          y - line_h + 4,
+        )
+        y += line_h
+      }
+      Beep(count, dur) => {
+        let text = "[BEEP: \{count}x (unit \{dur})]"
+        let badge_w = display_width(text) * 8 + 16
+        emit_caption_badge(
+          body,
+          text,
+          margin + (inner_w - badge_w) / 2,
+          y - line_h + 4,
+        )
+        y += line_h
+      }
+      RasterImage(bmp, mode) => {
+        let (mw, mh) = match mode {
+          Normal => (1, 1)
+          DoubleWidth => (2, 1)
+          DoubleHeight => (1, 2)
+          Quadruple => (2, 2)
+        }
+        let dot_px = 2
+        let cell_w = mw * dot_px
+        let cell_h = mh * dot_px
+        let img_w = bmp.width * cell_w
+        let gx = match align {
+          Left => margin
+          Center => margin + (inner_w - img_w) / 2
+          Right => margin + inner_w - img_w
+        }
+        let gy = y - line_h + 4
+        for py in 0..<bmp.height {
+          let mut px = 0
+          while px < bmp.width {
+            if bmp.get_pixel(px, py) {
+              let start = px
+              while px < bmp.width && bmp.get_pixel(px, py) {
+                px += 1
+              }
+              let span_w = (px - start) * cell_w
+              body.write_string(
+                "<rect class=\"raster-dot\" x=\"\{gx + start * cell_w}\" y=\"\{gy + py * cell_h}\" width=\"\{span_w}\" height=\"\{cell_h}\" fill=\"#1A1A1A\"/>\n",
+              )
+            } else {
+              px += 1
+            }
+          }
+        }
+        y += bmp.height * cell_h + 8
+      }
       Cut(_) => {
         body.write_string(
           "<line class=\"cut-line\" x1=\"\{margin - 8}\" y1=\"\{y}\" x2=\"\{margin + inner_w + 8}\" y2=\"\{y}\" stroke=\"#8A877E\" stroke-width=\"2\" stroke-dasharray=\"6,4\"/>\n",

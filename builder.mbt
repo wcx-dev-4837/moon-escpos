@@ -187,6 +187,47 @@ pub fn ReceiptBuilder::cut(
 }
 
 ///|
+/// Pulse the cash drawer kick-out pin (on/off times in ms, clamped to 2..=510).
+pub fn ReceiptBuilder::pulse_drawer(
+  self : ReceiptBuilder,
+  pin~ : DrawerPin = Pin2,
+  on_ms~ : Int32 = 100,
+  off_ms~ : Int32 = 200,
+) -> ReceiptBuilder {
+  let on = if on_ms < 2 { 2 } else if on_ms > 510 { 510 } else { on_ms }
+  let off = if off_ms < 2 { 2 } else if off_ms > 510 { 510 } else { off_ms }
+  self.push(PulseDrawer(pin, on, off))
+}
+
+///|
+/// Sound the printer beeper (count and duration unit each clamped to 1..=9).
+pub fn ReceiptBuilder::beep(
+  self : ReceiptBuilder,
+  count~ : Int32 = 2,
+  duration_unit~ : Int32 = 2,
+) -> ReceiptBuilder {
+  let c = if count < 1 { 1 } else if count > 9 { 9 } else { count }
+  let d = if duration_unit < 1 {
+    1
+  } else if duration_unit > 9 {
+    9
+  } else {
+    duration_unit
+  }
+  self.push(Beep(c, d))
+}
+
+///|
+/// Append a monochrome raster bit image with the given scaling mode.
+pub fn ReceiptBuilder::raster_image(
+  self : ReceiptBuilder,
+  bitmap : MonoBitmap,
+  mode~ : RasterMode = Normal,
+) -> ReceiptBuilder {
+  self.push(RasterImage(bitmap, mode))
+}
+
+///|
 /// Finalize into an immutable `Receipt` document (clones operation buffer).
 pub fn ReceiptBuilder::build(self : ReceiptBuilder) -> Receipt {
   { paper: self.paper, ops: self.ops.copy(), }

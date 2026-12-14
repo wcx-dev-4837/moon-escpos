@@ -121,6 +121,55 @@ pub impl Show for QrEcLevel with fn output(self, logger) {
 }
 
 ///|
+/// Cash drawer kick-out connector pin (`ESC p m`).
+#derive(Eq, Debug)
+pub(all) enum DrawerPin {
+  Pin2
+  Pin5
+}
+
+///|
+pub impl Show for DrawerPin with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Pin2 => "Pin2"
+      Pin5 => "Pin5"
+    },
+  )
+}
+
+///|
+/// Raster bit-image scaling modes (`GS v 0 m`).
+#derive(Eq, Debug)
+pub(all) enum RasterMode {
+  Normal
+  DoubleWidth
+  DoubleHeight
+  Quadruple
+}
+
+///|
+pub impl Show for RasterMode with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Normal => "Normal"
+      DoubleWidth => "DoubleWidth"
+      DoubleHeight => "DoubleHeight"
+      Quadruple => "Quadruple"
+    },
+  )
+}
+
+///|
+/// Monochrome bitmap packed MSB-first, row by row (1 = black dot).
+#derive(Eq, Debug)
+pub(all) struct MonoBitmap {
+  width : Int32
+  height : Int32
+  data : Bytes
+}
+
+///|
 /// Declarative intermediate representation (IR) node for a thermal receipt.
 #derive(Eq, Debug)
 pub(all) enum ReceiptOp {
@@ -139,6 +188,9 @@ pub(all) enum ReceiptOp {
   QrCode(String, Int32, QrEcLevel) // (content, module size 1..=8, EC level)
   Feed(Int32)
   Cut(CutMode)
+  PulseDrawer(DrawerPin, Int32, Int32) // (pin, on_ms, off_ms)
+  Beep(Int32, Int32) // (count, duration_unit)
+  RasterImage(MonoBitmap, RasterMode)
 }
 
 ///|

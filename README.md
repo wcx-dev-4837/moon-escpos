@@ -58,10 +58,11 @@ moon-escpos/
 ├── inspector.mbt              # ESC/POS 字节流反解析校验器 (Disassembler)
 ├── preview_text.mbt           # 终端 ASCII/Unicode 虚拟小票预览渲染器
 ├── preview_svg.mbt            # 矢量 SVG 仿真纸质热敏小票渲染器
+├── raster.mbt                 # 单色点阵位图模型（ASCII 字符画缩放、PBM P1 解析、MSB 行字节打包与品牌店标）
 ├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
-├── *_wbtest.mbt / *_test.mbt  # 162 个单元、协议闭环、JSON 往返、CLI 参数与快照测试
+├── *_wbtest.mbt / *_test.mbt  # 272 个单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
 └── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
 ```
 
@@ -72,18 +73,21 @@ moon-escpos/
 ### 运行全量测试与 CLI 出票工具
 
 ```bash
-# 1. 运行全部 162 个单元与协议闭环测试
+# 1. 运行全部 272 个单元与协议闭环测试
 moon test
 
 # 2. 默认演示模式：一键将内置商品明细编译为终端虚拟小票 + 可打印 ESC/POS 十六进制字节流 + 指令反解析清单
 moon run cmd/main
 
-# 3. 命令行自定义商品明细出票（支持 58mm/80mm 切换，以及 all/text/hex/disasm/svg/json 输出格式）
+# 3. 启用门店像素品牌 Logo (--logo)、现金支付自动弹开钱箱 (--payment 现金 / --open-drawer) 与出单蜂鸣 (--beep)
+moon run cmd/main -- --logo --payment 现金 --beep --format all
+
+# 4. 命令行自定义商品明细出票（支持 58mm/80mm 切换，以及 all/text/hex/disasm/svg/json 输出格式）
 moon run cmd/main -- --paper 58mm --store "星辰女装店" --item "羊毛大衣,驼色/M,1,899.00" --item "真丝丝巾,香槟金,2,129.50" --discount 100.00 --format all
 
-# 4. 仅导出可下发打印机的纯 ESC/POS 十六进制字节流或独立矢量 SVG 虚拟小票文件
-moon run cmd/main -- --item "加绒卫衣,黑色/XL,1,299.00" --format hex
-moon run cmd/main -- --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
+# 5. 仅导出可下发打印机的纯 ESC/POS 十六进制字节流或独立矢量 SVG 虚拟小票文件
+moon run cmd/main -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format hex
+moon run cmd/main -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
 ```
 
 ### 核心代码示例
@@ -179,7 +183,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M6–M7：JSON 票据模板互转、命令行动态商品明细出票管线与回归测试（162 项测试通过）**
 
 ### Phase 2：集中开发期功能深化与生态发布（进行中）
-- [ ] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
+- [x] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
 - [ ] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
 - [ ] **M10：GitHub Actions 自动化 CI 与官方包仓库发布**（零警告编译/全量测试门禁、完整指令对照矩阵文档与 `mooncakes.io` 发布 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
 - [ ] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）

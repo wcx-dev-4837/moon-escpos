@@ -310,6 +310,9 @@ pub(all) struct CliConfig {
   format : OutputFormat
   show_help : Bool
   order : ApparelOrder
+  with_logo : Bool
+  open_drawer : Bool
+  beep_on_print : Bool
 }
 
 ///|
@@ -354,6 +357,9 @@ pub fn parse_cli_args(
   let mut paper : PaperWidth = Mm80
   let mut format : OutputFormat = All
   let mut show_help = false
+  let mut with_logo = false
+  let mut open_drawer = false
+  let mut beep_on_print = false
   let mut order = default_demo_order()
   let mut order_json_given = false
   let custom_items : Array[ApparelItem] = []
@@ -363,6 +369,21 @@ pub fn parse_cli_args(
     let arg = args[i]
     if arg == "--help" || arg == "-h" {
       show_help = true
+      i += 1
+      continue
+    }
+    if arg == "--logo" {
+      with_logo = true
+      i += 1
+      continue
+    }
+    if arg == "--open-drawer" {
+      open_drawer = true
+      i += 1
+      continue
+    }
+    if arg == "--beep" {
+      beep_on_print = true
       i += 1
       continue
     }
@@ -402,7 +423,7 @@ pub fn parse_cli_args(
   if custom_items.length() > 0 && !order_json_given {
     order = { ..order, items: custom_items, }
   }
-  { paper, format, show_help, order, }
+  { paper, format, show_help, order, with_logo, open_drawer, beep_on_print, }
 }
 
 ///|
@@ -418,7 +439,9 @@ pub fn cli_usage() -> String {
     "  --discount-label <s>       Discount line label", "  --payment <s>              Payment method label",
     "  --barcode <s>              EAN-13 barcode content", "  --qr <s>                   Return-policy QR code URL",
     "  --order-json <json>        Full order as JSON (base order for other flags)",
-    "  --item <spec>              Repeatable garment line; replaces demo items.",
+    "  --logo                     Print brand logo raster above the store name",
+    "  --open-drawer              Kick the cash drawer after cut (auto for 现金 payment)",
+    "  --beep                     Sound a confirmation beep after cut", "  --item <spec>              Repeatable garment line; replaces demo items.",
     "                             4 fields: name,spec,qty,price_yuan (auto SKU ITEM-n)",
     "                             5 fields: sku,name,spec,qty,price_yuan", "", "Example:",
     "  moon-escpos --paper 58mm --format hex --item 羊毛大衣,驼色/M,1,899.00 --item JK-01,牛仔外套,蓝色/L,2,259.5",
@@ -443,7 +466,13 @@ pub fn run_cli_args(args : ArrayView[String]) -> String {
   if cfg.show_help {
     return cli_usage()
   }
-  let receipt = build_apparel_receipt(cfg.order, paper=cfg.paper)
+  let receipt = build_apparel_receipt(
+    cfg.order,
+    paper=cfg.paper,
+    with_logo=cfg.with_logo,
+    open_drawer=cfg.open_drawer,
+    beep_on_print=cfg.beep_on_print,
+  )
   match cfg.format {
     TextOnly => receipt.render_text()
     HexOnly => bytes_to_hex(receipt.encode_escpos())

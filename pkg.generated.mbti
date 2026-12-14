@@ -7,7 +7,9 @@ import {
 }
 
 // Values
-pub fn build_apparel_receipt(ApparelOrder, paper? : PaperWidth) -> Receipt
+pub fn apparel_brand_logo(scale? : Int32) -> MonoBitmap
+
+pub fn build_apparel_receipt(ApparelOrder, paper? : PaperWidth, with_logo? : Bool, open_drawer? : Bool, beep_on_print? : Bool) -> Receipt
 
 pub fn bytes_to_hex(Bytes) -> String
 
@@ -32,6 +34,8 @@ pub fn format_cents(Int32) -> String
 pub fn format_kv_line(String, String, Int32) -> Array[String]
 
 pub fn format_row3(String, String, String, Int32) -> Array[String]
+
+pub fn hex_to_bytes(String) -> Bytes raise ReceiptJsonError
 
 pub fn inspect_escpos(Bytes) -> Array[DecodedEvent]
 
@@ -73,6 +77,11 @@ pub(all) suberror CliParseError {
   InvalidCliArg(String)
 }
 pub impl Show for CliParseError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RasterError {
+  InvalidBitmap(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror ReceiptJsonError {
@@ -124,6 +133,9 @@ pub(all) struct CliConfig {
   format : OutputFormat
   show_help : Bool
   order : ApparelOrder
+  with_logo : Bool
+  open_drawer : Bool
+  beep_on_print : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -151,8 +163,30 @@ pub(all) enum DecodedEvent {
   EvQrStore(String)
   EvQrPrint
   EvTextLine(String)
+  EvPulseDrawer(DrawerPin, Int32, Int32)
+  EvBeep(Int32, Int32)
+  EvRasterImage(RasterMode, Int32, Int32, Bytes)
   EvUnknown(Array[Int32])
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DrawerPin {
+  Pin2
+  Pin5
+}
+pub impl Show for DrawerPin
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MonoBitmap {
+  width : Int32
+  height : Int32
+  data : Bytes
+}
+pub fn MonoBitmap::from_ascii_art(ArrayView[String], scale? : Int32) -> Self
+pub fn MonoBitmap::from_packed_bytes(Int32, Int32, Bytes) -> Self raise RasterError
+pub fn MonoBitmap::from_pbm(String) -> Self raise RasterError
+pub fn MonoBitmap::get_pixel(Self, Int32, Int32) -> Bool
+pub fn MonoBitmap::width_bytes(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OutputFormat {
@@ -182,6 +216,15 @@ pub(all) enum QrEcLevel {
 pub impl Show for QrEcLevel
 
 #derive(Eq, @debug.Debug)
+pub(all) enum RasterMode {
+  Normal
+  DoubleWidth
+  DoubleHeight
+  Quadruple
+}
+pub impl Show for RasterMode
+
+#derive(Eq, @debug.Debug)
 pub(all) struct Receipt {
   paper : PaperWidth
   ops : Array[ReceiptOp]
@@ -204,6 +247,7 @@ pub struct ReceiptBuilder {
 }
 pub fn ReceiptBuilder::align(Self, Align) -> Self
 pub fn ReceiptBuilder::barcode(Self, BarcodeSystem, String, height? : Int32) -> Self
+pub fn ReceiptBuilder::beep(Self, count? : Int32, duration_unit? : Int32) -> Self
 pub fn ReceiptBuilder::bold(Self, Bool) -> Self
 pub fn ReceiptBuilder::build(Self) -> Receipt
 pub fn ReceiptBuilder::center(Self) -> Self
@@ -215,7 +259,9 @@ pub fn ReceiptBuilder::invert(Self, Bool) -> Self
 pub fn ReceiptBuilder::kv_line(Self, String, String) -> Self
 pub fn ReceiptBuilder::left(Self) -> Self
 pub fn ReceiptBuilder::new(PaperWidth) -> Self
+pub fn ReceiptBuilder::pulse_drawer(Self, pin? : DrawerPin, on_ms? : Int32, off_ms? : Int32) -> Self
 pub fn ReceiptBuilder::qrcode(Self, String, module_size? : Int32, ec? : QrEcLevel) -> Self
+pub fn ReceiptBuilder::raster_image(Self, MonoBitmap, mode? : RasterMode) -> Self
 pub fn ReceiptBuilder::reset_style(Self) -> Self
 pub fn ReceiptBuilder::right(Self) -> Self
 pub fn ReceiptBuilder::row3(Self, String, String, String) -> Self
@@ -240,6 +286,9 @@ pub(all) enum ReceiptOp {
   QrCode(String, Int32, QrEcLevel)
   Feed(Int32)
   Cut(CutMode)
+  PulseDrawer(DrawerPin, Int32, Int32)
+  Beep(Int32, Int32)
+  RasterImage(MonoBitmap, RasterMode)
 }
 
 #derive(Eq, @debug.Debug)
