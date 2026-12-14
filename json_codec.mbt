@@ -142,6 +142,90 @@ fn qr_ec_from_json(j : Json) -> QrEcLevel raise ReceiptJsonError {
 }
 
 ///|
+fn drawer_pin_to_json(p : DrawerPin) -> Json {
+  Json::number(
+    match p {
+      Pin2 => 2.0
+      Pin5 => 5.0
+    },
+  )
+}
+
+///|
+fn drawer_pin_from_json(j : Json) -> DrawerPin raise ReceiptJsonError {
+  guard j is Number(n, ..) else {
+    raise InvalidReceiptJson("drawer pin must be a number")
+  }
+  match n.to_int() {
+    2 => Pin2
+    5 => Pin5
+    _ => raise InvalidReceiptJson("invalid drawer pin (expected 2 or 5)")
+  }
+}
+
+///|
+fn raster_mode_to_json(m : RasterMode) -> Json {
+  Json::string(
+    match m {
+      Normal => "normal"
+      DoubleWidth => "double_width"
+      DoubleHeight => "double_height"
+      Quadruple => "quadruple"
+    },
+  )
+}
+
+///|
+fn raster_mode_from_json(j : Json) -> RasterMode raise ReceiptJsonError {
+  match j {
+    String("normal") => Normal
+    String("double_width") => DoubleWidth
+    String("double_height") => DoubleHeight
+    String("quadruple") => Quadruple
+    _ => raise InvalidReceiptJson("invalid raster mode")
+  }
+}
+
+///|
+fn hex_nibble(c : Char) -> Int32? {
+  if c >= '0' && c <= '9' {
+    Some(c.to_int() - '0'.to_int())
+  } else if c >= 'A' && c <= 'F' {
+    Some(c.to_int() - 'A'.to_int() + 10)
+  } else if c >= 'a' && c <= 'f' {
+    Some(c.to_int() - 'a'.to_int() + 10)
+  } else {
+    None
+  }
+}
+
+///|
+/// Decode a space-separated hex dump ("1B 40") back into bytes; accepts
+/// upper/lowercase digits and rejects odd-length or non-hex tokens.
+pub fn hex_to_bytes(hex : String) -> Bytes raise ReceiptJsonError {
+  let buf = Buffer()
+  for token in hex.split(" ") {
+    if token.length() == 0 {
+      continue
+    }
+    let chars = token.to_array()
+    guard chars.length() == 2 else {
+      raise InvalidReceiptJson("invalid hex byte: \"\{token}\"")
+    }
+    let hi = match hex_nibble(chars[0]) {
+      Some(v) => v
+      None => raise InvalidReceiptJson("invalid hex digit in \"\{token}\"")
+    }
+    let lo = match hex_nibble(chars[1]) {
+      Some(v) => v
+      None => raise InvalidReceiptJson("invalid hex digit in \"\{token}\"")
+    }
+    buf.write_byte((hi * 16 + lo).to_byte())
+  }
+  buf.to_bytes()
+}
+
+///|
 fn op_to_json(op : ReceiptOp) -> Json {
   match op {
     Init => Json::object({ "op": Json::string("init") })
@@ -207,6 +291,27 @@ fn op_to_json(op : ReceiptOp) -> Json {
       })
     Cut(m) =>
       Json::object({ "op": Json::string("cut"), "mode": cut_to_json(m) })
+    PulseDrawer(pin, on_ms, off_ms) =>
+      Json::object({
+        "op": Json::string("pulse_drawer"),
+        "pin": drawer_pin_to_json(pin),
+        "on_ms": Json::number(on_ms.to_double()),
+        "off_ms": Json::number(off_ms.to_double()),
+      })
+    Beep(count, dur) =>
+      Json::object({
+        "op": Json::string("beep"),
+        "count": Json::number(count.to_double()),
+        "duration": Json::number(dur.to_double()),
+      })
+    RasterImage(bmp, mode) =>
+      Json::object({
+        "op": Json::string("raster_image"),
+        "mode": raster_mode_to_json(mode),
+        "width": Json::number(bmp.width.to_double()),
+        "height": Json::number(bmp.height.to_double()),
+        "data_hex": Json::string(bytes_to_hex(bmp.data)),
+      })
   }
 }
 
@@ -302,6 +407,24 @@ fn op_from_json(j : Json) -> ReceiptOp raise ReceiptJsonError {
       )
     Some(String("feed")) => Feed(field_int(map, "lines"))
     Some(String("cut")) => Cut(cut_from_json(obj_field(map, "mode")))
+    Some(String("pulse_drawer")) =>
+      PulseDrawer(
+        drawer_pin_from_json(obj_field(map, "pin")),
+        field_int(map, "on_ms"),
+        field_int(map, "off_ms"),
+      )
+    Some(String("beep")) =>
+      Beep(field_int(map, "count"), field_int(map, "duration"))
+    Some(String("raster_image")) => {
+      let mode = raster_mode_from_json(obj_field(map, "mode"))
+      let width = field_int(map, "width")
+      let height = field_int(map, "height")
+      let data = hex_to_bytes(field_str(map, "data_hex"))
+      let bmp = MonoBitmap::from_packed_bytes(width, height, data) catch {
+        InvalidBitmap(msg) => raise InvalidReceiptJson(msg)
+      }
+      RasterImage(bmp, mode)
+    }
     _ => raise InvalidReceiptJson("unknown operation tag")
   }
 }

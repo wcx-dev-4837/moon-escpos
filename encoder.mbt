@@ -254,6 +254,43 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
           },
         )
       }
+      PulseDrawer(pin, on_ms, off_ms) => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x70')
+        buf.write_byte(
+          match pin {
+            Pin2 => b'\x00'
+            Pin5 => b'\x01'
+          },
+        )
+        buf.write_byte(clamp_int(on_ms / 2, 1, 255).to_byte())
+        buf.write_byte(clamp_int(off_ms / 2, 1, 255).to_byte())
+      }
+      Beep(count, dur) => {
+        buf.write_byte(b'\x1B')
+        buf.write_byte(b'\x42')
+        buf.write_byte(clamp_int(count, 1, 9).to_byte())
+        buf.write_byte(clamp_int(dur, 1, 9).to_byte())
+      }
+      RasterImage(bmp, mode) => {
+        let m = match mode {
+          Normal => 0
+          DoubleWidth => 1
+          DoubleHeight => 2
+          Quadruple => 3
+        }
+        let x = bmp.width_bytes()
+        let y = bmp.height
+        buf.write_byte(b'\x1D')
+        buf.write_byte(b'\x76')
+        buf.write_byte(b'\x30')
+        buf.write_byte(m.to_byte())
+        buf.write_byte((x & 0xFF).to_byte())
+        buf.write_byte(((x >> 8) & 0xFF).to_byte())
+        buf.write_byte((y & 0xFF).to_byte())
+        buf.write_byte(((y >> 8) & 0xFF).to_byte())
+        write_raw(buf, bmp.data)
+      }
     }
   }
   buf.to_bytes()

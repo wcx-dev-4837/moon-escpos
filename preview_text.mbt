@@ -15,6 +15,48 @@ pub fn render_text(receipt : Receipt) -> String {
   for op in receipt.operations() {
     match op {
       Init | SetBold(_) | SetUnderline(_) | SetInvert(_) => ()
+      PulseDrawer(pin, on_ms, off_ms) => {
+        for
+          line in wrap_by_width(
+            "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]",
+            cols,
+          ) {
+          frame_line(line, Center)
+        }
+        ends_with_cut = false
+      }
+      Beep(count, dur) => {
+        for line in wrap_by_width("[BEEP: \{count}x (unit \{dur})]", cols) {
+          frame_line(line, Center)
+        }
+        ends_with_cut = false
+      }
+      RasterImage(bmp, _) => {
+        let out_cols = if bmp.width > cols { cols } else { bmp.width }
+        let mut y = 0
+        while y < bmp.height {
+          let row = StringBuilder()
+          for col in 0..<out_cols {
+            let x = col * bmp.width / out_cols
+            let top = bmp.get_pixel(x, y)
+            let bottom = bmp.get_pixel(x, y + 1)
+            row.write_char(
+              if top && bottom {
+                '█'
+              } else if top {
+                '▀'
+              } else if bottom {
+                '▄'
+              } else {
+                ' '
+              },
+            )
+          }
+          frame_line(row.to_string(), align)
+          y += 2
+        }
+        ends_with_cut = false
+      }
       SetAlign(a) => {
         align = a
         ends_with_cut = false

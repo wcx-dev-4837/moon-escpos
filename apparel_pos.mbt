@@ -47,12 +47,20 @@ pub fn format_cents(cents : Int32) -> String {
 ///|
 /// Build a full retail receipt for an apparel order: header, item rows,
 /// totals, payment info, EAN-13 barcode, return QR code, feed and cut.
+/// Optional peripherals: brand logo raster above the store name, cash
+/// drawer kick (also automatic for 现金 payments), and a confirmation beep.
 pub fn build_apparel_receipt(
   order : ApparelOrder,
   paper~ : PaperWidth = Mm80,
+  with_logo~ : Bool = false,
+  open_drawer~ : Bool = false,
+  beep_on_print~ : Bool = false,
 ) -> Receipt {
-  let mut b = ReceiptBuilder::new(paper)
-    .center()
+  let mut b = ReceiptBuilder::new(paper).center()
+  if with_logo {
+    b = b.raster_image(apparel_brand_logo(scale=2))
+  }
+  b = b
     .bold(true)
     .scale(2, 2)
     .text_line(order.store_name)
@@ -95,11 +103,17 @@ pub fn build_apparel_receipt(
       .barcode(Ean13, order.ean13_code, height=64)
       .text_line(order.ean13_code)
   }
-  b
-  .text_line("扫码查看退换货政策")
-  .qrcode(order.return_url, module_size=6, ec=M)
-  .text_line("谢谢惠顾，欢迎再次光临！")
-  .feed(3)
-  .cut(Partial)
-  .build()
+  b = b
+    .text_line("扫码查看退换货政策")
+    .qrcode(order.return_url, module_size=6, ec=M)
+    .text_line("谢谢惠顾，欢迎再次光临！")
+    .feed(3)
+    .cut(Partial)
+  if open_drawer || order.payment_method == "现金" {
+    b = b.pulse_drawer()
+  }
+  if beep_on_print {
+    b = b.beep()
+  }
+  b.build()
 }
