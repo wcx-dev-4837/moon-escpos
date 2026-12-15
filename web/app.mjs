@@ -1,5 +1,7 @@
 import { render } from './bridge.mjs';
 import examples from './examples.mjs';
+import { connectUSB, connectSerial, sendJob } from './printer.mjs';
+import { listOrders, saveOrder, deleteOrder } from './history.mjs';
 
 const $ = selector => document.querySelector(selector);
 const drafts = structuredClone(examples);
@@ -106,10 +108,20 @@ function fields(parent, data, labels) {
   parent.append(grid);
 }
 
+function newSku() {
+  // A restored order may include ITEM-n identifiers from a previous session.
+  const data = drafts[template];
+  const entries = template === 'zreport' ? [...data.sales, ...data.returns] : [data];
+  const used = new Set(entries.flatMap(entry =>
+    entry.items ?? [...entry.returned_items, ...entry.exchange_items]).map(item => item.sku));
+  while (used.has('ITEM-' + nextItem)) nextItem++;
+  return 'ITEM-' + nextItem++;
+}
+
 function items(parent, data, key, title, allowEmpty = false) {
   const rows = data[key];
   const block = section('shirt', title, button('plus', '添加商品', () => {
-    const item = { sku: 'ITEM-' + nextItem++, name: '新商品', spec: '黑色/M', qty: 1, unit_price_cents: 0 };
+    const item = { sku: newSku(), name: '新商品', spec: '黑色/M', qty: 1, unit_price_cents: 0 };
     rows.push(item);
     const row = addRow(item);
     row.querySelector('input').select();
@@ -155,7 +167,7 @@ function transactions(parent, order, key, title) {
   const rows = order[key];
   const sales = key === 'sales';
   const group = section(sales ? 'receipt' : 'exchange', title, button('plus', '添加记录', () => {
-    const item = { sku: 'ITEM-' + nextItem++, name: '新商品', spec: '白色/M', qty: 1, unit_price_cents: 0 };
+    const item = { sku: newSku(), name: '新商品', spec: '白色/M', qty: 1, unit_price_cents: 0 };
     const entry = { time: order.shift_start, payment_method: '微信支付',
       ...(sales ? { items: [item], discount_cents: 0 } : { returned_items: [item], exchange_items: [] }) };
     rows.push(entry);
@@ -250,6 +262,10 @@ function validate(order) {
   }
 }
 
+function decodeHex(hex) {
+  return Uint8Array.from(hex.split(' '), pair => parseInt(pair, 16));
+}
+
 function refresh() {
   const data = drafts[template];
   const error = validate(data);
@@ -258,7 +274,8 @@ function refresh() {
   } catch (e) {
     output = { error: '无法生成小票，请检查输入。' + e.message };
   }
-  bytes = output.error ? null : Uint8Array.from(output.hex.split(' '), pair => parseInt(pair, 16));
+  bytes = output.error ? null : decodeHex(output.hex);
+  updateActions();
   $('#svg-download').disabled = $('#bin-download').disabled = !bytes;
   $('#status').textContent = bytes ? '实时渲染' : '检查输入';
   $('#status').classList.toggle('invalid', !bytes);
@@ -306,6 +323,187 @@ function download(format) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
+
+const titles = { sale: '销售单', return: '退换货单', zreport: '日结单' };
+const printerDialog = $('#printer-dialog');
+const historyDialog = $('#history-dialog');
+let printer = null;
+let connecting = false;
+let job = null;
+let noticeTimer;
+
+function notify(text, warning = false) {
+  const notice = $('#notice');
+  notice.textContent = text;
+  notice.hidden = false;
+  notice.classList.toggle('warning', warning);
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, warning ? 8000 : 3500);
+}
+
+function snapshot() {
+  return { template, paper, order: structuredClone(drafts[template]) };
+}
+
+function store(record, prefix = '') {
+  try {
+    saveOrder(localStorage, record);
+    notify(prefix + '已保存到历史订单');
+  } catch {
+    notify(prefix + '订单未保存，请检查浏览器存储权限或剩余空间', true);
+  }
+}
+
+function restore(record) {
+  if (JSON.stringify(drafts[record.template]) !== JSON.stringify(examples[record.template]) &&
+      JSON.stringify(drafts[record.template]) !== JSON.stringify(record.order) &&
+      !confirm('将替换当前' + titles[record.template] + '草稿，继续打开？')) return;
+  drafts[record.template] = structuredClone(record.order);
+  template = record.template;
+  paper = record.paper;
+  for (const node of document.querySelectorAll('#templates button, #widths button')) {
+    node.setAttribute('aria-pressed', String([template, paper].includes(node.dataset.value)));
+  }
+  historyDialog.close();
+  editor();
+  $('#editor').scrollTop = 0;
+  $('#editor').scrollIntoView({ block: 'start' });
+  notify('已打开' + titles[template] + '，请核对后再打印');
+}
+
+function showRecords() {
+  const list = $('#records');
+  list.replaceChildren();
+  let records;
+  try {
+    records = listOrders(localStorage);
+  } catch {
+    list.append(element('p', 'warning', '无法读取历史订单，请检查本地数据与浏览器存储权限'));
+    return;
+  }
+  const query = $('#search').value.trim().toLowerCase();
+  for (const record of records) {
+    const { order, template: type } = record;
+    const title = order.order_no || order.shift_start + ' 至 ' + order.shift_end;
+    if (![titles[type], title, order.store_name, order.cashier].join(' ').toLowerCase().includes(query)) continue;
+    const row = element('article');
+    const info = element('div');
+    info.append(element('strong', '', titles[type] + ' · ' + order.store_name),
+      element('div', '', title), element('small', '',
+        [new Date(record.savedAt).toLocaleString('zh-CN'), order.cashier, record.paper].join(' · ')));
+    const open = element('button', '', '打开');
+    open.onclick = () => restore(record);
+    const remove = button('bin', '删除订单', () => {
+      if (!confirm('删除「' + title + '」的这份历史记录？')) return;
+      try {
+        deleteOrder(localStorage, record.id);
+        showRecords();
+      } catch {
+        alert('未能删除订单，请检查浏览器存储权限');
+      }
+    });
+    row.append(info, open, remove);
+    list.append(row);
+  }
+  if (!list.children.length) list.append(element('p', 'empty', query ? '没有匹配的订单' : '暂无历史订单，点击「保存订单」即可添加'));
+}
+
+function updateActions() {
+  $('#save').disabled = !bytes;
+  $('#print').disabled = connecting || !!job || (!!printer && !bytes);
+  $('#print span').textContent = connecting ? '连接中…' : job ? '发送中…' : printer ? '打印小票' : '连接打印机';
+  $('#device').hidden = !printer;
+  $('#device').disabled = !!job;
+  $('#options').hidden = !!printer;
+  $('#connected').hidden = !printer;
+  $('#device-name').textContent = printer?.name || '';
+  $('#printer-heading span').textContent = printer ? '打印机已连接' : '连接打印机';
+  $('#usb').disabled = $('#serial').disabled = connecting;
+}
+
+async function connect(open) {
+  if (printer || connecting) return;
+  $('#connection-error').hidden = true;
+  connecting = true;
+  updateActions();
+  try {
+    printer = await open();
+    printerDialog.close();
+    notify('已连接 ' + printer.name);
+  } catch (error) {
+    const message = error.name === 'NotFoundError' ? '已取消选择设备' :
+      '连接失败，请检查接口、系统驱动或设备占用情况。' + error.message;
+    $('#connection-error').textContent = message;
+    $('#connection-error').hidden = false;
+    if (!printerDialog.open) notify(message, true);
+  } finally {
+    connecting = false;
+    updateActions();
+  }
+}
+
+function disconnect() {
+  const old = printer;
+  printer = null;
+  job?.abort();
+  updateActions();
+  old?.close().catch(() => {});
+}
+
+async function print() {
+  if (job || connecting) return;
+  if (!printer) {
+    $('#connection-error').hidden = true;
+    printerDialog.showModal();
+    return;
+  }
+  if (!bytes || !output.printHex) return;
+  const record = snapshot();
+  const data = decodeHex(output.printHex);
+  job = new AbortController();
+  updateActions();
+  try {
+    await sendJob(printer, data, job.signal);
+    store(record, '已发送 ' + data.length + ' 字节，');
+  } catch {
+    disconnect();
+    notify('发送中断，可能已部分打印。请核对出纸后再重新连接。', true);
+  } finally {
+    job = null;
+    updateActions();
+  }
+}
+
+for (const close of document.querySelectorAll('dialog .close')) {
+  close.onclick = () => close.closest('dialog').close();
+}
+$('#save').onclick = () => store(snapshot());
+$('#history-open').onclick = () => {
+  $('#search').value = '';
+  showRecords();
+  historyDialog.showModal();
+  $('#search').focus();
+};
+$('#search').oninput = showRecords;
+$('#print').onclick = print;
+$('#device').onclick = () => printerDialog.showModal();
+$('#disconnect').onclick = () => { disconnect(); printerDialog.close(); notify('已断开打印机'); };
+$('#usb').hidden = !navigator.usb;
+$('#serial-options').hidden = !navigator.serial;
+if (!navigator.usb && !navigator.serial) {
+  $('#support').textContent = '此浏览器无法直连设备。请使用桌面版 Chrome 或 Edge 打开 HTTPS 页面，或下载 BIN。';
+}
+$('#usb').onclick = () => connect(() => connectUSB(navigator.usb));
+$('#serial').onclick = () => connect(() => connectSerial(navigator.serial, Number($('#baud').value)));
+for (const api of [navigator.usb, navigator.serial]) {
+  api?.addEventListener('disconnect', event => {
+    if (printer && printer.device === (event.device ?? event.target)) {
+      disconnect();
+      notify('打印机已断开，请检查设备连接', true);
+    }
+  });
+}
+window.addEventListener('pagehide', disconnect);
 
 switchGroup('#templates', value => { template = value; editor(); });
 switchGroup('#widths', value => { paper = value; refresh(); });

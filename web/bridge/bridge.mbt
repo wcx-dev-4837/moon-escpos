@@ -21,10 +21,29 @@ pub fn render(template : String, paper : String, order : String) -> String {
   let bytes = receipt.encode_escpos_checked() catch {
     InvalidEscposData(message) => return failure(message)
   }
+  // Reprints must never open a cash drawer. Filter operations before encoding
+  // so a QR payload cannot be mistaken for an ESC/POS command.
+  let ops = receipt.ops.filter(fn(op) {
+    match op {
+      PulseDrawer(_, _, _) => false
+      _ => true
+    }
+  })
+  let hex = @escpos.bytes_to_hex(bytes)
+  let print_hex = if ops.length() == receipt.ops.length() {
+    hex
+  } else {
+    let printable : @escpos.Receipt = { ..receipt, ops, }
+    let data = printable.encode_escpos_checked() catch {
+      InvalidEscposData(message) => return failure(message)
+    }
+    @escpos.bytes_to_hex(data)
+  }
   Json::object({
     "svg": Json::string(receipt.render_svg()),
     "text": Json::string(receipt.render_text()),
-    "hex": Json::string(@escpos.bytes_to_hex(bytes)),
+    "hex": Json::string(hex),
+    "printHex": Json::string(print_hex),
     "disasm": Json::string(@escpos.disassemble_escpos(bytes)),
   }).stringify()
 }

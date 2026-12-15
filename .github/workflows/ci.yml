@@ -62,7 +62,7 @@ jobs:
         run: |
           node web/build.mjs
           node --check _build/site/app.mjs
-          node --test web/bridge.test.mjs
+          node --test web/*.test.mjs
 
       - name: Upload static Playground
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

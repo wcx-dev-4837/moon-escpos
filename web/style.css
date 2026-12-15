@@ -155,3 +155,79 @@ footer { padding: 0 26px; height: 42px; border-top: 1px solid var(--line); backg
   #zoom .icon { width: 14px }
   footer { gap: 10px }
 }
+
+#device { color: #108058; padding: 0 10px; background: #eafaf4; border-color: #c6eee1 }
+#device .icon { display: block }
+dialog {
+  width: min(440px, 94vw);
+  max-height: 85dvh;
+  padding: 24px;
+  color: inherit;
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 14px 70px #14213f30;
+}
+dialog::backdrop { background: #17233c55; backdrop-filter: blur(3px) }
+dialog p { color: var(--muted); line-height: 1.7 }
+dialog h2 { font-size: 18px }
+dialog .close { width: 30px; font: 24px/1 system-ui }
+#options > button { width: 100%; height: 42px }
+#serial-options, #connected, #records article { display: flex; gap: 12px; align-items: center; justify-content: space-between }
+#serial-options { margin: 12px 0 }
+#serial-options label { display: flex; align-items: center; gap: 7px }
+select { border: 1px solid var(--line); border-radius: 7px; height: 38px; padding: 0 7px; font: 14px var(--mono); color: inherit }
+#connected strong { overflow-wrap: anywhere }
+#support, .note { font-size: 13px }
+.note { background: #f3f6ff; color: #405481; border-radius: 9px; padding: 12px; margin-bottom: 0 }
+#connection-error, .warning { color: #ad382a }
+#notice {
+  position: fixed;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #19243b;
+  color: white;
+  border-radius: 9px;
+  padding: 12px 18px;
+  width: max-content;
+  max-width: 90vw;
+  box-shadow: 0 4px 16px #19243b33;
+  z-index: 4;
+  pointer-events: none;
+}
+#notice.warning { background: #9c362c }
+#history-dialog { width: min(540px, 94vw) }
+#records { max-height: 52dvh; margin-top: 14px; overflow: auto }
+#records article { border-top: 1px solid var(--line); padding: 15px 2px }
+#records article > div { flex: 1; overflow-wrap: anywhere; font-size: 13px; color: var(--muted) }
+#records strong { display: block; font-size: 14px; color: #19243b; margin-bottom: 3px }
+#records small { font-size: 12px }
+#records .bin { width: 30px }
+.empty { text-align: center; padding: 25px 0 }
+@media (max-width: 1190px) {
+  .brand span, .repo { display: none }
+  nav { gap: 6px }
+  nav button { padding: 0 10px }
+}
+@media (max-width: 920px) {
+  nav button { height: 34px; font-size: 13px; padding: 0 8px }
+  nav .icon { display: none }
+  .brand strong { font-size: 17px }
+  .brand img { width: 30px }
+  .brand { gap: 6px }
+}
+@media (max-width: 740px) {
+  header { height: 100px; display: block; padding: 10px 12px; position: sticky; top: 0; background: white; z-index: 2 }
+  nav { margin-top: 11px; gap: 4px }
+  nav button, nav .jump { font-size: 12px; height: 34px; padding: 0 4px; flex: 1 }
+  #print, #device { position: absolute; top: 9px; right: 12px; width: 106px }
+  #device { right: 124px; width: 34px }
+  #print .icon { display: block }
+  #workspace, #editor { scroll-margin-top: 100px }
+}
+@media (max-width: 370px) {
+  dialog { padding: 16px }
+  #serial-options { flex-wrap: wrap }
+  .brand strong { font-size: 15px }
+  nav button, nav .jump { font-size: 11px; padding: 0 2px }
+}

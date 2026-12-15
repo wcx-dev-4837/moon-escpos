@@ -10,6 +10,9 @@
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zm11-3h.5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></symbol>
+    <symbol id="save-icon" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-7h10v7"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
     <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/></symbol>
     <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
@@ -28,13 +31,17 @@
   </svg>
   <header>
     <div class="brand"><img src="./logo.svg" alt=""><strong>moon-escpos</strong><span>小票设计器</span></div>
-    <nav aria-label="导出与源码">
+    <nav aria-label="订单、打印与导出">
       <a class="repo" href="https://github.com/wcx-dev-4837/moon-escpos" target="_blank" rel="noopener" aria-label="GitHub 项目源码">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.56v-2.1c-3.26.7-3.95-1.38-3.95-1.38-.53-1.35-1.3-1.71-1.3-1.71-1.07-.73.08-.72.08-.72 1.18.08 1.8 1.21 1.8 1.21 1.05 1.79 2.75 1.28 3.42.98.1-.76.4-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.78 0-1.28.46-2.33 1.2-3.15-.12-.3-.52-1.5.12-3.1 0 0 .98-.31 3.2 1.2a11.4 11.4 0 0 1 5.84 0c2.23-1.51 3.2-1.2 3.2-1.2.64 1.6.24 2.8.12 3.1.75.82 1.2 1.87 1.2 3.15 0 4.49-2.74 5.48-5.35 5.77.42.36.8 1.08.8 2.18v3.12c0 .31.2.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>GitHub
       </a>
       <a class="jump" href="#workspace">预览</a>
+      <button id="save" disabled><svg class="icon"><use href="#save-icon"/></svg>保存订单</button>
+      <button id="history-open"><svg class="icon"><use href="#history"/></svg>历史订单</button>
       <button id="svg-download" disabled><svg class="icon"><use href="#download"/></svg>下载 SVG</button>
-      <button id="bin-download" class="primary" disabled><svg class="icon"><use href="#download"/></svg>下载 BIN</button>
+      <button id="bin-download" disabled><svg class="icon"><use href="#download"/></svg>下载 BIN</button>
+      <button id="device" title="管理打印机" aria-label="管理打印机" hidden><svg class="icon"><use href="#printer"/></svg></button>
+      <button id="print" class="primary"><svg class="icon"><use href="#printer"/></svg><span>连接打印机</span></button>
     </nav>
   </header>
   <main>
@@ -77,6 +84,36 @@
       <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
     </section>
   </main>
+  <dialog id="printer-dialog" aria-labelledby="printer-heading">
+    <h2 id="printer-heading"><svg class="icon"><use href="#printer"/></svg><span>连接打印机</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <div id="options">
+      <p>选择支持 ESC/POS 的热敏打印机。连接后，点击「打印小票」即可发送当前订单。</p>
+      <button id="usb" class="primary">连接 USB 打印机</button>
+      <div id="serial-options">
+        <label>波特率
+          <select id="baud">
+            <option>4800</option><option selected>9600</option><option>19200</option>
+            <option>38400</option><option>57600</option><option>115200</option>
+          </select>
+        </label>
+        <button id="serial">连接串口打印机</button>
+      </div>
+      <p id="support">USB 需可访问的打印机接口，串口波特率需与设备一致。设备被驱动占用时可下载 BIN。</p>
+    </div>
+    <div id="connected" hidden>
+      <strong id="device-name"></strong>
+      <button id="disconnect">断开连接</button>
+    </div>
+    <p class="note">中文需打印机支持 UTF-8。直打会切纸，不会弹开钱箱。发送成功后订单将保存在此浏览器。</p>
+    <p id="connection-error" role="alert" hidden></p>
+  </dialog>
+  <dialog id="history-dialog" aria-labelledby="history-heading">
+    <h2 id="history-heading"><svg class="icon"><use href="#history"/></svg>历史订单<button class="quiet close" aria-label="关闭">×</button></h2>
+    <p>本浏览器保留最近 100 份订单。打开后可编辑或重新打印。</p>
+    <input id="search" type="search" placeholder="搜索门店、单号、收银员或票据类型" aria-label="搜索历史订单">
+    <div id="records"></div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
   <datalist id="payments"><option>微信支付</option><option>支付宝</option><option>现金</option><option>银行卡</option></datalist>
 </body>
 </html>
