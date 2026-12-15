@@ -129,7 +129,7 @@ moon-escpos/
 
 ### CI 与发布前检查
 
-[CI 工作流](.github/workflows/ci.yml) 在推送和拉取请求时安装最新稳定版 MoonBit，使用 Node.js 24 运行 JS 测试。提交前可从仓库根目录执行同一组检查。
+[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在推送和拉取请求时安装最新稳定版 MoonBit，使用 Node.js 24 运行 JS 测试。提交前可从仓库根目录执行同一组检查。
 
 ```bash
 moon fmt --check

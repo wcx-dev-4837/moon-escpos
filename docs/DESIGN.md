@@ -135,7 +135,7 @@
 1. `moon fmt --check` 检查源文件与包配置。
 2. `moon info --target all` 检查各后端的公开接口。将生成的 `.mbti` 与 HEAD 比较，并检查未纳入 Git 的新签名文件。接口变化时一起审阅 [核心库签名](../pkg.generated.mbti) 与 [CLI 签名](../cmd/main/pkg.generated.mbti)。不要手工改写生成文件。
 3. `moon check --deny-warn --target all` 将编译警告视为失败。随后 `moon test --target all` 执行四个后端的完整测试。
-4. `moon package` 生成归档。验包脚本从解压目录运行 CLI，用归档内三个 JSON 示例生成 SVG，和文档中的图逐行比对。脚本再用临时 `moon.work` 连接解压后的模块和独立消费者，验证外部导入、固定字节与 JSON 往返。
+4. `moon package` 生成归档。[验包脚本](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/scripts/check-package.ps1) 从解压目录运行 CLI，用归档内三个 JSON 示例生成 SVG，和文档中的图逐行比对。脚本再用临时 `moon.work` 连接解压后的模块和独立消费者，验证外部导入、固定字节与 JSON 往返。
 
 <a id="release"></a>
 
