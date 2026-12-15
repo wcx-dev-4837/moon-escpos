@@ -305,9 +305,11 @@ pub fn default_demo_order() -> ApparelOrder {
 /// Fully resolved CLI configuration for one receipt run.
 #derive(Eq, Debug)
 pub(all) struct CliConfig {
+  template : ReceiptTemplate
   paper : PaperWidth
   format : OutputFormat
   show_help : Bool
+  /// Used only by Sale. Call build_receipt() to dispatch all three templates.
   order : ApparelOrder
   with_logo : Bool
   open_drawer : Bool
@@ -358,7 +360,8 @@ pub fn parse_cli_args(
   let mut with_logo = false
   let mut open_drawer = false
   let mut beep_on_print = false
-  let mut base_order : ApparelOrder? = None
+  let mut template_name = "sale"
+  let mut raw_order : String? = None
   let mut store_name = None
   let mut order_no = None
   let mut cashier = None
@@ -397,6 +400,7 @@ pub fn parse_cli_args(
     }
     let value = args[i + 1]
     match arg {
+      "--template" => template_name = value
       "--paper" => paper = parse_paper_arg(value)
       "--format" => format = parse_format_arg(value)
       "--store" => store_name = Some(value)
@@ -415,16 +419,68 @@ pub fn parse_cli_args(
       "--payment" => payment_method = Some(value)
       "--barcode" => ean13_code = Some(value)
       "--qr" => return_url = Some(value)
-      "--order-json" => base_order = Some(order_from_json_string(value))
+      "--order-json" => raw_order = Some(value)
       "--item" =>
         custom_items.push(parse_item_spec(value, custom_items.length() + 1))
       _ => raise InvalidCliArg("unknown flag: \{arg}")
     }
     i += 2
   }
-  // Resolve the base first so explicit flags win in either argument order.
-  let base = base_order.unwrap_or_else(default_demo_order)
-  let replace_demo = base_order is None && custom_items.length() > 0
+  // Delay JSON decoding until all flags are known, including a trailing --template.
+  guard template_name == "sale" ||
+    template_name == "return" ||
+    template_name == "zreport" else {
+    raise InvalidCliArg("--template expects sale|return|zreport")
+  }
+  if template_name != "sale" &&
+    (
+      !custom_items.is_empty() ||
+      discount_cents is Some(_) ||
+      discount_label is Some(_) ||
+      ean13_code is Some(_) ||
+      return_url is Some(_)
+    ) {
+    raise InvalidCliArg(
+      "--item, --discount, --discount-label, --barcode and --qr require --template sale",
+    )
+  }
+  let template : ReceiptTemplate = match template_name {
+    "return" => {
+      let r : ReturnExchangeOrder = match raw_order {
+        Some(raw) => decode_template(raw, "return")
+        None => demo_return()
+      }
+      ReturnExchange({
+        ..r,
+        store_name: store_name.unwrap_or(r.store_name),
+        cashier: cashier.unwrap_or(r.cashier),
+        order_no: order_no.unwrap_or(r.order_no),
+        payment_method: payment_method.unwrap_or(r.payment_method),
+      })
+    }
+    "zreport" => {
+      if order_no is Some(_) || payment_method is Some(_) {
+        raise InvalidCliArg(
+          "--order-no and --payment cannot override a shift ledger",
+        )
+      }
+      let report : ShiftSettlementReport = match raw_order {
+        Some(raw) => decode_template(raw, "zreport")
+        None => demo_shift()
+      }
+      ZReport({
+        ..report,
+        store_name: store_name.unwrap_or(report.store_name),
+        cashier: cashier.unwrap_or(report.cashier),
+      })
+    }
+    _ => Sale
+  }
+  let base = match (template, raw_order) {
+    (Sale, Some(raw)) => order_from_json_string(raw)
+    _ => default_demo_order()
+  }
+  let replace_demo = raw_order is None && custom_items.length() > 0
   let order : ApparelOrder = {
     store_name: store_name.unwrap_or(base.store_name),
     order_no: order_no.unwrap_or(base.order_no),
@@ -446,7 +502,16 @@ pub fn parse_cli_args(
     ean13_code: ean13_code.unwrap_or(base.ean13_code),
     return_url: return_url.unwrap_or(base.return_url),
   }
-  { paper, format, show_help, order, with_logo, open_drawer, beep_on_print, }
+  {
+    template,
+    paper,
+    format,
+    show_help,
+    order,
+    with_logo,
+    open_drawer,
+    beep_on_print,
+  }
 }
 
 ///|
@@ -455,13 +520,14 @@ pub fn cli_usage() -> String {
   let lines = [
     "moon-escpos — dynamic apparel order -> ESC/POS byte stream & virtual preview",
     "", "Usage: moon-escpos [flags]", "", "Flags:", "  --help, -h                 Show this help text",
-    "  --paper 58mm|80mm|<int>    Paper width preset or custom column count (default 80mm)",
+    "  --template sale|return|zreport   Receipt type (default sale)", "  --paper 58mm|80mm|<int>    Paper width preset or custom column count (default 80mm)",
     "  --format all|text|hex|disasm|svg|json", "                             Output mode (default all)",
     "  --store <s>                Store name header", "  --order-no <s>             Order number",
     "  --cashier <s>              Cashier name", "  --discount <yuan>          Discount amount in yuan, e.g. 60 or 60.00",
     "  --discount-label <s>       Discount line label", "  --payment <s>              Payment method label",
     "  --barcode <s>              EAN-13 (12 or 13 digits, empty disables)", "  --qr <s>                   Return-policy QR code URL (empty disables)",
-    "  --order-json <json>        Base order. Its items take priority over --item.",
+    "  --order-json <json>        Sale, return or shift JSON for the selected template.",
+    "                             Omit for demo data. Sale JSON takes priority over --item.",
     "  --logo                     Print brand logo raster above the store name",
     "  --open-drawer              Kick the cash drawer after cut (auto for 现金 payment)",
     "  --beep                     Sound a confirmation beep after cut", "  --item <spec>              Repeatable garment line; replaces demo items.",
@@ -499,13 +565,9 @@ pub fn run_cli_args_result(args : ArrayView[String]) -> Result[String, String] {
   if cfg.show_help {
     return Ok(cli_usage())
   }
-  let receipt = build_apparel_receipt(
-    cfg.order,
-    paper=cfg.paper,
-    with_logo=cfg.with_logo,
-    open_drawer=cfg.open_drawer,
-    beep_on_print=cfg.beep_on_print,
-  )
+  let receipt = cfg.build_receipt() catch {
+    InvalidRetailData(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
+  }
   let bytes = match cfg.format {
     All | HexOnly | DisasmOnly =>
       receipt.encode_escpos_checked() catch {
@@ -533,9 +595,15 @@ pub fn run_cli_args_result(args : ArrayView[String]) -> Result[String, String] {
       sb.write_string(
         "JSON length: \{receipt.to_json_string().length()} chars\n",
       )
-      sb.write_string(
-        "Tip: pass repeatable --item name,spec,qty,price_yuan (or sku,name,spec,qty,price_yuan) to print your own garments.\n",
-      )
+      if cfg.template is Sale {
+        sb.write_string(
+          "Tip: pass repeatable --item name,spec,qty,price_yuan (or sku,name,spec,qty,price_yuan) to print your own garments.\n",
+        )
+      } else {
+        sb.write_string(
+          "Tip: pass --order-json with data for the selected template.\n",
+        )
+      }
       sb.to_string()
     }
   }

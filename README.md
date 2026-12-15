@@ -61,6 +61,10 @@ moon-escpos/
 ├── raster.mbt                 # 单色点阵位图模型（ASCII 字符画缩放、PBM P1 解析、MSB 行字节打包与品牌店标）
 ├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
+├── return_exchange.mbt        # 退换货红字冲销、补退差额与签字栏
+├── shift_settlement.mbt       # 交接班日结、分渠道净收款与 SKU 排行
+├── retail_templates.mbt       # 模板选择与退换货、日结演示数据
+├── examples/                  # 可直接传入 --order-json 的退换货单和班次流水
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
 ├── *_wbtest.mbt / *_test.mbt  # 单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
 └── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
@@ -90,7 +94,40 @@ moon run cmd/main -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format he
 moon run cmd/main --target wasm -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
 ```
 
-### 自定义订单与错误处理
+### 销售、退换货与交接班日结
+
+省略 `--template` 时沿用销售小票。三个模板都支持 `--paper`、`--format`、`--logo`、`--beep` 和 `--open-drawer`。省略 `--order-json` 可直接试用内置示例。
+
+```bash
+moon run cmd/main -- --template sale --format text
+moon run cmd/main -- --template return --paper 58mm --format text
+moon run cmd/main -- --template zreport --paper 80mm --format text
+```
+
+在 PowerShell 7.3 及以上版本中，可从项目根目录读取 [退换货示例](examples/return.json) 和 [日结示例](examples/zreport.json)。
+
+```powershell
+$refund = Get-Content -Raw -Encoding utf8 examples/return.json
+moon run cmd/main -- --template return --order-json $refund --format text
+$shift = Get-Content -Raw -Encoding utf8 examples/zreport.json
+moon run cmd/main -- --template zreport --order-json $shift --format text
+```
+
+在 Bash 中可用 `moon run cmd/main -- --template zreport --order-json "$(cat examples/zreport.json)" --format text`。输入为业务 JSON，`--format json` 输出为可交给 `receipt_from_json_string` 的小票排版指令。
+
+**退换货单**通过 `original_order_no` 关联原销售单。商品数量填正整数，单价填非负整数分。退回商品使用已分摊原单折扣的实际可退单价，换新品使用本次成交单价。纯退货时传入 `"exchange_items": []`。
+
+- 示例退回 69.00 元、换新 59.90 元，打印原路退回微信支付 9.10 元。换新金额较高时打印需补差价。等额换货无需收退款。
+- `payment_method` 指本次差额走的渠道。现金有差额时自动开钱箱，等额换货与日结单只在显式指定 `--open-drawer` 时开钱箱。库只生成票据和打印指令，不执行资金划转。
+
+**交接班日结单**接收同一门店和班次的 `sales`、`returns` 流水。每笔交易填写门店本地时间 `YYYY-MM-DD HH:MM` 或 `YYYY-MM-DD HH:MM:SS`。缺省的 `shift_start`、`shift_end` 分别取首末交易时间。空班次须提供两个边界。流水超出班次时会报错。
+
+- 净实收 = 销售毛额 − 销售折扣 − 退回金额 + 换新金额。示例四笔销售和一笔退换合计 1322.90 元，微信支付 626.90 元、支付宝 259.00 元、现金 138.00 元、银行卡 299.00 元。其他渠道按原名称单列。
+- 热销榜按 SKU 合并销售件数和换新件数，扣除退回件数。只列净销量为正的 SKU，销量相同按 SKU 字典序排列。
+
+MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementReport::totals()` 获取精确合计，或用 `build_return_exchange_receipt` 和 `build_shift_settlement_receipt` 创建小票。无效业务数据会抛出 `RetailError`。已有代码若手动构造 `CliConfig`，请补充 `template: Sale`。使用 `parse_cli_args` 的调用方可直接调用 `cfg.build_receipt()` 生成选中的票据。
+
+### 自定义销售订单与错误处理
 
 - 不传商品时保留演示订单。用 `--item` 替换演示商品后，折扣默认为零。例如 `--item "T恤,白色/M,1,9.99"` 的实付金额为 9.99 元。需要折扣时传入 `--discount`。
 - `--order-json` 提供基础订单，其商品明细优先于 `--item`。显式传入的门店、单号、收银员、折扣、支付方式、条码和二维码参数可以放在 JSON 前后，都会覆盖对应字段。将 `--barcode` 或 `--qr` 设为空字符串可省略对应内容。
@@ -193,7 +230,7 @@ let json_str : String = receipt.to_json_string()
 
 ### Phase 2：集中开发期功能深化与生态发布（进行中）
 - [x] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
-- [ ] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
+- [x] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
 - [ ] **M10：GitHub Actions 自动化 CI 与官方包仓库发布**（零警告编译/全量测试门禁、完整指令对照矩阵文档与 `mooncakes.io` 发布 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
 - [ ] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
 

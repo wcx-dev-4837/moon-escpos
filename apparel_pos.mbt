@@ -1,6 +1,6 @@
 ///|
 /// One sold garment line on an apparel POS order.
-#derive(Eq, Debug)
+#derive(Eq, Debug, @json.ToJson, @json.FromJson)
 pub(all) struct ApparelItem {
   sku : String
   name : String
@@ -50,10 +50,47 @@ fn format_amount(cents : @bigint.BigInt) -> String {
 }
 
 ///|
-/// Build a full retail receipt for an apparel order: header, item rows,
-/// totals, payment info, EAN-13 barcode, return QR code, feed and cut.
-/// Optional peripherals: brand logo raster above the store name, cash
-/// drawer kick (also automatic for 现金 payments), and a confirmation beep.
+fn ApparelItem::amount(self : ApparelItem) -> @bigint.BigInt {
+  @bigint.BigInt::from_int(self.qty) *
+  @bigint.BigInt::from_int(self.unit_price_cents)
+}
+
+///|
+fn apparel_header(
+  paper : PaperWidth,
+  with_logo : Bool,
+  store : String,
+  title : String,
+) -> ReceiptBuilder {
+  let mut b = ReceiptBuilder::new(paper).center()
+  if with_logo {
+    b = b.raster_image(apparel_brand_logo(scale=2))
+  }
+  b
+  .bold(true)
+  .scale(2, 2)
+  .text_line(store)
+  .reset_style()
+  .center()
+  .text_line(title)
+  .left()
+  .divider('-')
+}
+
+///|
+fn finish_apparel(b : ReceiptBuilder, drawer : Bool, beep : Bool) -> Receipt {
+  let mut result = b.feed(3).cut(Partial)
+  if drawer {
+    result = result.pulse_drawer()
+  }
+  if beep {
+    result = result.beep()
+  }
+  result.build()
+}
+
+///|
+/// Build a sales receipt with optional logo, drawer and beeper.
 pub fn build_apparel_receipt(
   order : ApparelOrder,
   paper~ : PaperWidth = Mm80,
@@ -61,26 +98,18 @@ pub fn build_apparel_receipt(
   open_drawer~ : Bool = false,
   beep_on_print~ : Bool = false,
 ) -> Receipt {
-  let mut b = ReceiptBuilder::new(paper).center()
-  if with_logo {
-    b = b.raster_image(apparel_brand_logo(scale=2))
-  }
-  b = b
-    .bold(true)
-    .scale(2, 2)
-    .text_line(order.store_name)
-    .reset_style()
-    .center()
-    .text_line("销售小票 SALES RECEIPT")
-    .left()
-    .divider('-')
+  let mut b = apparel_header(
+      paper,
+      with_logo,
+      order.store_name,
+      "销售小票 SALES RECEIPT",
+    )
     .kv_line("单号", order.order_no)
     .kv_line("收银员", order.cashier)
     .divider('-')
   let mut subtotal = 0N
   for item in order.items {
-    let line_total = @bigint.BigInt::from_int(item.qty) *
-      @bigint.BigInt::from_int(item.unit_price_cents)
+    let line_total = item.amount()
     subtotal += line_total
     b = b
       .text_line("\{item.name} (\{item.spec})")
@@ -115,12 +144,9 @@ pub fn build_apparel_receipt(
       .text_line("扫码查看退换货政策")
       .qrcode(order.return_url, module_size=6, ec=M)
   }
-  b = b.text_line("谢谢惠顾，欢迎再次光临！").feed(3).cut(Partial)
-  if open_drawer || order.payment_method == "现金" {
-    b = b.pulse_drawer()
-  }
-  if beep_on_print {
-    b = b.beep()
-  }
-  b.build()
+  finish_apparel(
+    b.text_line("谢谢惠顾，欢迎再次光临！"),
+    open_drawer || order.payment_method == "现金",
+    beep_on_print,
+  )
 }

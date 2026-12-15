@@ -19,6 +19,31 @@ test "checked encoder and CLI distinguish errors from output" {
 }
 
 ///|
+test "public return receipt links the sale and exposes the refund in cents" {
+  let order : @escpos.ReturnExchangeOrder = {
+    store_name: "月光服饰",
+    cashier: "小月",
+    order_no: "R-1",
+    original_order_no: "S-1",
+    returned_items: [@escpos.parse_item_spec("TS-M,T恤,M,1,69", 1)],
+    exchange_items: [],
+    payment_method: "微信支付",
+  }
+  assert_eq(order.totals().difference_cents, -6900N)
+  let receipt = @escpos.build_return_exchange_receipt(order, paper=Mm58)
+  assert_true(receipt.render_text().contains("S-1"))
+  assert_true(receipt.render_text().contains("RMB 69.00"))
+}
+
+///|
+test "public shift template and builder agree for the same ledger" {
+  let cfg = @escpos.parse_cli_args(["--template", "zreport"][:])
+  guard cfg.template is ZReport(report) else { fail("expected a shift report") }
+  assert_eq(cfg.build_receipt(), @escpos.build_shift_settlement_receipt(report))
+  assert_eq(report.totals().net_cents, 132290N)
+}
+
+///|
 test "public blackbox api end-to-end apparel store pos receipt" {
   let order : @escpos.ApparelOrder = {
     store_name: "MOON APPAREL 旗舰店",

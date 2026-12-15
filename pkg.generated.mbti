@@ -2,6 +2,7 @@
 package "wcx-dev-4837/moon-escpos"
 
 import {
+  "moonbitlang/core/bigint",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
@@ -10,6 +11,10 @@ import {
 pub fn apparel_brand_logo(scale? : Int32) -> MonoBitmap
 
 pub fn build_apparel_receipt(ApparelOrder, paper? : PaperWidth, with_logo? : Bool, open_drawer? : Bool, beep_on_print? : Bool) -> Receipt
+
+pub fn build_return_exchange_receipt(ReturnExchangeOrder, paper? : PaperWidth, with_logo? : Bool, open_drawer? : Bool, beep_on_print? : Bool) -> Receipt raise RetailError
+
+pub fn build_shift_settlement_receipt(ShiftSettlementReport, paper? : PaperWidth, with_logo? : Bool, open_drawer? : Bool, beep_on_print? : Bool) -> Receipt raise RetailError
 
 pub fn bytes_to_hex(Bytes) -> String
 
@@ -95,6 +100,11 @@ pub(all) suberror ReceiptJsonError {
   InvalidReceiptJson(String)
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror RetailError {
+  InvalidRetailData(String)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Align {
@@ -104,7 +114,7 @@ pub(all) enum Align {
 }
 pub impl Show for Align
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ApparelItem {
   sku : String
   name : String
@@ -136,6 +146,7 @@ pub impl Show for BarcodeSystem
 
 #derive(Eq, @debug.Debug)
 pub(all) struct CliConfig {
+  template : ReceiptTemplate
   paper : PaperWidth
   format : OutputFormat
   show_help : Bool
@@ -144,6 +155,7 @@ pub(all) struct CliConfig {
   open_drawer : Bool
   beep_on_print : Bool
 }
+pub fn CliConfig::build_receipt(Self) -> Receipt raise RetailError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CutMode {
@@ -297,6 +309,74 @@ pub(all) enum ReceiptOp {
   PulseDrawer(DrawerPin, Int32, Int32)
   Beep(Int32, Int32)
   RasterImage(MonoBitmap, RasterMode)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReceiptTemplate {
+  Sale
+  ReturnExchange(ReturnExchangeOrder)
+  ZReport(ShiftSettlementReport)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ReturnExchangeOrder {
+  store_name : String
+  order_no : String
+  original_order_no : String
+  cashier : String
+  returned_items : Array[ApparelItem]
+  exchange_items : Array[ApparelItem]
+  payment_method : String
+}
+pub fn ReturnExchangeOrder::totals(Self) -> ReturnTotals raise RetailError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReturnTotals {
+  returned_cents : @bigint.BigInt
+  exchange_cents : @bigint.BigInt
+  difference_cents : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ShiftReturn {
+  time : String
+  payment_method : String
+  returned_items : Array[ApparelItem]
+  exchange_items : Array[ApparelItem]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ShiftSale {
+  time : String
+  payment_method : String
+  items : Array[ApparelItem]
+  discount_cents : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ShiftSettlementReport {
+  store_name : String
+  cashier : String
+  shift_start : String?
+  shift_end : String?
+  sales : Array[ShiftSale]
+  returns : Array[ShiftReturn]
+}
+pub fn ShiftSettlementReport::totals(Self) -> ShiftTotals raise RetailError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ShiftTotals {
+  shift_start : String
+  shift_end : String
+  sale_count : Int32
+  return_count : Int32
+  gross_sales_cents : @bigint.BigInt
+  discount_cents : @bigint.BigInt
+  returned_cents : @bigint.BigInt
+  exchange_cents : @bigint.BigInt
+  net_cents : @bigint.BigInt
+  channel_cents : Map[String, @bigint.BigInt]
+  best_sellers : Array[(String, @bigint.BigInt)]
 }
 
 #derive(Eq, @debug.Debug)
