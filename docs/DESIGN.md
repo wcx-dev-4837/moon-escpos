@@ -1,10 +1,10 @@
-# moon-escpos 初步技术设计方案（Architecture & Detailed Design）
+# moon-escpos 技术设计与发布验证
 
 ## 1. 设计目标与核心原则
 
-1. **100% 纯内存与跨后端可移植**：核心包仅依赖 `moonbitlang/core`，不耦合任何操作系统专有 USB/串口/蓝牙驱动，确保同一套代码在 `wasm-gc`、`js`、`native` 后端均可编译运行。
+1. **100% 纯内存与跨后端可移植**：核心包仅依赖 `moonbitlang/core`，不耦合任何操作系统专有 USB/串口/蓝牙驱动，确保同一套代码在 `wasm`、`wasm-gc`、`js`、`native` 后端均可编译运行。
 2. **单一事实来源（Single Source of Truth — Receipt IR）**：通过声明式中间表示 `Receipt` 解耦“小票内容意图”与“输出目标”，一份小票定义可同时编译为 **ESC/POS 打印机字节流（`Bytes`）**、**终端字符画小票（`String`）**、**矢量仿真热敏纸小票（`SVG`）** 以及 **JSON 模板数据**。
-3. **无硬件可验证性（Hardware-Free Verification）**：通过内置 `Disassembler`（字节流反解析器）与文本快照测试（`inspect`），在不连接物理热敏打印机的开发机与 CI 环境下实现 100% 确定性的协议合规回归测试。
+3. **无硬件回归验证**。固定字节断言、指令反解析和排版快照分别检查数据、指令顺序和版面。实机字库、切刀及外设仍需配合目标设备验收。
 
 ---
 
@@ -46,25 +46,7 @@
 - **`QrEcLevel`**：二维码纠错等级 `L`（7%）、`M`（15%）、`Q`（25%）、`H`（30%）。
 
 ### 3.2 小票操作节点 AST（`ReceiptOp`）
-```moonbit
-pub(all) enum ReceiptOp {
-  Init
-  SetAlign(Align)
-  SetBold(Bool)
-  SetUnderline(UnderlineMode)
-  SetInvert(Bool)
-  SetScale(Int, Int) // width_mul (1..=2), height_mul (1..=2)
-  ResetStyle
-  TextLine(String)
-  Divider(Char)
-  KvLine(String, String)
-  Row3(String, String, String) // (商品/规格, 数量, 金额)
-  Barcode(BarcodeSystem, String, Int) // (码制, 内容, 条码高度 dots)
-  QrCode(String, Int, QrEcLevel) // (内容, 模块大小 1..=8, 纠错等级)
-  Feed(Int)
-  Cut(CutMode)
-} derive(Show, Eq)
-```
+完整节点与参数类型由 [公共接口](../pkg.generated.mbti) 定义。字形、排版、条码、二维码、光栅位图、切纸和外设节点的逐项对照见 [指令矩阵](../README.md#escpos-指令支持矩阵)。
 
 ---
 
@@ -118,19 +100,50 @@ pub(all) enum ReceiptOp {
 | `SetScale(w, h)` | `1D 21 ((w-1)<<4 \| (h-1))` | `GS ! n` 字符宽高放大倍数 (1x..8x) |
 | `Feed(n)` | `1B 64 n` | `ESC d n` 打印并走纸 `n` 行 |
 | `Cut(Full / Partial)` | `1D 56 00` / `1D 56 01` | `GS V m` 全切纸 / 半切纸 |
-| `Barcode(sys, data, h)` | `1D 68 h` + `1D 6B m len data` | 设置条码高度并输出 EAN13 / CODE128 |
+| `Barcode(sys, data, h)` | `1D 68 h` + `1D 6B m len data` | 设置条码高度并输出 EAN13 / CODE39 / CODE128 |
 | `QrCode(data, size, ec)` | `1D 28 6B ...` (Fn 165/167/169/180/181) | 设置型号、大小和纠错等级，存储并打印二维码 |
+| `PulseDrawer(pin, on_ms, off_ms)` | `1B 70 m t1 t2` | 毫秒数转成 2 ms 单位 |
+| `Beep(count, duration)` | `1B 42 n t` | 依赖机型的蜂鸣扩展 |
+| `RasterImage(bitmap, mode)` | `1D 76 30 m xL xH yL yH data` | 每行的字节数与行数用小端序编码 |
 
 反解析器根据参数最低位判断[加粗](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_ce.html)和[反白](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cb.html)状态。它兼容[对齐](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_la.html)、[下划线](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_minus.html)、[钱箱](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_lp.html)和[光栅位图](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lv_0.html)的数字与 ASCII 模式值。带走纸距离的[切纸指令](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cv.html)会读取完整的四个字节，`EvCut` 只记录切纸方式。无法识别的指令返回 `EvUnknown`，能确定长度时从下一条指令继续解析。
 
-## 6. 协同分工计划（Antigravity × Qoder CN）
+## 6. 技术决策
 
-- **第一棒（当前由 Qoder CN 执行 —— 对应里程碑 M2 / Issue #1）**：
-  - 完善 `types.mbt` 完整 IR 定义；
-  - 实现 `width.mbt`（东亚 CJK 字符宽度计算、安全折行、对齐填充、`format_kv_line`、`format_row3`）；
-  - 实现 `builder.mbt`（链式声明式 `ReceiptBuilder` API）；
-  - 编写 `layout_wbtest.mbt` 排版与构建器全面单元测试（≥ 20 个测试用例）。
-- **第二棒（后续推进 —— 对应里程碑 M3 & M4 / Issue #2, #3）**：
-  - 实现 `encoder.mbt`（ESC/POS 二进制字节流编码器）与 `inspector.mbt`（字节流反解析校验器）及协议闭环测试。
-- **第三棒（后续推进 —— 对应里程碑 M5 & M6 / Issue #4, #5）**：
-  - 实现 `preview_text.mbt`、`preview_svg.mbt`、`json_codec.mbt` 与 `cmd/main` 服装店铺收银完整出票示例。
+### 单据与打印指令分层
+
+`ApparelOrder`、`ReturnExchangeOrder`、`ShiftSettlementReport` 描述业务事实。CLI 先收集参数，再按模板解码 `--order-json`，因此模板标志放在 JSON 前后都能识别。三个构建函数共享抬头、走纸、切纸与外设处理。`build()` 复制操作数组，继续追加构建器操作不会改写已有票据。
+
+业务 JSON 保留交易明细。输出的票据 JSON 保存纸宽和操作序列，可重复渲染。不同布局可能生成相同文本行，反解析器无法从打印字节恢复原始业务单据。归档或复算需要保留业务数据。
+
+### 金额、退款和班次
+
+单价、数量和折扣使用有范围检查的 `Int32`。相乘前先扩展成 `BigInt`，避免先溢出再转换。所有计算以分为单位，只在展示时插入小数点。原销售单的优惠分摊由调用方完成，退回明细使用实际可退单价，避免重复扣除折扣。
+
+差额等于换新金额减去退回金额。负值退回原渠道，正值收取补款。日结把该差额和折后销售额计入各渠道，渠道合计应等于净实收。净销量相同的 SKU 按字典序排列。流水时间统一到秒，按门店本地时间比较。空班次须显式提供起止时刻。
+
+### 字节边界和设备兼容性
+
+所有文本按 UTF-8 编码。条码添加码集前缀、处理转义后再计算长度。二维码存储长度还包含三个控制参数。光栅位图按行从高位到低位打包，行尾补齐至整字节。读取位图前先把声明行数与剩余字节数除以行宽的结果比较，避免乘法溢出。
+
+打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。预览图只模拟条码和二维码的外观。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
+
+## 7. 持续集成与公共接口
+
+[CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 在 push 和 pull_request 时使用最新稳定版 MoonBit 和 Node.js 24。工具链版本写入日志，便于区分编译器变化和项目回归。工作流只读取仓库内容，不需要发布凭据。
+
+1. `moon fmt --check` 检查源文件与包配置。
+2. `moon info --target all` 检查各后端的公开接口。将生成的 `.mbti` 与 HEAD 比较，并检查未纳入 Git 的新签名文件。接口变化时一起审阅 [核心库签名](../pkg.generated.mbti) 与 [CLI 签名](../cmd/main/pkg.generated.mbti)。不要手工改写生成文件。
+3. `moon check --deny-warn --target all` 将编译警告视为失败。随后 `moon test --target all` 执行四个后端的完整测试。
+4. `moon package` 生成归档。[验包脚本](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/scripts/check-package.ps1) 从解压目录运行 CLI，用归档内三个 JSON 示例生成 SVG，和文档中的图逐行比对。脚本再用临时 `moon.work` 连接解压后的模块和独立消费者，验证外部导入、固定字节与 JSON 往返。
+
+<a id="release"></a>
+
+## 8. mooncakes.io 发布前检查
+
+模块名为 `wcx-dev-4837/moon-escpos`。当前候选版本为 `0.1.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+
+1. 在干净检出目录运行 README 列出的全部检查。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
+2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。
+3. 运行 `moon publish --dry-run` 做注册表预检。预检要求登录，不会创建版本。仅在预检通过并决定正式发布后，由维护者手动执行 `moon publish`。CI 不会上传模块。
+4. 发布后从独立项目运行 `moon add wcx-dev-4837/moon-escpos`，在 `moon.pkg` 中使用 `import { "wcx-dev-4837/moon-escpos" @escpos, }`，确认能从注册表下载并编译 README 示例。

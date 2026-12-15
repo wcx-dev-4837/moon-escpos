@@ -3,6 +3,7 @@
 **纯 MoonBit 实现的热敏小票打印机（ESC/POS 协议）声明式排版、二进制指令编码与虚拟小票预览库**  
 *Declarative ESC/POS Thermal Receipt Layout, Bytecode Encoder & Virtual Preview Renderer in Pure MoonBit*
 
+[![CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Language: MoonBit](https://img.shields.io/badge/Language-MoonBit-ff69b4.svg)](https://www.moonbitlang.com/)
 
@@ -10,7 +11,7 @@
 
 ## 1. 项目背景与定位
 
-在服装零售、餐饮、商超等线下门店收银（POS）场景中，超过 90% 的热敏票据打印机使用行业通用的 **ESC/POS 二进制控制协议**。在实际开发与测试中，开发者常面临三大痛点：
+在服装零售、餐饮和商超等门店，热敏打印机常用 **ESC/POS 二进制控制协议**。开发和测试小票时，通常需要解决三个问题。
 
 1. **底层字节拼接易错**：手工拼接 `0x1B` (`ESC`)、`0x1D` (`GS`) 等十六进制状态机指令可读性差、维护成本高；
 2. **中英文混排对齐困难**：零售商品明细（如服装品名、颜色/尺码 SKU、数量、单价）包含大量中文双宽字符与 ASCII 单宽字符，在 58mm（32 列）与 80mm（48 列）热敏纸上极易错位；
@@ -23,14 +24,14 @@
 
 ---
 
-## 2. 核心功能规划
+## 2. 核心功能
 
 - **声明式小票文档模型（Receipt IR）**
   - 支持 58mm（32 字符宽）与 80mm（48 字符宽）标准纸张规格配置；
   - 支持文本对齐（居左 / 居中 / 居右）、加粗、下划线、反白显色、1x–2x 倍宽倍高放大；
   - 支持多列自适应表格与键值行（内置东亚 CJK 字符显示宽度计算，自动折行与列对齐）；
   - 支持分隔线、走纸控制、蜂鸣提示、全切纸 / 半切纸（Partial / Full Cut）指令；
-  - 支持一维商品条形码（EAN-13 / CODE128）与二维码（QR Code `GS ( k` 指令）节点建模。
+  - 支持一维商品条形码（EAN-13 / CODE39 / CODE128）、二维码、光栅位图和钱箱脉冲。
 - **ESC/POS 二进制编码与指令反解析（Codec & Inspector）**
   - 将 `Receipt` 文档确定性地序列化为符合 ESC/POS 规范的 `Bytes` 字节序列；
   - 内置轻量级指令流反解析器（Command Disassembler），将二进制指令还原为结构化指令事件列表，支持在无物理打印机环境下进行 100% 确定性的协议合规单元测试。
@@ -39,6 +40,58 @@
   - **SVG 仿真纸质预览器**：生成独立可浏览的 `.svg` 仿真热敏纸小票图像。
 - **典型场景开箱示例：服装门店收银出票（Apparel Store POS Demo）**
   - 提供完整的服装零售收银小票构建示例（品牌抬头、收银单号、多尺码/颜色服装 SKU 明细表、会员折扣与满减优惠汇总、实付金额、退换货二维码与条码凭证）。
+
+### 三联票据预览
+
+这三张 58mm 小票由 CLI 直接生成。点击表头可查看输入数据，点击小票可查看原尺寸 SVG。
+
+| [销售小票](examples/sale.json) | [退换货红字冲销单](examples/return.json) | [交接班日结单](examples/zreport.json) |
+| :---: | :---: | :---: |
+| [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 9.10 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1322.90 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
+| 卫衣立减 20 元，实付 208.00 元 | 69.00 元换 59.90 元，退 9.10 元 | 四笔销售、一笔退换，净收 1322.90 元 |
+
+销售和退换货示例使用同一原销售单号。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
+
+```bash
+for template in sale return zreport; do
+  moon run cmd/main -- --template "$template" --paper 58mm \
+    --order-json "$(cat examples/$template.json)" --format svg > "docs/previews/$template.svg"
+done
+```
+
+### ESC/POS 指令支持矩阵
+
+下表对应 [编码器](encoder.mbt) 和 [反解析器](inspector.mbt)。固定字节以十六进制表示，参数范围用十进制表示。低字节在前。每种操作都可通过小票 JSON 保存和恢复。
+
+| 操作或构建方法 | 指令与字节 | 反解析事件 | 参数及预览行为 |
+| --- | --- | --- | --- |
+| `Init` / `new` | ESC @ · `1B 40` | `EvInit` | 恢复默认样式和整行宽度 |
+| `SetAlign` / `align` | ESC a · `1B 61 n` | `EvAlign` | 0 左、1 中、2 右 |
+| `SetBold` / `bold` | ESC E · `1B 45 n` | `EvBold` | 0 关、1 开，SVG 显示粗体 |
+| `SetUnderline` / `underline` | ESC - · `1B 2D n` | `EvUnderline` | 0 关、1 单线、2 双线，SVG 统一显示下划线 |
+| `SetInvert` / `invert` | GS B · `1D 42 n` | `EvInvert` | 0 关、1 开，SVG 显示反白 |
+| `SetScale` / `scale` | GS ! · `1D 21 n` | `EvScale` | 高、低半字节分别为宽、高倍率减一。构建器支持 1–2 倍，直接编码支持 1–8 倍 |
+| `ResetStyle` / `reset_style` | ESC a、ESC E、ESC -、GS B、GS ! 各带 `00` | 依次产生上述五个样式事件 | 保留票据内容并恢复左对齐和默认字形 |
+| `TextLine` / `text_line` | 每行 UTF-8 + LF · `0A` | `EvTextLine` | 按有效列宽折行，保留空行 |
+| `Divider` / `divider` | 重复字符 + LF | `EvTextLine` | 按显示宽度计算重复次数 |
+| `KvLine` / `kv_line` | 排版文本 + LF | `EvTextLine` | 左键右值，溢出时分行 |
+| `Row3` / `row3` | 排版文本 + LF | `EvTextLine` | 品名、数量、金额，窄纸自动换行 |
+| `Barcode` 高度 | GS h · `1D 68 h` | `EvBarcodeHeight` | 1–255 点，默认 64 |
+| `barcode(Ean13, …)` | GS k · `1D 6B 43 n data` | `EvBarcode` | 12 或 13 位数字，未校验校验位 |
+| `barcode(Code39, …)` | GS k · `1D 6B 45 n data` | `EvBarcode` | 1–255 字节，大写字母、数字、空格和 `$%*+-./` |
+| `barcode(Code128, …)` | GS k · `1D 6B 49 n data` | `EvBarcode` | ASCII，默认添加 `{B`，保留显式码集，含前缀最多 255 字节 |
+| `QrCode` / `qrcode` 选型 | GS ( k · `1D 28 6B 04 00 31 41 32 00` | `EvQrModel` | 编码固定 Model 2 |
+| 二维码尺寸 | `1D 28 6B 03 00 31 43 n` | `EvQrSize` | 1–8 点，默认 6 |
+| 二维码纠错 | `1D 28 6B 03 00 31 45 n` | `EvQrEc` | L/M/Q/H 对应 `30/31/32/33`，默认 M |
+| 二维码存储 | `1D 28 6B pL pH 31 50 30 data` | `EvQrStore` | UTF-8 字节数为 1–7089，长度字段为字节数加 3 |
+| 二维码打印 | `1D 28 6B 03 00 31 51 30` | `EvQrPrint` | 预览仅展示示意图和内容 |
+| `Feed` / `feed` | ESC d · `1B 64 n` | `EvFeed` | 非正数不输出，单次最多 255 行 |
+| `Cut` / `cut` | GS V · `1D 56 m` | `EvCut` | 0 全切、1 半切，终端使用不同切纸线 |
+| `PulseDrawer` / `pulse_drawer` | ESC p · `1B 70 m t1 t2` | `EvPulseDrawer` | 0 为引脚 2，1 为引脚 5。通断时间各 2–510 ms，向下取整为 2 ms 单位 |
+| `Beep` / `beep` | ESC B · `1B 42 n t` | `EvBeep` | 次数和时长单位各 1–9，依赖机型的蜂鸣扩展 |
+| `RasterImage` / `raster_image` | GS v 0 · `1D 76 30 m xL xH yL yH data` | `EvRasterImage` | x 为每行字节数，y 为行数。模式 0–3 对应原尺寸、倍宽、倍高、双倍宽高 |
+
+反解析只能还原字节流中的事件。例如表格和分隔线已经变成文本行，未知或截断指令会产生 `EvUnknown`。终端预览用等宽文字模拟排版，SVG 呈现更多字形效果。实机需支持对应指令和 UTF-8 文本，预览中的条码、二维码不能用于扫码验收。详见 [技术设计](docs/DESIGN.md) 和 [公共接口](pkg.generated.mbti)。
 
 ---
 
@@ -64,7 +117,7 @@ moon-escpos/
 ├── return_exchange.mbt        # 退换货红字冲销、补退差额与签字栏
 ├── shift_settlement.mbt       # 交接班日结、分渠道净收款与 SKU 排行
 ├── retail_templates.mbt       # 模板选择与退换货、日结演示数据
-├── examples/                  # 可直接传入 --order-json 的退换货单和班次流水
+├── examples/                  # 可直接传入 --order-json 的销售、退换货和班次流水
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
 ├── *_wbtest.mbt / *_test.mbt  # 单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
 └── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
@@ -73,6 +126,22 @@ moon-escpos/
 ---
 
 ## 4. 快速上手与运行验证
+
+### CI 与发布前检查
+
+[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在推送和拉取请求时安装最新稳定版 MoonBit，使用 Node.js 24 运行 JS 测试。提交前可从仓库根目录执行同一组检查。
+
+```bash
+moon fmt --check
+moon info --target all
+git diff --exit-code HEAD -- '*.mbti'
+test -z "$(git ls-files --others --exclude-standard -- '*.mbti')"
+moon check --deny-warn --target all
+moon test --target all
+moon package
+```
+
+若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中测试导入。当前版本为 `0.1.0`，发布到 mooncakes.io 前需要维护者完成[注册表预检](docs/DESIGN.md#release)。
 
 ### 运行全量测试与 CLI 出票工具
 
@@ -231,7 +300,7 @@ let json_str : String = receipt.to_json_string()
 ### Phase 2：集中开发期功能深化与生态发布（进行中）
 - [x] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
 - [x] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
-- [ ] **M10：GitHub Actions 自动化 CI 与官方包仓库发布**（零警告编译/全量测试门禁、完整指令对照矩阵文档与 `mooncakes.io` 发布 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
+- [x] **M10：GitHub Actions 自动化 CI 与发布准备**（格式、公共接口、零警告和全量测试检查，指令矩阵与发布包验证 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
 - [ ] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
 
 ---
