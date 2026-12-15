@@ -27,17 +27,22 @@ pub(all) struct ApparelOrder {
 ///|
 /// Format an integer cent amount as a fixed two-decimal string (29900 -> "299.00").
 pub fn format_cents(cents : Int32) -> String {
-  let negative = cents < 0
-  let abs = if negative { -cents } else { cents }
-  let yuan = abs / 100
-  let frac = abs % 100
+  format_amount(@bigint.BigInt::from_int(cents))
+}
+
+///|
+/// An order can exceed Int64 even when each price and quantity fits Int32.
+fn format_amount(cents : @bigint.BigInt) -> String {
+  let abs = cents.abs()
+  let yuan = abs / 100N
+  let frac = abs % 100N
   let sb = StringBuilder()
-  if negative {
+  if cents < 0N {
     sb.write_char('-')
   }
   sb.write_string(yuan.to_string())
   sb.write_char('.')
-  if frac < 10 {
+  if frac < 10N {
     sb.write_char('0')
   }
   sb.write_string(frac.to_string())
@@ -72,28 +77,30 @@ pub fn build_apparel_receipt(
     .kv_line("单号", order.order_no)
     .kv_line("收银员", order.cashier)
     .divider('-')
-  let mut subtotal = 0
+  let mut subtotal = 0N
   for item in order.items {
-    let line_total = item.qty * item.unit_price_cents
+    let line_total = @bigint.BigInt::from_int(item.qty) *
+      @bigint.BigInt::from_int(item.unit_price_cents)
     subtotal += line_total
     b = b
       .text_line("\{item.name} (\{item.spec})")
       .row3(
         "  \{item.sku} @\{format_cents(item.unit_price_cents)}",
         "x\{item.qty}",
-        format_cents(line_total),
+        format_amount(line_total),
       )
   }
-  b = b.divider('-').kv_line("小计", format_cents(subtotal))
+  b = b.divider('-').kv_line("小计", format_amount(subtotal))
+  let discount = @bigint.BigInt::from_int(order.discount_cents)
   if order.discount_cents != 0 {
-    b = b.kv_line(order.discount_label, format_cents(-order.discount_cents))
+    b = b.kv_line(order.discount_label, format_amount(-discount))
   }
-  let total = subtotal - order.discount_cents
+  let total = subtotal - discount
   b = b
     .bold(true)
     .kv_line(
       "实付金额 (\{order.payment_method})",
-      "RMB \{format_cents(total)}",
+      "RMB \{format_amount(total)}",
     )
     .reset_style()
     .divider('=')
@@ -103,12 +110,12 @@ pub fn build_apparel_receipt(
       .barcode(Ean13, order.ean13_code, height=64)
       .text_line(order.ean13_code)
   }
-  b = b
-    .text_line("扫码查看退换货政策")
-    .qrcode(order.return_url, module_size=6, ec=M)
-    .text_line("谢谢惠顾，欢迎再次光临！")
-    .feed(3)
-    .cut(Partial)
+  if order.return_url != "" {
+    b = b
+      .text_line("扫码查看退换货政策")
+      .qrcode(order.return_url, module_size=6, ec=M)
+  }
+  b = b.text_line("谢谢惠顾，欢迎再次光临！").feed(3).cut(Partial)
   if open_drawer || order.payment_method == "现金" {
     b = b.pulse_drawer()
   }

@@ -48,48 +48,34 @@ fn barcode_system_of(m : Int32) -> BarcodeSystem? {
 /// Returns the event and the index just past the consumed sequence.
 fn decode_qr_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
   let n = data.length()
-  if i + 7 >= n {
+  if n - i < 5 {
     return (decode_unknown(data, i, n), n)
   }
   let total = data[i + 3].to_int() | (data[i + 4].to_int() << 8)
-  let end_ = i + 5 + total
-  if total < 2 || end_ > n {
+  if total > n - i - 5 {
     return (decode_unknown(data, i, n), n)
   }
+  let end_ = i + 5 + total
+  if total < 3 || data[i + 5] != b'\x31' {
+    return (decode_unknown(data, i, end_), end_)
+  }
   let fn_byte = data[i + 6].to_int()
+  let arg = data[i + 7].to_int()
   let event = match fn_byte {
-    0x41 =>
-      if total == 4 {
-        EvQrModel(data[i + 7].to_int() - 48)
-      } else {
-        decode_unknown(data, i, end_)
+    0x41 if total == 4 && (arg == 49 || arg == 50) && data[i + 8] == b'\x00' =>
+      EvQrModel(arg - 48)
+    0x43 if total == 3 && arg >= 1 && arg <= 16 => EvQrSize(arg)
+    0x45 if total == 3 =>
+      match arg {
+        0x30 => EvQrEc(L)
+        0x31 => EvQrEc(M)
+        0x32 => EvQrEc(Q)
+        0x33 => EvQrEc(H)
+        _ => decode_unknown(data, i, end_)
       }
-    0x43 =>
-      if total == 3 {
-        EvQrSize(data[i + 7].to_int())
-      } else {
-        decode_unknown(data, i, end_)
-      }
-    0x45 =>
-      if total == 3 {
-        EvQrEc(
-          match data[i + 7].to_int() {
-            0x30 => L
-            0x31 => M
-            0x32 => Q
-            _ => H
-          },
-        )
-      } else {
-        decode_unknown(data, i, end_)
-      }
-    0x50 =>
-      if total >= 3 && data[i + 7] == b'\x30' {
-        EvQrStore(@utf8.decode_lossy(data[i + 8:end_]))
-      } else {
-        decode_unknown(data, i, end_)
-      }
-    0x51 => if total == 3 { EvQrPrint } else { decode_unknown(data, i, end_) }
+    0x50 if total >= 4 && total <= MAX_QR_BYTES + 3 && arg == 0x30 =>
+      EvQrStore(@utf8.decode_lossy(data[i + 8:end_]))
+    0x51 if total == 3 && arg == 0x30 => EvQrPrint
     _ => decode_unknown(data, i, end_)
   }
   (event, end_)
@@ -98,10 +84,10 @@ fn decode_qr_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
 ///|
 fn raster_mode_of(m : Int32) -> RasterMode? {
   match m {
-    0 => Some(Normal)
-    1 => Some(DoubleWidth)
-    2 => Some(DoubleHeight)
-    3 => Some(Quadruple)
+    0 | 48 => Some(Normal)
+    1 | 49 => Some(DoubleWidth)
+    2 | 50 => Some(DoubleHeight)
+    3 | 51 => Some(Quadruple)
     _ => None
   }
 }
@@ -111,16 +97,23 @@ fn raster_mode_of(m : Int32) -> RasterMode? {
 /// Returns the event and the index just past the consumed sequence.
 fn decode_raster_image(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
   let n = data.length()
-  if i + 8 > n {
+  if n - i < 8 {
     return (decode_unknown(data, i, n), n)
   }
   let wb = data[i + 4].to_int() | (data[i + 5].to_int() << 8)
   let h = data[i + 6].to_int() | (data[i + 7].to_int() << 8)
+  // Check against the remaining bytes before multiplying two unsigned words.
+  if wb == 0 || h == 0 {
+    return (decode_unknown(data, i, i + 8), i + 8)
+  }
+  if h > (n - i - 8) / wb {
+    return (decode_unknown(data, i, n), n)
+  }
   let end_ = i + 8 + wb * h
   match raster_mode_of(data[i + 3].to_int()) {
-    Some(mode) if wb > 0 && h > 0 && end_ <= n =>
+    Some(mode) =>
       (EvRasterImage(mode, wb, h, data[i + 8:end_].to_owned()), end_)
-    _ => (decode_unknown(data, i, n), n)
+    _ => (decode_unknown(data, i, end_), end_)
   }
 }
 
@@ -151,9 +144,14 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
           i = n
           continue
         }
-        let pin = if data[i + 2].to_int() == 1 { Pin5 } else { Pin2 }
+        let on_ms = data[i + 3].to_int() * 2
+        let off_ms = data[i + 4].to_int() * 2
         events.push(
-          EvPulseDrawer(pin, data[i + 3].to_int() * 2, data[i + 4].to_int() * 2),
+          match data[i + 2].to_int() {
+            0 | 48 => EvPulseDrawer(Pin2, on_ms, off_ms)
+            1 | 49 => EvPulseDrawer(Pin5, on_ms, off_ms)
+            _ => decode_unknown(data, i, i + 5)
+          },
         )
         i += 5
         continue
@@ -177,24 +175,22 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
       match cmd {
         b'\x61' =>
           events.push(
-            EvAlign(
-              match arg {
-                0 => Left
-                1 => Center
-                _ => Right
-              },
-            ),
+            match arg {
+              0 | 48 => EvAlign(Left)
+              1 | 49 => EvAlign(Center)
+              2 | 50 => EvAlign(Right)
+              _ => decode_unknown(data, i, i + 3)
+            },
           )
-        b'\x45' => events.push(EvBold(arg != 0))
+        b'\x45' => events.push(EvBold((arg & 1) != 0))
         b'\x2D' =>
           events.push(
-            EvUnderline(
-              match arg {
-                0 => NoUnderline
-                1 => Single
-                _ => Double
-              },
-            ),
+            match arg {
+              0 | 48 => EvUnderline(NoUnderline)
+              1 | 49 => EvUnderline(Single)
+              2 | 50 => EvUnderline(Double)
+              _ => decode_unknown(data, i, i + 3)
+            },
           )
         b'\x64' => events.push(EvFeed(arg))
         _ => {
@@ -243,19 +239,19 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
         }
         let m = data[i + 2].to_int()
         let len = data[i + 3].to_int()
+        if m < 65 || len > n - i - 4 {
+          events.push(decode_unknown(data, i, n))
+          break
+        }
         let payload_end = i + 4 + len
         match barcode_system_of(m) {
-          Some(sys) if payload_end <= n => {
+          Some(sys) if len > 0 =>
             events.push(
               EvBarcode(sys, @utf8.decode_lossy(data[i + 4:payload_end])),
             )
-            i = payload_end
-          }
-          _ => {
-            events.push(decode_unknown(data, i, n))
-            i = n
-          }
+          _ => events.push(decode_unknown(data, i, payload_end))
         }
+        i = payload_end
         continue
       }
       if i + 2 >= n {
@@ -265,9 +261,29 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
       }
       let arg = data[i + 2].to_int()
       match cmd {
-        b'\x42' => events.push(EvInvert(arg != 0))
+        b'\x42' => events.push(EvInvert((arg & 1) != 0))
         b'\x21' => events.push(EvScale(((arg >> 4) & 0xF) + 1, (arg & 0xF) + 1))
-        b'\x56' => events.push(EvCut(if arg == 0 { Full } else { Partial }))
+        b'\x56' =>
+          match arg {
+            0 | 48 => events.push(EvCut(Full))
+            1 | 49 => events.push(EvCut(Partial))
+            65 | 66 | 97 | 98 | 103 | 104 => {
+              if n - i < 4 {
+                events.push(decode_unknown(data, i, n))
+                break
+              }
+              // Function C sets the cut position without cutting the paper.
+              events.push(
+                match arg {
+                  97 | 98 => decode_unknown(data, i, i + 4)
+                  65 | 103 => EvCut(Full)
+                  _ => EvCut(Partial)
+                },
+              )
+              i += 1 // consume the feed distance in addition to the mode
+            }
+            _ => events.push(decode_unknown(data, i, i + 3))
+          }
         b'\x68' => events.push(EvBarcodeHeight(arg))
         _ => {
           events.push(decode_unknown(data, i, i + 2))

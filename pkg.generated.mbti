@@ -67,6 +67,8 @@ pub fn repeat_char(Char, Int32) -> String
 
 pub fn run_cli_args(ArrayView[String]) -> String
 
+pub fn run_cli_args_result(ArrayView[String]) -> Result[String, String]
+
 pub fn wrap_by_width(String, Int32) -> Array[String]
 
 pub fn xml_escape(String) -> String
@@ -77,6 +79,11 @@ pub(all) suberror CliParseError {
   InvalidCliArg(String)
 }
 pub impl Show for CliParseError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror EscposEncodeError {
+  InvalidEscposData(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror RasterError {
@@ -231,6 +238,7 @@ pub(all) struct Receipt {
 }
 pub fn Receipt::columns(Self) -> Int32
 pub fn Receipt::encode_escpos(Self) -> Bytes
+pub fn Receipt::encode_escpos_checked(Self) -> Bytes raise EscposEncodeError
 pub fn Receipt::new(PaperWidth) -> Self
 pub fn Receipt::op_count(Self) -> Int32
 pub fn Receipt::operations(Self) -> ArrayView[ReceiptOp]

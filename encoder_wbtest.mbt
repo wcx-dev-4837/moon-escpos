@@ -171,6 +171,67 @@ test "row3 layout encoded with line feeds" {
 }
 
 ///|
+test "unencodable fields do not emit partial receipts or wrap length bytes" {
+  for
+    op in [
+      ReceiptOp::Barcode(Code39, repeat_char('A', 256), 64),
+      Barcode(Code128, repeat_char('A', 254), 64),
+      Barcode(Ean13, "12345678901x", 64),
+      QrCode(repeat_char('中', 2364), 6, M),
+      QrCode("", 6, M),
+      RasterImage({ width: 8, height: 2, data: b"\x80", }, Normal),
+      RasterImage({ width: 524288, height: 1, data: b"", }, Normal),
+    ] {
+    let receipt : Receipt = {
+      paper: Mm58,
+      ops: [Init, TextLine("A"), op, Cut(Full)],
+    }
+    assert_eq(receipt.encode_escpos().length(), 0)
+  }
+}
+
+///|
+test "largest supported packet lengths preserve the following cut" {
+  let code = repeat_char('A', 253)
+  let qr = repeat_char('1', 7089)
+  let events = ops_events(Mm80, [
+    Barcode(Code128, code, 45),
+    QrCode(qr, 1, L),
+    Cut(Full),
+  ])
+  assert_true(events.contains(EvBarcode(Code128, "{B" + code)))
+  assert_true(events.contains(EvQrStore(qr)))
+  assert_eq(events.last(), Some(EvCut(Full)))
+}
+
+///|
+test "plain CODE128 data starting with a literal brace still selects code set B" {
+  assert_eq(ops_events(Mm58, [Barcode(Code128, "{123}", 35)]), [
+    EvInit,
+    EvBarcodeHeight(35),
+    EvBarcode(Code128, "{B{{123}"),
+  ])
+}
+
+///|
+test "CLI reports invalid barcode and QR data and skips an empty return URL" {
+  assert_true(
+    run_cli_args(["--format", "hex", "--barcode", "abc"][:]).has_prefix(
+      "error:",
+    ),
+  )
+  assert_true(
+    run_cli_args(["--format", "all", "--qr", repeat_char('1', 7090)][:]).has_prefix(
+      "error:",
+    ),
+  )
+  let out = run_cli_args(["--format", "disasm", "--qr", ""][:])
+  assert_true(out.contains("CUT Partial"))
+  assert_false(out.contains("QR_"))
+  assert_false(out.contains("退换货政策"))
+}
+
+///|
 test "barcode ean13 function B framing" {
   let bytes = encode_ops(Mm80, [Barcode(Ean13, "6901234567892", 80)])
   assert_eq(

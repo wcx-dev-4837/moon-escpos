@@ -1,4 +1,82 @@
 ///|
+test "custom items do not inherit the demo discount" {
+  let item = "Tee,L,1,9.99"
+  let out = run_cli_args(["--item", item, "--format", "text"][:])
+  assert_true(out.contains("RMB 9.99"))
+  assert_false(out.contains("会员立减"))
+  for
+    args in [
+      ["--discount", "2", "--item", item],
+      ["--item", item, "--discount", "2"],
+    ] {
+    assert_eq(parse_cli_args(args[:]).order.discount_cents, 200)
+  }
+}
+
+///|
+test "explicit flags override the JSON base regardless of argument order" {
+  let raw = order_to_json(default_demo_order()).stringify()
+  let before = parse_cli_args(
+    [
+      "--store", "店", "--payment", "现金", "--discount", "1.25", "--order-json",
+      raw,
+    ][:],
+  )
+  let after = parse_cli_args(
+    [
+      "--order-json", raw, "--store", "店", "--payment", "现金", "--discount",
+      "1.25",
+    ][:],
+  )
+  assert_eq(before, after)
+  assert_eq(before.order.discount_cents, 125)
+  assert_eq(before.order.payment_method, "现金")
+  assert_eq(
+    parse_cli_args(["--order-json", raw][:]).order,
+    default_demo_order(),
+  )
+}
+
+///|
+test "prices roundtrip both signed Int32 endpoints" {
+  assert_eq(format_cents(parse_price_to_cents("-21474836.48")), "-21474836.48")
+  assert_eq(format_cents(parse_price_to_cents("+21474836.47")), "21474836.47")
+}
+
+///|
+test "CLI rejects overflowing prices quantities and paper sizes" {
+  for
+    args in [
+      ["--discount", "21474836.48"],
+      ["--discount", "-21474836.49"],
+      ["--discount", "9999999999999999999999999999.99"],
+      ["--item", "Tee,M,4294967297,1.00"],
+      ["--paper", "4294967312"],
+      ["--store", "--beep"],
+    ] {
+    assert_true(run_cli_args(args[:]).has_prefix("error:"))
+  }
+}
+
+///|
+test "JSON orders reject fractional or overflowing quantities and cents" {
+  let raw = order_to_json(default_demo_order()).stringify()
+  for
+    (field, value) in [
+      ("qty", "1.5"),
+      ("qty", "2147483648"),
+      ("unit_price_cents", "0.1"),
+      ("discount_cents", "-2147483649"),
+    ] {
+    let input = raw.replace(
+      old="\"\{field}\":",
+      new="\"\{field}\":\{value},\"unused\":",
+    )
+    assert_true(run_cli_args(["--order-json", input][:]).has_prefix("error:"))
+  }
+}
+
+///|
 test "parse_price_to_cents integer yuan" {
   assert_eq(parse_price_to_cents("299"), 29900)
   assert_eq(parse_price_to_cents("0"), 0)

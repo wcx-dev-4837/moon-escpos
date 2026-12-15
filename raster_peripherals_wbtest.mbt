@@ -138,6 +138,29 @@ test "from_packed_bytes validates dimensions and byte count" {
 }
 
 ///|
+test "bitmap byte and pixel counts do not overflow" {
+  let invalid = try MonoBitmap::from_packed_bytes(524288, 65536, b"") catch {
+    InvalidBitmap(_) => true
+  } noraise {
+    _ => false
+  }
+  assert_true(invalid)
+  for bad in ["P1 65536 65536 1", "P1 4294967297 1 1", "P1 1 4294967297 1"] {
+    let raised = try MonoBitmap::from_pbm(bad) catch {
+      InvalidBitmap(_) => true
+    } noraise {
+      _ => false
+    }
+    assert_true(raised)
+  }
+}
+
+///|
+test "PBM comments end at CR as well as LF" {
+  assert_eq(MonoBitmap::from_pbm("P1\r# logo\r2 1\r10").data, b"\x80")
+}
+
+///|
 test "pbm invalid inputs raise InvalidBitmap" {
   for
     bad in [

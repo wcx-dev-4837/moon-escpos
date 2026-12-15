@@ -1,5 +1,5 @@
 ///|
-/// Escape the five XML special characters for safe embedding in SVG markup.
+/// Escape XML markup and omit characters that XML 1.0 cannot represent.
 pub fn xml_escape(s : String) -> String {
   let sb = StringBuilder()
   for c in s {
@@ -9,6 +9,8 @@ pub fn xml_escape(s : String) -> String {
       '>' => sb.write_string("&gt;")
       '"' => sb.write_string("&quot;")
       '\'' => sb.write_string("&apos;")
+      '\t' | '\n' | '\r' => sb.write_char(c)
+      _ if c.to_int() < 32 || c.to_int() == 0xFFFE || c.to_int() == 0xFFFF => ()
       _ => sb.write_char(c)
     }
   }
@@ -54,15 +56,16 @@ fn qr_finder_dark(r : Int32, c : Int32, n : Int32) -> Bool? {
 fn emit_caption_badge(
   body : StringBuilder,
   text : String,
-  x : Int32,
+  paper_w : Int32,
   y : Int32,
 ) -> Unit {
-  let badge_w = display_width(text) * 8 + 16
+  let badge_w = (display_width(text) * 8 + 16).min(paper_w - 16)
+  let x = (paper_w - badge_w) / 2
   body.write_string(
     "<rect class=\"caption-badge\" x=\"\{x}\" y=\"\{y}\" width=\"\{badge_w}\" height=\"20\" rx=\"4\" fill=\"#EFEDE6\" stroke=\"#D8D5CC\" stroke-width=\"1\"/>\n",
   )
   body.write_string(
-    "<text xml:space=\"preserve\" x=\"\{x + 8}\" y=\"\{y + 14}\" font-family=\"monospace\" font-size=\"12\" fill=\"#8A877E\">\{xml_escape(text)}</text>\n",
+    "<text xml:space=\"preserve\" x=\"\{x + 8}\" y=\"\{y + 14}\" font-family=\"monospace\" font-size=\"12\" textLength=\"\{badge_w - 16}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"#8A877E\">\{xml_escape(text)}</text>\n",
   )
 }
 
@@ -85,6 +88,7 @@ pub fn render_svg(receipt : Receipt) -> String {
   let mut invert = false
   let emit_text = (s : String) => {
     let font_size = 14 * scale_h
+    let baseline = y + font_size - 14
     let w = display_width(s) * char_w * scale_w
     let x = match align {
       Left => margin
@@ -93,13 +97,18 @@ pub fn render_svg(receipt : Receipt) -> String {
     }
     if invert {
       body.write_string(
-        "<rect x=\"\{margin}\" y=\"\{y - font_size}\" width=\"\{inner_w}\" height=\"\{line_h * scale_h}\" fill=\"#1A1A1A\"/>\n",
+        "<rect x=\"\{margin}\" y=\"\{baseline - font_size}\" width=\"\{inner_w}\" height=\"\{line_h * scale_h}\" fill=\"#1A1A1A\"/>\n",
       )
     }
     let fill = if invert { "#FFFFFF" } else { "#1A1A1A" }
     body.write_string(
-      "<text xml:space=\"preserve\" x=\"\{x}\" y=\"\{y}\" font-family=\"monospace\" font-size=\"\{font_size}\"",
+      "<text xml:space=\"preserve\" x=\"\{x}\" y=\"\{baseline}\" font-family=\"monospace\" font-size=\"\{font_size}\"",
     )
+    if w > 0 {
+      body.write_string(
+        " textLength=\"\{w}\" lengthAdjust=\"spacingAndGlyphs\"",
+      )
+    }
     if bold {
       body.write_string(" font-weight=\"bold\"")
     }
@@ -114,14 +123,13 @@ pub fn render_svg(receipt : Receipt) -> String {
   let emit_centered = (text : String) => {
     let saved_align = align
     align = Center
-    for line in wrap_by_width(text, cols) {
+    for line in wrap_by_width(text, cols / scale_w) {
       emit_text(line)
     }
     align = saved_align
   }
   for op in receipt.operations() {
     match op {
-      Init => ()
       SetAlign(a) => align = a
       SetBold(on) => bold = on
       SetUnderline(mode) => underline = mode
@@ -130,7 +138,7 @@ pub fn render_svg(receipt : Receipt) -> String {
         scale_w = clamp_int(w, 1, 8)
         scale_h = clamp_int(h, 1, 8)
       }
-      ResetStyle => {
+      Init | ResetStyle => {
         align = Left
         scale_w = 1
         scale_h = 1
@@ -138,36 +146,10 @@ pub fn render_svg(receipt : Receipt) -> String {
         underline = NoUnderline
         invert = false
       }
-      TextLine(s) => {
-        let max_cols = if cols / scale_w < 1 { 1 } else { cols / scale_w }
-        for line in wrap_by_width(s, max_cols) {
+      TextLine(_) | Divider(_) | KvLine(_, _) | Row3(_, _, _) =>
+        for line in op.layout_lines(cols / scale_w) {
           emit_text(line)
         }
-      }
-      Divider(ch) => {
-        let cw = char_display_width(ch)
-        let n = cols / (if cw < 1 { 1 } else { cw })
-        let saved_align = align
-        align = Left
-        emit_text(repeat_char(ch, n))
-        align = saved_align
-      }
-      KvLine(l, r) => {
-        let saved_align = align
-        align = Left
-        for line in format_kv_line(l, r, cols) {
-          emit_text(line)
-        }
-        align = saved_align
-      }
-      Row3(n, q, p) => {
-        let saved_align = align
-        align = Left
-        for line in format_row3(n, q, p, cols) {
-          emit_text(line)
-        }
-        align = saved_align
-      }
       Barcode(sys, data, h) => {
         let bar_h = clamp_int(h, 1, 255)
         let mut seed = match sys {
@@ -195,8 +177,8 @@ pub fn render_svg(receipt : Receipt) -> String {
         emit_centered("[BARCODE \{sys}: \{data}]")
       }
       QrCode(data, size, ec) => {
-        let module_px = clamp_int(size, 1, 8) * 2
         let n = 21
+        let module_px = (clamp_int(size, 1, 8) * 2).min(inner_w / n)
         let grid_w = n * module_px
         let gx = margin + (inner_w - grid_w) / 2
         let gy = y - line_h + 4
@@ -216,46 +198,43 @@ pub fn render_svg(receipt : Receipt) -> String {
         y += grid_w + 8
         emit_centered("[QR (\{ec}): \{data}]")
       }
-      Feed(n) => y += line_h * n
+      Feed(n) => y += line_h * clamp_int(n, 0, 255)
       PulseDrawer(pin, on_ms, off_ms) => {
         let text = "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]"
-        let badge_w = display_width(text) * 8 + 16
-        emit_caption_badge(
-          body,
-          text,
-          margin + (inner_w - badge_w) / 2,
-          y - line_h + 4,
-        )
+        emit_caption_badge(body, text, paper_w, y - line_h + 4)
         y += line_h
       }
       Beep(count, dur) => {
         let text = "[BEEP: \{count}x (unit \{dur})]"
-        let badge_w = display_width(text) * 8 + 16
-        emit_caption_badge(
-          body,
-          text,
-          margin + (inner_w - badge_w) / 2,
-          y - line_h + 4,
-        )
+        emit_caption_badge(body, text, paper_w, y - line_h + 4)
         y += line_h
       }
       RasterImage(bmp, mode) => {
-        let (mw, mh) = match mode {
-          Normal => (1, 1)
-          DoubleWidth => (2, 1)
-          DoubleHeight => (1, 2)
-          Quadruple => (2, 2)
-        }
+        let (mw, mh) = mode.multipliers()
         let dot_px = 2
         let cell_w = mw * dot_px
         let cell_h = mh * dot_px
         let img_w = bmp.width * cell_w
-        let gx = match align {
-          Left => margin
-          Center => margin + (inner_w - img_w) / 2
-          Right => margin + inner_w - img_w
+        let img_h = bmp.height * cell_h
+        let top = y - line_h + 4
+        // A nested viewport scales the complete bitmap without discarding dots.
+        let (gx, gy, height) = if img_w > inner_w {
+          let h = ((
+            img_h.to_int64() * inner_w.to_int64() + img_w.to_int64() - 1L
+          ) /
+          img_w.to_int64()).to_int()
+          body.write_string(
+            "<svg x=\"\{margin}\" y=\"\{top}\" width=\"\{inner_w}\" height=\"\{h}\" viewBox=\"0 0 \{img_w} \{img_h}\">\n",
+          )
+          (0, 0, h)
+        } else {
+          let x = match align {
+            Left => margin
+            Center => margin + (inner_w - img_w) / 2
+            Right => margin + inner_w - img_w
+          }
+          (x, top, img_h)
         }
-        let gy = y - line_h + 4
         for py in 0..<bmp.height {
           let mut px = 0
           while px < bmp.width {
@@ -273,7 +252,10 @@ pub fn render_svg(receipt : Receipt) -> String {
             }
           }
         }
-        y += bmp.height * cell_h + 8
+        if img_w > inner_w {
+          body.write_string("</svg>\n")
+        }
+        y += height + 8
       }
       Cut(_) => {
         body.write_string(

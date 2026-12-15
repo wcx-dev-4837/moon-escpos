@@ -6,9 +6,23 @@ pub(all) suberror RasterError {
 }
 
 ///|
+fn RasterMode::multipliers(self : RasterMode) -> (Int32, Int32) {
+  match self {
+    Normal => (1, 1)
+    DoubleWidth => (2, 1)
+    DoubleHeight => (1, 2)
+    Quadruple => (2, 2)
+  }
+}
+
+///|
 /// Number of packed bytes per bitmap row (width rounded up to whole bytes).
 pub fn MonoBitmap::width_bytes(self : MonoBitmap) -> Int32 {
-  (self.width + 7) / 8
+  if self.width > 0 {
+    (self.width - 1) / 8 + 1
+  } else {
+    0
+  }
 }
 
 ///|
@@ -17,7 +31,10 @@ pub fn MonoBitmap::get_pixel(self : MonoBitmap, x : Int32, y : Int32) -> Bool {
   if x < 0 || y < 0 || x >= self.width || y >= self.height {
     return false
   }
-  let byte = self.data[y * self.width_bytes() + (x >> 3)].to_int()
+  let offset = y.to_int64() * self.width_bytes().to_int64() +
+    (x >> 3).to_int64()
+  guard offset < self.data.length().to_int64() else { return false }
+  let byte = self.data[offset.to_int()].to_int()
   (byte & (0x80 >> (x & 7))) != 0
 }
 
@@ -34,13 +51,14 @@ pub fn MonoBitmap::from_packed_bytes(
       "bitmap dimensions must be positive: \{width}x\{height}",
     )
   }
-  let expected = (width + 7) / 8 * height
-  if data.length() != expected {
+  let bmp : MonoBitmap = { width, height, data, }
+  let expected = bmp.width_bytes().to_int64() * height.to_int64()
+  if data.length().to_int64() != expected {
     raise RasterError::InvalidBitmap(
       "expected \{expected} packed bytes for \{width}x\{height}, got \{data.length()}",
     )
   }
-  { width, height, data, }
+  bmp
 }
 
 ///|
@@ -105,7 +123,7 @@ fn pbm_tokenize(text : String) -> Array[String] {
   let mut in_comment = false
   for c in text {
     if in_comment {
-      if c == '\n' {
+      if c == '\n' || c == '\r' {
         in_comment = false
       }
       continue
@@ -137,25 +155,6 @@ fn pbm_tokenize(text : String) -> Array[String] {
 }
 
 ///|
-fn parse_positive_int(token : String) -> Int32? {
-  if token.length() == 0 {
-    return None
-  }
-  let mut v = 0
-  for c in token {
-    if c < '0' || c > '9' {
-      return None
-    }
-    v = v * 10 + (c.to_int() - '0'.to_int())
-  }
-  if v <= 0 {
-    None
-  } else {
-    Some(v)
-  }
-}
-
-///|
 /// Parse Netpbm Plain PBM (`P1`) ASCII text into a bitmap (1 = black).
 /// `#` line comments are stripped; pixel digits may be whitespace-separated
 /// or contiguous.
@@ -164,25 +163,24 @@ pub fn MonoBitmap::from_pbm(pbm_text : String) -> MonoBitmap raise RasterError {
   if tokens.length() < 3 || tokens[0] != "P1" {
     raise RasterError::InvalidBitmap("missing P1 magic header")
   }
-  let width = match parse_positive_int(tokens[1]) {
-    Some(w) => w
-    None => raise RasterError::InvalidBitmap("invalid PBM width: \{tokens[1]}")
+  guard parse_decimal_digits(tokens[1]) is Some(width) && width > 0 else {
+    raise RasterError::InvalidBitmap("invalid PBM width: \{tokens[1]}")
   }
-  let height = match parse_positive_int(tokens[2]) {
-    Some(h) => h
-    None => raise RasterError::InvalidBitmap("invalid PBM height: \{tokens[2]}")
+  guard parse_decimal_digits(tokens[2]) is Some(height) && height > 0 else {
+    raise RasterError::InvalidBitmap("invalid PBM height: \{tokens[2]}")
   }
-  let need = width * height
+  let pixels = width.to_int64() * height.to_int64()
   let digits = StringBuilder()
   for i in 3..<tokens.length() {
     digits.write_string(tokens[i])
   }
   let pixel_text = digits.to_string()
-  if pixel_text.length() < need {
+  if pixel_text.length().to_int64() < pixels {
     raise RasterError::InvalidBitmap(
-      "expected \{need} pixel digits, got \{pixel_text.length()}",
+      "expected \{pixels} pixel digits, got \{pixel_text.length()}",
     )
   }
+  let need = pixels.to_int()
   let buf = Buffer()
   let mut acc = 0
   let mut nbits = 0

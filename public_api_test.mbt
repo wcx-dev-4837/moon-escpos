@@ -1,4 +1,24 @@
 ///|
+test "checked encoder and CLI distinguish errors from output" {
+  let valid = @escpos.ReceiptBuilder::new(Mm58).text_line("ok").build()
+  assert_eq(valid.encode_escpos_checked(), valid.encode_escpos())
+  let invalid = @escpos.ReceiptBuilder::new(Mm58).barcode(Ean13, "abc").build()
+  let failed = try invalid.encode_escpos_checked() catch {
+    InvalidEscposData(msg) => msg.contains("EAN-13")
+  } noraise {
+    _ => false
+  }
+  assert_true(failed)
+  assert_eq(@escpos.run_cli_args_result(["--help"][:]), Ok(@escpos.cli_usage()))
+  for args in [["--format", "bad"], ["--barcode", "abc", "--format", "hex"]] {
+    assert_eq(
+      @escpos.run_cli_args_result(args[:]),
+      Err(@escpos.run_cli_args(args[:])),
+    )
+  }
+}
+
+///|
 test "public blackbox api end-to-end apparel store pos receipt" {
   let order : @escpos.ApparelOrder = {
     store_name: "MOON APPAREL 旗舰店",

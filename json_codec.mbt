@@ -26,12 +26,7 @@ fn paper_from_json(j : Json) -> PaperWidth raise ReceiptJsonError {
   match map.get("kind") {
     Some(String("mm58")) => Mm58
     Some(String("mm80")) => Mm80
-    Some(String("custom")) => {
-      guard map.get("columns") is Some(Number(n, ..)) else {
-        raise InvalidReceiptJson("custom paper requires numeric columns")
-      }
-      Custom(n.to_int())
-    }
+    Some(String("custom")) => Custom(field_int(map, "columns"))
     _ => raise InvalidReceiptJson("unknown paper kind")
   }
 }
@@ -153,12 +148,9 @@ fn drawer_pin_to_json(p : DrawerPin) -> Json {
 
 ///|
 fn drawer_pin_from_json(j : Json) -> DrawerPin raise ReceiptJsonError {
-  guard j is Number(n, ..) else {
-    raise InvalidReceiptJson("drawer pin must be a number")
-  }
-  match n.to_int() {
-    2 => Pin2
-    5 => Pin5
+  match j {
+    Number(2.0, ..) => Pin2
+    Number(5.0, ..) => Pin5
     _ => raise InvalidReceiptJson("invalid drawer pin (expected 2 or 5)")
   }
 }
@@ -342,10 +334,10 @@ fn field_int(
   map : Map[String, Json],
   key : String,
 ) -> Int32 raise ReceiptJsonError {
-  guard obj_field(map, key) is Number(n, ..) else {
-    raise InvalidReceiptJson("field \{key} must be a number")
+  let value = obj_field(map, key)
+  @json.from_json(value) catch {
+    _ => raise InvalidReceiptJson("field \{key} must be a 32-bit integer")
   }
-  n.to_int()
 }
 
 ///|

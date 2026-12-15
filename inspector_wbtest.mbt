@@ -21,15 +21,16 @@ test "inspect align variants" {
   assert_eq(ops_events(Mm80, [SetAlign(Left)]), [EvInit, EvAlign(Left)])
   assert_eq(ops_events(Mm80, [SetAlign(Center)]), [EvInit, EvAlign(Center)])
   assert_eq(ops_events(Mm80, [SetAlign(Right)]), [EvInit, EvAlign(Right)])
-  // out-of-range n falls back to Right
-  assert_eq(inspect_escpos(b"\x1B\x61\x09"), [EvAlign(Right)])
+  assert_eq(inspect_escpos(b"\x1B\x61\x09"), [EvUnknown([27, 97, 9])])
 }
 
 ///|
 test "inspect bold on off" {
   assert_eq(ops_events(Mm80, [SetBold(true)]), [EvInit, EvBold(true)])
   assert_eq(ops_events(Mm80, [SetBold(false)]), [EvInit, EvBold(false)])
-  assert_eq(inspect_escpos(b"\x1B\x45\x30"), [EvBold(true)])
+  // ESC E and GS B use the low bit of n, including ASCII "0" and "1".
+  assert_eq(inspect_escpos(b"\x1B\x45\x30"), [EvBold(false)])
+  assert_eq(inspect_escpos(b"\x1B\x45\x31"), [EvBold(true)])
 }
 
 ///|
@@ -46,7 +47,7 @@ test "inspect underline modes" {
     EvInit,
     EvUnderline(Double),
   ])
-  assert_eq(inspect_escpos(b"\x1B\x2D\x07"), [EvUnderline(Double)])
+  assert_eq(inspect_escpos(b"\x1B\x2D\x07"), [EvUnknown([27, 45, 7])])
 }
 
 ///|
@@ -72,7 +73,59 @@ test "inspect feed lines" {
 test "inspect cut modes" {
   assert_eq(ops_events(Mm80, [Cut(Full)]), [EvInit, EvCut(Full)])
   assert_eq(ops_events(Mm80, [Cut(Partial)]), [EvInit, EvCut(Partial)])
-  assert_eq(inspect_escpos(b"\x1D\x56\x42"), [EvCut(Partial)])
+  assert_eq(inspect_escpos(b"\x1D\x56\x42"), [EvUnknown([29, 86, 66])])
+  assert_eq(inspect_escpos(b"\x1D\x56\x42\x05\x1D\x56\x41\x00"), [
+    EvCut(Partial),
+    EvCut(Full),
+  ])
+}
+
+///|
+test "inspect ASCII parameters and low-bit switches" {
+  assert_eq(
+    inspect_escpos(
+      b"\x1B\x61\x30\x1B\x61\x31\x1B\x2D\x30\x1B\x2D\x31\x1D\x56\x30",
+    ),
+    [
+      EvAlign(Left),
+      EvAlign(Center),
+      EvUnderline(NoUnderline),
+      EvUnderline(Single),
+      EvCut(Full),
+    ],
+  )
+  assert_eq(inspect_escpos(b"\x1B\x45\x02\x1D\x42\x30\x1D\x42\x03"), [
+    EvBold(false),
+    EvInvert(false),
+    EvInvert(true),
+  ])
+  assert_eq(
+    inspect_escpos(b"\x1B\x70\x31\x01\x02\x1D\x76\x30\x33\x01\x00\x01\x00\x80"),
+    [EvPulseDrawer(Pin5, 2, 4), EvRasterImage(Quadruple, 1, 1, b"\x80")],
+  )
+}
+
+///|
+test "invalid length-delimited frames preserve subsequent commands" {
+  for
+    frame in [
+      b"\x1D\x28\x6B\x01\x00\x31", b"\x1D\x28\x6B\x03\x00\x30\x43\x03", b"\x1D\x28\x6B\x03\x00\x31\x45\x34",
+      b"\x1D\x28\x6B\x03\x00\x31\x51\x31", b"\x1D\x76\x30\x09\x01\x00\x01\x00\xFF",
+      b"\x1D\x6B\x48\x01\x41", b"\x1D\x76\x30\x00\x00\x00\x01\x00", b"\x1D\x56\x61\x0A",
+    ] {
+    assert_eq(inspect_escpos(frame + b"\x1B\x40"), [
+      decode_unknown(frame, 0, frame.length()),
+      EvInit,
+    ])
+  }
+}
+
+///|
+test "truncated raster size cannot wrap into a negative slice" {
+  let frame = b"\x1D\x76\x30\x00\xFF\xFF\xFF\xFF"
+  assert_eq(inspect_escpos(frame), [
+    EvUnknown([29, 118, 48, 0, 255, 255, 255, 255]),
+  ])
 }
 
 ///|

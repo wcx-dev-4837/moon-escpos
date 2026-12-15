@@ -62,7 +62,7 @@ moon-escpos/
 ├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
-├── *_wbtest.mbt / *_test.mbt  # 272 个单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
+├── *_wbtest.mbt / *_test.mbt  # 单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
 └── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
 ```
 
@@ -73,7 +73,7 @@ moon-escpos/
 ### 运行全量测试与 CLI 出票工具
 
 ```bash
-# 1. 运行全部 272 个单元与协议闭环测试
+# 1. 运行单元与协议闭环测试
 moon test
 
 # 2. 默认演示模式：一键将内置商品明细编译为终端虚拟小票 + 可打印 ESC/POS 十六进制字节流 + 指令反解析清单
@@ -87,8 +87,17 @@ moon run cmd/main -- --paper 58mm --store "星辰女装店" --item "羊毛大衣
 
 # 5. 仅导出可下发打印机的纯 ESC/POS 十六进制字节流或独立矢量 SVG 虚拟小票文件
 moon run cmd/main -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format hex
-moon run cmd/main -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
+moon run cmd/main --target wasm -- --logo --item "加绒卫衣,黑色/XL,1,299.00" --format svg > receipt.svg
 ```
+
+### 自定义订单与错误处理
+
+- 不传商品时保留演示订单。用 `--item` 替换演示商品后，折扣默认为零。例如 `--item "T恤,白色/M,1,9.99"` 的实付金额为 9.99 元。需要折扣时传入 `--discount`。
+- `--order-json` 提供基础订单，其商品明细优先于 `--item`。显式传入的门店、单号、收银员、折扣、支付方式、条码和二维码参数可以放在 JSON 前后，都会覆盖对应字段。将 `--barcode` 或 `--qr` 设为空字符串可省略对应内容。
+- 数量必须为正整数。单价和折扣按分存储，输入范围为 −21474836.48 至 21474836.47 元。行金额和订单合计使用任意精度整数计算。
+- 参数解析或编码失败时，CLI 以状态码 `2` 退出。脚本应检查退出码再使用输出。当前 MoonBit 的 Wasm GC 运行时会把 `eprintln` 写到标准输出，重定向文件时建议使用 `--target wasm`、`--target js` 或 `--target native`。
+- 库调用可用 `run_cli_args_result(args)` 区分成功输出与错误消息，也可用 `receipt.encode_escpos_checked()` 捕获 `EscposEncodeError`。兼容接口 `encode_escpos()` 遇到无法编码的内容时返回空字节串，避免打印残缺小票。
+- EAN-13 接受 12 或 13 位数字。条码数据最多 255 字节，包含 CODE128 的码集前缀。二维码存储指令接受 1 至 7089 个 UTF-8 字节，实际可打印容量还取决于数据、纠错等级和设备。详见 Epson 的 [GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 和 [GS ( k Function 180](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_lk_fn180.html)。预览中的条码和二维码用于展示排版，无法用于验证扫码结果。
 
 ### 核心代码示例
 

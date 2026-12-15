@@ -90,16 +90,19 @@ pub(all) enum ReceiptOp {
 ### 4.3 零售多列对齐算法
 1. **键值行 `format_kv_line(left : String, right : String, total_cols : Int) -> Array[String]`**
    - 若 `width(left) + 1 + width(right) <= total_cols`：单行输出 `left + spaces + right`；
-   - 若超出单行容量：`left` 按 `total_cols` 折行输出，最后一行单独右对齐输出 `right`。
+   - 超出单行容量或任一字段包含换行时，先将 `left` 按 `total_cols` 折行输出，再逐行右对齐输出 `right`。
 2. **服装零售三列明细表 `format_row3(name : String, qty : String, price : String, total_cols : Int) -> Array[String]`**
    - 列宽分配（以 80mm / 48 列为例）：
-     - `price` 列固定右对齐宽度 `price_cols = 10`（容纳 `"12,999.00"`）；
-     - `qty` 列固定右对齐宽度 `qty_cols = 6`（容纳 `"x10"`）；
+     - `price` 列默认右对齐宽度 `price_cols = 10`（容纳 `"12,999.00"`）；
+     - `qty` 列默认右对齐宽度 `qty_cols = 6`（容纳 `"x10"`）；
      - 列间固定留 `1` 空格分隔，左侧商品名可用宽度 `name_cols = total_cols - qty_cols - price_cols - 2`（48 列下为 30 列，58mm/32 列下自适应收缩为 `qty_cols = 5, price_cols = 8, name_cols = 17`）；
    - 当服装商品名+尺码较长（如 `"重磅加绒连帽卫衣 (曜石黑/XL)"`）超过 `name_cols` 时：
      - 自动将品名拆分为多行 `lines`；
      - 第 1 行右侧拼接对齐后的 `qty` 和 `price`；
      - 第 `2..N` 行仅输出缩进/居左的剩余品名（符合真实商场收银小票阅读习惯）。
+   - 超长数量和金额按实际显示宽度扩列。品名剩余空间不足两列，或数量、金额包含换行时，先输出完整品名，再按键值行规则排列数量和金额。
+
+编码器、终端预览和 SVG 预览共用 `ReceiptOp::layout_lines`。有效列数按纸宽列数除以字符宽度倍率向下取整。`Init` 和 `ResetStyle` 都会恢复默认样式和完整纸宽。
 
 ---
 
@@ -116,9 +119,9 @@ pub(all) enum ReceiptOp {
 | `Feed(n)` | `1B 64 n` | `ESC d n` 打印并走纸 `n` 行 |
 | `Cut(Full / Partial)` | `1D 56 00` / `1D 56 01` | `GS V m` 全切纸 / 半切纸 |
 | `Barcode(sys, data, h)` | `1D 68 h` + `1D 6B m len data` | 设置条码高度并输出 EAN13 / CODE128 |
-| `QrCode(data, size, ec)` | `1D 28 6B ...` (Fn 165/167/169/180/181) | 标准 `GS ( k` 四步存储并打印二维码 |
+| `QrCode(data, size, ec)` | `1D 28 6B ...` (Fn 165/167/169/180/181) | 设置型号、大小和纠错等级，存储并打印二维码 |
 
----
+反解析器根据参数最低位判断[加粗](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_ce.html)和[反白](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cb.html)状态。它兼容[对齐](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_la.html)、[下划线](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_minus.html)、[钱箱](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_lp.html)和[光栅位图](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lv_0.html)的数字与 ASCII 模式值。带走纸距离的[切纸指令](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cv.html)会读取完整的四个字节，`EvCut` 只记录切纸方式。无法识别的指令返回 `EvUnknown`，能确定长度时从下一条指令继续解析。
 
 ## 6. 协同分工计划（Antigravity × Qoder CN）
 

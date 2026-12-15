@@ -64,21 +64,28 @@ pub fn pad_text(s : String, target_cols : Int32, align : Align) -> String {
 
 ///|
 /// Wrap text into lines no wider than `max_cols`, splitting on newlines first
-/// and never breaking a 2-column CJK character across a line boundary.
+/// and never splitting a 2-column CJK character. If only one column is
+/// available a wide character occupies a line on its own.
 pub fn wrap_by_width(text : String, max_cols : Int32) -> Array[String] {
   let cols = if max_cols < 1 { 1 } else { max_cols }
   let result : Array[String] = []
   let mut line = StringBuilder()
   let mut cur_w = 0
+  let mut after_cr = false
   for c in text {
-    if c == '\n' {
+    let crlf = after_cr && c == '\n'
+    after_cr = c == '\r'
+    if crlf {
+      continue
+    }
+    if c == '\n' || c == '\r' {
       result.push(line.to_string())
       line = StringBuilder()
       cur_w = 0
       continue
     }
     let w = char_display_width(c)
-    if cur_w + w > cols {
+    if cur_w > 0 && cur_w + w > cols {
       result.push(line.to_string())
       line = StringBuilder()
       cur_w = 0
@@ -92,7 +99,7 @@ pub fn wrap_by_width(text : String, max_cols : Int32) -> Array[String] {
 
 ///|
 /// Format a key/value line: single line when it fits, otherwise wrap the key
-/// and emit the value right-aligned on its own final line.
+/// and right-align each line of the value.
 pub fn format_kv_line(
   left : String,
   right : String,
@@ -100,11 +107,15 @@ pub fn format_kv_line(
 ) -> Array[String] {
   let lw = display_width(left)
   let rw = display_width(right)
-  if lw + 1 + rw <= total_cols {
+  if lw + 1 + rw <= total_cols &&
+    !left.contains_any(chars="\r\n") &&
+    !right.contains_any(chars="\r\n") {
     [left + repeat_char(' ', total_cols - lw - rw) + right]
   } else {
     let lines = wrap_by_width(left, total_cols)
-    lines.push(pad_text(right, total_cols, Right))
+    for value in wrap_by_width(right, total_cols) {
+      lines.push(pad_text(value, total_cols, Right))
+    }
     lines
   }
 }
@@ -118,8 +129,20 @@ pub fn format_row3(
   price : String,
   total_cols : Int32,
 ) -> Array[String] {
-  let (qty_cols, price_cols) = if total_cols >= 48 { (6, 10) } else { (5, 8) }
+  let (qty_min, price_min) = if total_cols >= 48 { (6, 10) } else { (5, 8) }
+  let qty_cols = qty_min.max(display_width(qty))
+  let price_cols = price_min.max(display_width(price))
   let name_cols = total_cols - qty_cols - price_cols - 2
+  // Keep room for at least one wide glyph, even on scaled or custom paper.
+  if name_cols < 2 ||
+    qty.contains_any(chars="\r\n") ||
+    price.contains_any(chars="\r\n") {
+    let lines = wrap_by_width(name, total_cols)
+    for line in format_kv_line(qty, price, total_cols) {
+      lines.push(line)
+    }
+    return lines
+  }
   let name_lines = wrap_by_width(name, name_cols)
   let result : Array[String] = []
   for i, part in name_lines {
@@ -137,4 +160,19 @@ pub fn format_row3(
     }
   }
   result
+}
+
+///|
+/// The encoder and both previews use the same printable lines and column budget.
+fn ReceiptOp::layout_lines(self : ReceiptOp, cols : Int32) -> Array[String] {
+  match self {
+    TextLine(s) => wrap_by_width(s, cols)
+    Divider(ch) => {
+      let w = char_display_width(ch)
+      [if w == 0 { "" } else { repeat_char(ch, cols / w) }]
+    }
+    KvLine(l, r) => format_kv_line(l, r, cols)
+    Row3(name, qty, price) => format_row3(name, qty, price, cols)
+    _ => []
+  }
 }

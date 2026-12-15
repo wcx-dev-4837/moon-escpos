@@ -161,6 +161,40 @@ test "unknown op tag and bad field types raise InvalidReceiptJson" {
 }
 
 ///|
+test "apparel totals keep exact cents beyond Int32 and Int64" {
+  let item = parse_item_spec("Tee,L,10000,3000", 1)
+  let order = { ..default_demo_order(), items: [item], discount_cents: 125, }
+  let ops = build_apparel_receipt(order).operations()
+  assert_true(ops.contains(Row3("  ITEM-1 @3000.00", "x10000", "30000000.00")))
+  assert_true(
+    ops.contains(KvLine("实付金额 (微信支付)", "RMB 29999998.75")),
+  )
+  let max_item = parse_item_spec("Tee,L,2147483647,21474836.47", 1)
+  let big = { ..order, items: [max_item, max_item, max_item], }
+  assert_true(
+    build_apparel_receipt(big)
+    .operations()
+    .contains(KvLine("小计", "138350580423972618.27")),
+  )
+}
+
+///|
+test "receipt integer fields reject fractional and out of range values" {
+  for
+    input in [
+      "{\"paper\":{\"kind\":\"custom\",\"columns\":17.5},\"ops\":[]}", "{\"paper\":{\"kind\":\"mm58\"},\"ops\":[{\"op\":\"feed\",\"lines\":2147483648}]}",
+      "{\"paper\":{\"kind\":\"mm58\"},\"ops\":[{\"op\":\"pulse_drawer\",\"pin\":2.5,\"on_ms\":10,\"off_ms\":20}]}",
+    ] {
+    let raised = try receipt_from_json_string(input) catch {
+      InvalidReceiptJson(_) => true
+    } noraise {
+      _ => false
+    }
+    assert_true(raised)
+  }
+}
+
+///|
 test "format_cents positive negative and padding" {
   inspect(format_cents(29900), content="299.00")
   inspect(format_cents(-6000), content="-60.00")

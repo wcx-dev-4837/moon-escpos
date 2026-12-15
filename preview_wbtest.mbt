@@ -28,6 +28,123 @@ fn assert_all_lines_width(text : String, expected : Int32) -> Unit raise {
 }
 
 ///|
+test "narrow paper keeps long fields barcodes and Chinese names in frame" {
+  assert_eq(wrap_by_width("中文", 1), ["中", "文"])
+  assert_eq(wrap_by_width("A\r\nB", 4), ["A", "B"])
+  assert_eq(format_kv_line("K", "12345", 4), ["K", "1234", "   5"])
+  for width in [16, 17, 20, 21, 32, 48] {
+    let receipt = ReceiptBuilder::new(Custom(width))
+      .kv_line("单号", repeat_char('长', 32))
+      .kv_line("A\nB", "1\n2")
+      .row3("商品", "x1000000", "30000000.00")
+      .row3("衣服", "x1", "1.00")
+      .row3("货号", "1\n2", repeat_char('9', 52))
+      .barcode(Code39, "ABC")
+      .build()
+    assert_all_lines_width(receipt.render_text(), width + 4)
+    for event in inspect_escpos(receipt.encode_escpos()) {
+      if event is EvTextLine(s) {
+        assert_true(display_width(s) <= width)
+      }
+    }
+    assert_true(receipt.render_text().contains("30000000.00"))
+  }
+}
+
+///|
+test "scaled dividers and table rows use identical line breaks in all outputs" {
+  for paper in [PaperWidth::Custom(16), Mm58, Mm80] {
+    let receipt = ReceiptBuilder::new(paper)
+      .scale(2, 1)
+      .divider('-')
+      .kv_line("合计", "1250.00")
+      .row3("外套", "x10", "1250.00")
+      .build()
+    let cols = receipt.columns()
+    let preview = wrap_by_width(receipt.render_text(), 10000)
+    let svg = receipt.render_svg()
+    let mut i = 1
+    for event in inspect_escpos(receipt.encode_escpos()) {
+      if event is EvTextLine(s) {
+        assert_true(display_width(s) <= cols / 2)
+        assert_eq(preview[i], "| " + pad_text(s, cols, Left) + " |")
+        assert_true(svg.contains(">\{s}</text>"))
+        i += 1
+      }
+    }
+    assert_eq(preview.length(), i + 2)
+  }
+}
+
+///|
+test "mid-receipt initialization restores all printer defaults" {
+  let receipt : Receipt = {
+    paper: Custom(16),
+    ops: [
+      Init,
+      SetAlign(Right),
+      SetBold(true),
+      SetInvert(true),
+      SetUnderline(Single),
+      SetScale(2, 2),
+      Init,
+      TextLine("1234567890"),
+    ],
+  }
+  assert_eq(
+    inspect_escpos(receipt.encode_escpos()).last(),
+    Some(EvTextLine("1234567890")),
+  )
+  let plain = ReceiptBuilder::new(Custom(16)).text_line("1234567890").build()
+  assert_eq(receipt.render_text(), plain.render_text())
+  assert_eq(receipt.render_svg(), plain.render_svg())
+}
+
+///|
+test "independent SVG width and height and narrow QR fit the paper" {
+  let svg = ReceiptBuilder::new(Custom(16))
+    .scale(2, 1)
+    .text_line("BIG")
+    .scale(1, 2)
+    .text_line("TALL")
+    .qrcode("order", module_size=8)
+    .pulse_drawer()
+    .build()
+    .render_svg()
+  assert_true(svg.contains("textLength=\"48\""))
+  assert_true(svg.contains("textLength=\"32\""))
+  assert_false(svg.contains("x=\"-"))
+}
+
+///|
+test "text raster preview honors horizontal and vertical scaling" {
+  let bmp = MonoBitmap::from_ascii_art(["#"])
+  for
+    (mode, glyph) in [
+      (RasterMode::Normal, "▀"),
+      (DoubleWidth, "▀▀"),
+      (DoubleHeight, "█"),
+      (Quadruple, "██"),
+    ] {
+    let receipt = ReceiptBuilder::new(Custom(16))
+      .raster_image(bmp, mode~)
+      .build()
+    assert_eq(
+      wrap_by_width(receipt.render_text(), 100)[1],
+      "| " + pad_text(glyph, 16, Left) + " |",
+    )
+  }
+}
+
+///|
+test "preview feeds use the same line count as encoded ESC d" {
+  let many = ReceiptBuilder::new(Mm58).feed(300).build()
+  let limit = ReceiptBuilder::new(Mm58).feed(255).build()
+  assert_eq(many.render_text(), limit.render_text())
+  assert_eq(many.render_svg(), limit.render_svg())
+}
+
+///|
 test "render_text 58mm every line exact width" {
   let receipt = apparel_receipt(Mm58)
   let text = render_text(receipt)
@@ -150,6 +267,29 @@ test "render_text feed emits blank framed lines" {
   assert_eq(lines[1], blank)
   assert_eq(lines[2], blank)
   assert_eq(lines[3], blank)
+}
+
+///|
+test "wide raster preview fits the printable area without losing the last pixel" {
+  let bitmap = MonoBitmap::from_ascii_art([repeat_char('#', 127) + ".#"])
+  let svg = ReceiptBuilder::new(Custom(16))
+    .center()
+    .raster_image(bitmap)
+    .text_line("after")
+    .build()
+    .render_svg()
+  assert_false(svg.contains("x=\"-"))
+  assert_true(svg.contains("viewBox=\"0 0 258 2\""))
+  assert_true(svg.contains("class=\"raster-dot\" x=\"256\""))
+  assert_true(svg.contains(">after</text>"))
+}
+
+///|
+test "control characters cannot break XML and divider framing" {
+  assert_eq(xml_escape("A\u{00}B\u{0B}C"), "ABC")
+  let receipt = ReceiptBuilder::new(Custom(16)).divider('\n').build()
+  assert_all_lines_width(receipt.render_text(), 20)
+  assert_eq(inspect_escpos(receipt.encode_escpos()), [EvInit, EvTextLine("")])
 }
 
 ///|

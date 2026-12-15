@@ -25,18 +25,16 @@ pub impl Show for CliParseError with fn output(self, logger) {
 }
 
 ///|
-fn parse_int_strict(s : String) -> Int32 raise CliParseError {
-  guard s.length() > 0 else {
-    raise InvalidCliArg("expected an integer, got empty string")
-  }
+fn parse_decimal_digits(s : String) -> Int32? {
+  guard s.length() > 0 else { return None }
   let mut value = 0
   for c in s {
-    guard c >= '0' && c <= '9' else {
-      raise InvalidCliArg("invalid integer: \"\{s}\"")
-    }
-    value = value * 10 + (c.to_int() - '0'.to_int())
+    guard c >= '0' && c <= '9' else { return None }
+    let digit = c.to_int() - '0'.to_int()
+    guard value <= (2147483647 - digit) / 10 else { return None }
+    value = value * 10 + digit
   }
-  value
+  Some(value)
 }
 
 ///|
@@ -55,6 +53,9 @@ pub fn parse_price_to_cents(s : String) -> Int32 raise CliParseError {
   let mut int_digits = 0
   while i < n && chars[i] >= '0' && chars[i] <= '9' {
     yuan = yuan * 10 + (chars[i].to_int() - '0'.to_int())
+    guard yuan <= 21474836 else {
+      raise InvalidCliArg("price out of range: \"\{s}\"")
+    }
     int_digits += 1
     i += 1
   }
@@ -65,7 +66,7 @@ pub fn parse_price_to_cents(s : String) -> Int32 raise CliParseError {
       raise InvalidCliArg("invalid price: \"\{s}\"")
     }
     i += 1
-    while i < n && chars[i] >= '0' && chars[i] <= '9' {
+    while i < n && frac_digits < 2 && chars[i] >= '0' && chars[i] <= '9' {
       cents = cents * 10 + (chars[i].to_int() - '0'.to_int())
       frac_digits += 1
       i += 1
@@ -82,12 +83,12 @@ pub fn parse_price_to_cents(s : String) -> Int32 raise CliParseError {
   guard int_digits > 0 || frac_digits > 0 else {
     raise InvalidCliArg("invalid price: \"\{s}\"")
   }
-  let total = yuan * 100 + cents
-  if negative {
-    -total
-  } else {
-    total
+  let magnitude = yuan.to_int64() * 100L + cents.to_int64()
+  let total = if negative { -magnitude } else { magnitude }
+  guard total >= -2147483648L && total <= 2147483647L else {
+    raise InvalidCliArg("price out of range: \"\{s}\"")
   }
+  total.to_int()
 }
 
 ///|
@@ -150,11 +151,7 @@ pub fn parse_item_spec(
   guard name.length() > 0 && item_spec.length() > 0 && sku.length() > 0 else {
     raise InvalidCliArg("--item has an empty sku/name/spec field: \"\{spec}\"")
   }
-  let qty = parse_int_strict(trim_ascii_spaces(qty_str)) catch {
-    InvalidCliArg(_) =>
-      raise InvalidCliArg("--item qty must be a positive integer: \"\{spec}\"")
-  }
-  guard qty > 0 else {
+  guard parse_decimal_digits(trim_ascii_spaces(qty_str)) is Some(qty) && qty > 0 else {
     raise InvalidCliArg("--item qty must be a positive integer: \"\{spec}\"")
   }
   let cents = parse_price_to_cents(trim_ascii_spaces(price_str)) catch {
@@ -191,10 +188,12 @@ fn cli_field_int(
   map : Map[String, Json],
   key : String,
 ) -> Int32 raise CliParseError {
-  guard map.get(key) is Some(Number(n, ..)) else {
-    raise InvalidCliArg("order json field \{key} must be a number")
+  guard map.get(key) is Some(value) else {
+    raise InvalidCliArg("missing order json field \{key}")
   }
-  n.to_int()
+  @json.from_json(value) catch {
+    _ => raise InvalidCliArg("order json field \{key} must be a 32-bit integer")
+  }
 }
 
 ///|
@@ -321,11 +320,10 @@ fn parse_paper_arg(s : String) -> PaperWidth raise CliParseError {
     "58mm" => Mm58
     "80mm" => Mm80
     _ => {
-      let cols = parse_int_strict(s) catch {
-        InvalidCliArg(_) =>
-          raise InvalidCliArg(
-            "--paper expects 58mm, 80mm or an integer column count; got \"\{s}\"",
-          )
+      guard parse_decimal_digits(s) is Some(cols) && cols > 0 else {
+        raise InvalidCliArg(
+          "--paper expects 58mm, 80mm or an integer column count; got \"\{s}\"",
+        )
       }
       Custom(cols)
     }
@@ -360,8 +358,15 @@ pub fn parse_cli_args(
   let mut with_logo = false
   let mut open_drawer = false
   let mut beep_on_print = false
-  let mut order = default_demo_order()
-  let mut order_json_given = false
+  let mut base_order : ApparelOrder? = None
+  let mut store_name = None
+  let mut order_no = None
+  let mut cashier = None
+  let mut discount_cents = None
+  let mut discount_label = None
+  let mut payment_method = None
+  let mut ean13_code = None
+  let mut return_url = None
   let custom_items : Array[ApparelItem] = []
   let mut i = 0
   let n = args.length()
@@ -387,16 +392,16 @@ pub fn parse_cli_args(
       i += 1
       continue
     }
-    guard i + 1 < n else {
+    guard i + 1 < n && !args[i + 1].has_prefix("--") && args[i + 1] != "-h" else {
       raise InvalidCliArg("missing value for flag \{arg}")
     }
     let value = args[i + 1]
     match arg {
       "--paper" => paper = parse_paper_arg(value)
       "--format" => format = parse_format_arg(value)
-      "--store" => order = { ..order, store_name: value, }
-      "--order-no" => order = { ..order, order_no: value, }
-      "--cashier" => order = { ..order, cashier: value, }
+      "--store" => store_name = Some(value)
+      "--order-no" => order_no = Some(value)
+      "--cashier" => cashier = Some(value)
       "--discount" => {
         let cents = parse_price_to_cents(value) catch {
           InvalidCliArg(_) =>
@@ -404,24 +409,42 @@ pub fn parse_cli_args(
               "--discount expects a yuan amount; got \"\{value}\"",
             )
         }
-        order = { ..order, discount_cents: cents, }
+        discount_cents = Some(cents)
       }
-      "--discount-label" => order = { ..order, discount_label: value, }
-      "--payment" => order = { ..order, payment_method: value, }
-      "--barcode" => order = { ..order, ean13_code: value, }
-      "--qr" => order = { ..order, return_url: value, }
-      "--order-json" => {
-        order = order_from_json_string(value)
-        order_json_given = true
-      }
+      "--discount-label" => discount_label = Some(value)
+      "--payment" => payment_method = Some(value)
+      "--barcode" => ean13_code = Some(value)
+      "--qr" => return_url = Some(value)
+      "--order-json" => base_order = Some(order_from_json_string(value))
       "--item" =>
         custom_items.push(parse_item_spec(value, custom_items.length() + 1))
       _ => raise InvalidCliArg("unknown flag: \{arg}")
     }
     i += 2
   }
-  if custom_items.length() > 0 && !order_json_given {
-    order = { ..order, items: custom_items, }
+  // Resolve the base first so explicit flags win in either argument order.
+  let base = base_order.unwrap_or_else(default_demo_order)
+  let replace_demo = base_order is None && custom_items.length() > 0
+  let order : ApparelOrder = {
+    store_name: store_name.unwrap_or(base.store_name),
+    order_no: order_no.unwrap_or(base.order_no),
+    cashier: cashier.unwrap_or(base.cashier),
+    items: if replace_demo {
+      custom_items
+    } else {
+      base.items
+    },
+    discount_label: discount_label.unwrap_or(base.discount_label),
+    discount_cents: discount_cents.unwrap_or(
+      if replace_demo {
+        0
+      } else {
+        base.discount_cents
+      },
+    ),
+    payment_method: payment_method.unwrap_or(base.payment_method),
+    ean13_code: ean13_code.unwrap_or(base.ean13_code),
+    return_url: return_url.unwrap_or(base.return_url),
   }
   { paper, format, show_help, order, with_logo, open_drawer, beep_on_print, }
 }
@@ -437,11 +460,12 @@ pub fn cli_usage() -> String {
     "  --store <s>                Store name header", "  --order-no <s>             Order number",
     "  --cashier <s>              Cashier name", "  --discount <yuan>          Discount amount in yuan, e.g. 60 or 60.00",
     "  --discount-label <s>       Discount line label", "  --payment <s>              Payment method label",
-    "  --barcode <s>              EAN-13 barcode content", "  --qr <s>                   Return-policy QR code URL",
-    "  --order-json <json>        Full order as JSON (base order for other flags)",
+    "  --barcode <s>              EAN-13 (12 or 13 digits, empty disables)", "  --qr <s>                   Return-policy QR code URL (empty disables)",
+    "  --order-json <json>        Base order. Its items take priority over --item.",
     "  --logo                     Print brand logo raster above the store name",
     "  --open-drawer              Kick the cash drawer after cut (auto for 现金 payment)",
     "  --beep                     Sound a confirmation beep after cut", "  --item <spec>              Repeatable garment line; replaces demo items.",
+    "                             Defaults to no discount unless --discount is set.",
     "                             4 fields: name,spec,qty,price_yuan (auto SKU ITEM-n)",
     "                             5 fields: sku,name,spec,qty,price_yuan", "", "Example:",
     "  moon-escpos --paper 58mm --format hex --item 羊毛大衣,驼色/M,1,899.00 --item JK-01,牛仔外套,蓝色/L,2,259.5",
@@ -460,11 +484,20 @@ pub fn cli_usage() -> String {
 /// Run the full CLI pipeline over argument values (program name excluded).
 /// Parse errors are reported gracefully together with the usage text.
 pub fn run_cli_args(args : ArrayView[String]) -> String {
+  match run_cli_args_result(args) {
+    Ok(output) => output
+    Err(message) => message
+  }
+}
+
+///|
+/// Separate printable output from CLI errors for callers that redirect stdout.
+pub fn run_cli_args_result(args : ArrayView[String]) -> Result[String, String] {
   let cfg = parse_cli_args(args) catch {
-    InvalidCliArg(msg) => return "error: \{msg}\n\n\{cli_usage()}"
+    InvalidCliArg(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
   }
   if cfg.show_help {
-    return cli_usage()
+    return Ok(cli_usage())
   }
   let receipt = build_apparel_receipt(
     cfg.order,
@@ -473,14 +506,20 @@ pub fn run_cli_args(args : ArrayView[String]) -> String {
     open_drawer=cfg.open_drawer,
     beep_on_print=cfg.beep_on_print,
   )
-  match cfg.format {
+  let bytes = match cfg.format {
+    All | HexOnly | DisasmOnly =>
+      receipt.encode_escpos_checked() catch {
+        InvalidEscposData(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
+      }
+    _ => b""
+  }
+  let output = match cfg.format {
     TextOnly => receipt.render_text()
-    HexOnly => bytes_to_hex(receipt.encode_escpos())
-    DisasmOnly => disassemble_escpos(receipt.encode_escpos())
+    HexOnly => bytes_to_hex(bytes)
+    DisasmOnly => disassemble_escpos(bytes)
     SvgOnly => receipt.render_svg()
     JsonOnly => receipt.to_json_string()
     All => {
-      let bytes = receipt.encode_escpos()
       let sb = StringBuilder()
       sb.write_string("[1] Terminal Virtual Receipt Preview\n")
       sb.write_string(receipt.render_text())
@@ -500,4 +539,5 @@ pub fn run_cli_args(args : ArrayView[String]) -> String {
       sb.to_string()
     }
   }
+  Ok(output)
 }

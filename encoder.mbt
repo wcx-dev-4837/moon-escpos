@@ -87,15 +87,87 @@ fn write_raw(buf : Buffer, data : Bytes) -> Unit {
 }
 
 ///|
-/// Compile a declarative receipt IR into an ESC/POS byte stream.
+/// A field cannot be represented by its ESC/POS command.
+#derive(Eq, Debug)
+pub(all) suberror EscposEncodeError {
+  InvalidEscposData(String)
+}
+
+///|
+const MAX_QR_BYTES : Int32 = 7089
+
+///|
+fn barcode_payload(
+  system : BarcodeSystem,
+  data : String,
+) -> Bytes raise EscposEncodeError {
+  if data.is_empty() {
+    raise InvalidEscposData("barcode data must not be empty")
+  }
+  match system {
+    Ean13 => {
+      guard data.length() == 12 || data.length() == 13 else {
+        raise InvalidEscposData("EAN-13 requires 12 or 13 digits")
+      }
+      for c in data {
+        guard c >= '0' && c <= '9' else {
+          raise InvalidEscposData("EAN-13 requires 12 or 13 digits")
+        }
+      }
+    }
+    Code39 =>
+      for c in data {
+        guard (c >= '0' && c <= '9') ||
+          (c >= 'A' && c <= 'Z') ||
+          " $%*+-./".contains_char(c) else {
+          raise InvalidEscposData("unsupported CODE39 character: \{c}")
+        }
+      }
+    Code128 =>
+      for c in data {
+        guard c.to_int() <= 127 else {
+          raise InvalidEscposData("CODE128 requires ASCII data")
+        }
+      }
+  }
+  // Explicit code-set selectors indicate preformatted printer data.
+  let payload = if system == Code128 &&
+    !data.has_prefix("{A") &&
+    !data.has_prefix("{B") &&
+    !data.has_prefix("{C") {
+    "{B" + data.replace_all(old="{", new="{{")
+  } else {
+    data
+  }
+  let bytes = encode_utf8(payload)
+  guard bytes.length() <= 255 else {
+    raise InvalidEscposData("barcode exceeds 255 bytes including the code set")
+  }
+  bytes
+}
+
+///|
+/// Return an empty stream if any command cannot be encoded. Use
+/// Receipt::encode_escpos_checked to obtain the specific error.
 pub fn encode_escpos(receipt : Receipt) -> Bytes {
+  receipt.encode_escpos_checked() catch {
+    InvalidEscposData(_) => b""
+  }
+}
+
+///|
+/// Compile a complete receipt, rejecting invalid payloads before they can
+/// truncate a length field or desynchronize the next command.
+pub fn Receipt::encode_escpos_checked(
+  self : Receipt,
+) -> Bytes raise EscposEncodeError {
   let buf = Buffer()
-  let cols = receipt.columns()
-  let mut current_scale_w = 1
+  let cols = self.columns()
   let mut effective_cols = cols
-  for op in receipt.operations() {
+  for op in self.operations() {
     match op {
       Init => {
+        effective_cols = cols
         buf.write_byte(b'\x1B')
         buf.write_byte(b'\x40')
       }
@@ -134,49 +206,23 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
       SetScale(w, h) => {
         let cw = clamp_int(w, 1, 8)
         let ch = clamp_int(h, 1, 8)
-        current_scale_w = cw
-        effective_cols = if cols / current_scale_w < 1 {
-          1
-        } else {
-          cols / current_scale_w
-        }
+        effective_cols = cols / cw
         buf.write_byte(b'\x1D')
         buf.write_byte(b'\x21')
         buf.write_byte((((cw - 1) << 4) | (ch - 1)).to_byte())
       }
       ResetStyle => {
-        current_scale_w = 1
         effective_cols = cols
         write_raw(
           buf, b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
         )
       }
-      TextLine(s) =>
-        for line in wrap_by_width(s, effective_cols) {
-          write_text_line(buf, line)
-        }
-      Divider(c) => {
-        let cw = char_display_width(c)
-        let repeat_n = if cw > 1 {
-          if effective_cols / cw < 1 {
-            1
-          } else {
-            effective_cols / cw
-          }
-        } else {
-          effective_cols
-        }
-        write_text_line(buf, repeat_char(c, repeat_n))
-      }
-      KvLine(l, r) =>
-        for line in format_kv_line(l, r, effective_cols) {
-          write_text_line(buf, line)
-        }
-      Row3(n, q, p) =>
-        for line in format_row3(n, q, p, effective_cols) {
+      TextLine(_) | Divider(_) | KvLine(_, _) | Row3(_, _, _) =>
+        for line in op.layout_lines(effective_cols) {
           write_text_line(buf, line)
         }
       Barcode(sys, data, h) => {
+        let payload_bytes = barcode_payload(sys, data)
         let height = clamp_int(h, 1, 255)
         buf.write_byte(b'\x1D')
         buf.write_byte(b'\x68')
@@ -186,22 +232,6 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
           Code39 => 69
           Code128 => 73
         }
-        let payload = match sys {
-          Code128 => {
-            let mut starts_with_brace = false
-            for c in data {
-              starts_with_brace = c == '{'
-              break
-            }
-            if starts_with_brace {
-              data
-            } else {
-              "{B" + data
-            }
-          }
-          _ => data
-        }
-        let payload_bytes = encode_utf8(payload)
         buf.write_byte(b'\x1D')
         buf.write_byte(b'\x6B')
         buf.write_byte(m.to_byte())
@@ -209,6 +239,13 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
         write_raw(buf, payload_bytes)
       }
       QrCode(data, size, ec) => {
+        let payload_bytes = encode_utf8(data)
+        guard payload_bytes.length() > 0 &&
+          payload_bytes.length() <= MAX_QR_BYTES else {
+          raise InvalidEscposData(
+            "QR data must be 1 to \{MAX_QR_BYTES} UTF-8 bytes",
+          )
+        }
         let s = clamp_int(size, 1, 8)
         // Fn 165: select QR model 2
         write_raw(buf, b"\x1D\x28\x6B\x04\x00\x31\x41\x32\x00")
@@ -226,7 +263,6 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
           },
         )
         // Fn 180: store data (pL pH cover cn/fn/m + payload)
-        let payload_bytes = encode_utf8(data)
         let total = payload_bytes.length() + 3
         buf.write_byte(b'\x1D')
         buf.write_byte(b'\x28')
@@ -281,6 +317,15 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
         }
         let x = bmp.width_bytes()
         let y = bmp.height
+        guard x > 0 &&
+          x <= 65535 &&
+          y > 0 &&
+          y <= 65535 &&
+          x.to_int64() * y.to_int64() == bmp.data.length().to_int64() else {
+          raise InvalidEscposData(
+            "invalid raster dimensions or packed byte count",
+          )
+        }
         buf.write_byte(b'\x1D')
         buf.write_byte(b'\x76')
         buf.write_byte(b'\x30')
@@ -297,7 +342,7 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
 }
 
 ///|
-/// Compile this receipt into an ESC/POS byte stream.
+/// Compile this receipt, returning empty bytes on encoding failure.
 pub fn Receipt::encode_escpos(self : Receipt) -> Bytes {
   encode_escpos(self)
 }
