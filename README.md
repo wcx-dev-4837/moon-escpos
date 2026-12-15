@@ -9,6 +9,40 @@
 
 ---
 
+## [在线小票设计器 ↗](https://wcx-dev-4837.github.io/moon-escpos/)
+
+选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm 和 80 mm 纸宽。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。数据只在浏览器内处理，各模板独立保留当前草稿，刷新页面会恢复示例。选择现金时，销售单和有差额的退换货单会按库的默认规则生成开钱箱指令，连接设备前可在反汇编中检查。
+
+<details>
+<summary>本地构建、浏览器接口与 Pages 部署</summary>
+
+在仓库根目录使用稳定版 MoonBit 和 Node.js 24 运行以下命令。构建不需要安装 npm 依赖，最后一行用 Python 启动本地静态服务器，也可以使用其他静态服务器。
+
+```sh
+node web/build.mjs
+node --test web/bridge.test.mjs
+python -m http.server 8000 --bind 127.0.0.1 --directory _build/site
+```
+
+打开 [本地设计器](http://127.0.0.1:8000/)。浏览器入口与命令行共用订单解析、模板排版和编码，示例取自 `examples/`。在构建目录的 ES 模块中可直接调用以下接口。
+
+```js
+import { render } from './bridge.mjs'
+import examples from './examples.mjs'
+
+const result = JSON.parse(render('sale', '58mm', JSON.stringify(examples.sale)))
+if (result.error) throw new Error(result.error)
+console.log(result.svg, result.text, result.hex, result.disasm)
+```
+
+模板参数支持 `sale`、`return`、`zreport`，纸宽支持 `58mm`、`80mm`。JSON 中的金额单位为分。
+
+[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 在推送及 PR 时比对三种模板、两种纸宽、四种输出。只有 `main` 通过检查后才会部署 `_build/site`。手动部署可在 Actions → CI → Run workflow 选择 `main`。派生仓库需先将 Settings → Pages → Source 设为 GitHub Actions。
+
+</details>
+
+---
+
 ## 1. 项目背景与定位
 
 在服装零售、餐饮和商超等门店，热敏打印机常用 **ESC/POS 二进制控制协议**。开发和测试小票时，通常需要解决三个问题。
@@ -297,11 +331,11 @@ let json_str : String = receipt.to_json_string()
 - [x] **M5：双模虚拟小票渲染器**（终端字符仿真预览 + SVG 纸质仿真小票输出）
 - [x] **M6–M7：JSON 票据模板互转、命令行动态商品明细出票管线与回归测试（162 项测试通过）**
 
-### Phase 2：集中开发期功能深化与生态发布（进行中）
+### Phase 2：集中开发期功能深化与生态发布（已完成）
 - [x] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
 - [x] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
 - [x] **M10：GitHub Actions 自动化 CI 与发布准备**（格式、公共接口、零警告和全量测试检查，指令矩阵与发布包验证 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
-- [ ] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
+- [x] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
 
 ---
 
