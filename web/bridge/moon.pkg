@@ -1,0 +1,9 @@
+import {
+  "wcx-dev-4837/moon-escpos" @escpos,
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

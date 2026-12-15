@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小票设计器 · moon-escpos</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="store" viewBox="0 0 24 24"><path d="M4 11v10h16V11M2 9l3-6h14l3 6a3.34 3.34 0 0 1-6.67 0 3.34 3.34 0 0 1-6.66 0A3.34 3.34 0 0 1 2 9ZM9 21v-6h6v6"/></symbol>
+    <symbol id="shirt" viewBox="0 0 24 24"><path d="m8 3-6 3 2 5 3-1v11h10V10l3 1 2-5-6-3a4 4 0 0 1-8 0Z"/></symbol>
+    <symbol id="receipt" viewBox="0 0 24 24"><path d="m5 3 3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 10h6m-6 4h4"/></symbol>
+    <symbol id="exchange" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></symbol>
+    <symbol id="report" viewBox="0 0 24 24"><path d="M4 3v17h17M9 15v-5m5 5V5m5 10v-3"/></symbol>
+    <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><img src="./logo.svg" alt=""><strong>moon-escpos</strong><span>小票设计器</span></div>
+    <nav aria-label="导出与源码">
+      <a class="repo" href="https://github.com/wcx-dev-4837/moon-escpos" target="_blank" rel="noopener" aria-label="GitHub 项目源码">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.1.8-.25.8-.56v-2.1c-3.26.7-3.95-1.38-3.95-1.38-.53-1.35-1.3-1.71-1.3-1.71-1.07-.73.08-.72.08-.72 1.18.08 1.8 1.21 1.8 1.21 1.05 1.79 2.75 1.28 3.42.98.1-.76.4-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.78 0-1.28.46-2.33 1.2-3.15-.12-.3-.52-1.5.12-3.1 0 0 .98-.31 3.2 1.2a11.4 11.4 0 0 1 5.84 0c2.23-1.51 3.2-1.2 3.2-1.2.64 1.6.24 2.8.12 3.1.75.82 1.2 1.87 1.2 3.15 0 4.49-2.74 5.48-5.35 5.77.42.36.8 1.08.8 2.18v3.12c0 .31.2.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>GitHub
+      </a>
+      <a class="jump" href="#workspace">预览</a>
+      <button id="svg-download" disabled><svg class="icon"><use href="#download"/></svg>下载 SVG</button>
+      <button id="bin-download" class="primary" disabled><svg class="icon"><use href="#download"/></svg>下载 BIN</button>
+    </nav>
+  </header>
+  <main>
+    <section id="editor" aria-label="编辑小票">
+      <section>
+        <h2><svg class="icon"><use href="#sliders"/></svg>票据设置<button id="restore" class="quiet"><svg class="icon"><use href="#reset"/></svg>重置示例</button></h2>
+        <div id="templates" class="switch" role="group" aria-label="票据模板">
+          <button data-value="sale" aria-pressed="true"><svg class="icon"><use href="#receipt"/></svg>销售单</button>
+          <button data-value="return"><svg class="icon"><use href="#exchange"/></svg>退换货单</button>
+          <button data-value="zreport"><svg class="icon"><use href="#report"/></svg>日结单</button>
+        </div>
+        <div class="paper">打印纸宽
+          <div id="widths" class="switch" role="group" aria-label="打印纸宽">
+            <button data-value="58mm" aria-pressed="true">58 mm</button><button data-value="80mm">80 mm</button>
+          </div>
+        </div>
+      </section>
+      <div id="fields"></div>
+    </section>
+    <section id="workspace" aria-label="实时输出">
+      <div class="toolbar">
+        <a class="jump" href="#editor">编辑</a>
+        <div id="views" role="group" aria-label="输出格式">
+          <button data-value="svg" aria-pressed="true"><svg class="icon"><use href="#eye"/></svg>小票预览</button>
+          <button data-value="text"><svg class="icon"><use href="#terminal"/></svg>终端</button>
+          <button data-value="hex"><svg class="icon"><use href="#code"/></svg>Hex</button>
+          <button data-value="disasm"><svg class="icon"><use href="#list"/></svg>反汇编</button>
+        </div>
+        <div id="zoom">
+          <button id="out" aria-label="缩小"><svg class="icon"><use href="#minus"/></svg></button>
+          <button id="scale" title="恢复原始大小">100%</button>
+          <button id="in" aria-label="放大"><svg class="icon"><use href="#plus"/></svg></button>
+        </div>
+      </div>
+      <div id="canvas" tabindex="0">
+        <div id="sheet" hidden><img alt="热敏小票预览"></div>
+        <pre hidden></pre>
+        <p id="error" role="alert">正在加载 MoonBit 模块…</p>
+      </div>
+      <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
+    </section>
+  </main>
+  <datalist id="payments"><option>微信支付</option><option>支付宝</option><option>现金</option><option>银行卡</option></datalist>
+</body>
+</html>
