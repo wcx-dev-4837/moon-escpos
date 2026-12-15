@@ -11,7 +11,18 @@
 
 ## [在线小票设计器 ↗](https://wcx-dev-4837.github.io/moon-escpos/)
 
-选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm 和 80 mm 纸宽。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。数据只在浏览器内处理，各模板独立保留当前草稿，刷新页面会恢复示例。选择现金时，销售单和有差额的退换货单会按库的默认规则生成开钱箱指令，连接设备前可在反汇编中检查。
+选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm 和 80 mm 纸宽。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。订单在浏览器内处理，各模板独立保留当前草稿。刷新页面会恢复示例，已保存的订单可从历史记录中打开。
+
+### 连接打印机与补打
+
+1. 用桌面版 Chrome 或 Edge 打开上方 HTTPS 页面，点击 **连接打印机**。选择支持 ESC/POS 的设备并在浏览器中授权。连接本身不会打印。
+2. USB 方式使用 [WebUSB](https://developer.chrome.com/docs/capabilities/usb)，需要打印机类接口和可用的批量输出端点。串口或 USB 转串口方式使用 [Web Serial](https://developer.chrome.com/docs/capabilities/serial)，请按设备说明设置波特率，默认 9600，8 位数据位、无校验、1 位停止位。
+3. 核对纸宽和订单，点击 **打印小票**。中文使用 UTF-8，请先确认机型和打印机当前字符集。若浏览器不支持直连或系统驱动已占用接口，可下载 BIN，交给支持原始字节的打印工具发送。
+4. 发送完成后自动保存订单，也可随时点击 **保存订单**。打开 **历史订单**，按门店、单号、收银员或票据类型搜索，点击 **打开** 恢复模板、纸宽和订单。核对后可再次打印，点击绿色打印机图标可断开连接。
+
+**打印与钱箱**　直打使用 `printHex`，保留切纸指令并排除开钱箱指令。下载的 BIN、Hex 和反汇编仍与命令行一致，现金销售单和有差额的现金退换货单中含有开钱箱指令。发送成功仅表示数据写入完成。若连接中断或超时，页面不会自动重试，请先检查实际出纸。
+
+**本地记录**　浏览器在本站的 localStorage 中保留最近 100 份订单。内容、模板、纸宽完全相同的记录再次保存时会移到最前。记录不跨设备同步，清除站点数据会丢失记录。共用电脑上请留意订单隐私，重要订单请另行备份。
 
 <details>
 <summary>本地构建、浏览器接口与 Pages 部署</summary>
@@ -20,7 +31,7 @@
 
 ```sh
 node web/build.mjs
-node --test web/bridge.test.mjs
+node --test web/*.test.mjs
 python -m http.server 8000 --bind 127.0.0.1 --directory _build/site
 ```
 
@@ -336,6 +347,9 @@ let json_str : String = receipt.to_json_string()
 - [x] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
 - [x] **M10：GitHub Actions 自动化 CI 与发布准备**（格式、公共接口、零警告和全量测试检查，指令矩阵与发布包验证 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
 - [x] **M11：在线交互式热敏小票设计器（Web Playground）**（基于 MoonBit JS 后端的纯静态浏览器实时排版、SVG 仿真小票与 `.bin`/`.svg` 下载页 —— [Issue #15](https://github.com/wcx-dev-4837/moon-escpos/issues/15)）
+
+### Phase 3：门店打印与订单管理
+- [x] **M12 浏览器直连热敏打印机与订单历史**（WebUSB、Web Serial、一键打印、订单保存与补打）
 
 ---
 

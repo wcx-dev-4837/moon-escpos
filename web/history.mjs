@@ -1,0 +1,40 @@
+import examples from './examples.mjs';
+
+const key = 'moon-escpos.orders.v1';
+const limit = 100;
+
+// Only restore editable order data. Always regenerate bytes from the order.
+function matches(value, sample) {
+  if (Array.isArray(sample)) return Array.isArray(value) && value.every(item => matches(item, sample[0]));
+  if (typeof sample === 'object') {
+    return value && typeof value === 'object' && !Array.isArray(value) &&
+      Object.keys(value).length === Object.keys(sample).length &&
+      Object.keys(sample).every(k => matches(value[k], sample[k]));
+  }
+  if (typeof sample === 'number') return Number.isInteger(value) && value >= 0 && value <= 2147483647;
+  return typeof value === 'string' && !/[\x00-\x1f\x7f]/.test(value);
+}
+
+export function listOrders(storage) {
+  const records = JSON.parse(storage.getItem(key) ?? '[]');
+  if (!Array.isArray(records) || !records.every(record =>
+    record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
+    ['58mm', '80mm'].includes(record.paper) && typeof record.template === 'string' &&
+    Object.hasOwn(examples, record.template) && matches(record.order, examples[record.template]))) {
+    throw new Error('历史订单格式异常');
+  }
+  return records;
+}
+
+export function saveOrder(storage, snapshot) {
+  const previous = listOrders(storage);
+  const entry = { ...snapshot, id: crypto.randomUUID(), savedAt: Date.now() };
+  const others = previous.filter(record => record.template !== entry.template ||
+    record.paper !== entry.paper || JSON.stringify(record.order) !== JSON.stringify(entry.order));
+  storage.setItem(key, JSON.stringify([entry, ...others].slice(0, limit)));
+}
+
+export function deleteOrder(storage, id) {
+  const remaining = listOrders(storage).filter(order => order.id !== id);
+  storage.setItem(key, JSON.stringify(remaining));
+}
