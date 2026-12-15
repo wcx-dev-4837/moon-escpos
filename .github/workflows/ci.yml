@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: MoonBit stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install latest stable MoonBit
+        run: |
+          curl --retry 3 -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          "$HOME/.moon/bin/moon" version --all
+
+      - name: Check formatting
+        run: moon fmt --check
+
+      - name: Verify public interfaces
+        run: |
+          moon info --target all
+          git diff --exit-code HEAD -- '*.mbti'
+          new_interfaces=$(git ls-files --others --exclude-standard -- '*.mbti')
+          if [[ -n "$new_interfaces" ]]; then
+            echo "Commit the new public interfaces:"
+            echo "$new_interfaces"
+            exit 1
+          fi
+
+      - name: Reject compiler warnings
+        run: moon check --deny-warn --target all
+
+      - name: Test all backends
+        run: moon test --target all
+
+      - name: Build release archive
+        run: moon package
+
+      - name: Verify archive, receipt previews and external import
+        shell: pwsh
+        run: ./.github/scripts/check-package.ps1 -Scratch $env:RUNNER_TEMP

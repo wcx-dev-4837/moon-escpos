@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="692" viewBox="0 0 288 692">
+<rect x="1" y="1" width="286" height="690" fill="#FAF9F5" stroke="#D8D5CC" stroke-width="2"/>
+<text xml:space="preserve" x="80" y="52" font-family="monospace" font-size="28" textLength="128" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">月光服饰</text>
+<text xml:space="preserve" x="52" y="82" font-family="monospace" font-size="14" textLength="184" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">退换货红字冲销单 RETURN</text>
+<text xml:space="preserve" x="16" y="104" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="126" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">退换单号         RT-20261210-003</text>
+<text xml:space="preserve" x="16" y="148" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">原销售单号      POS-20261209-018</text>
+<text xml:space="preserve" x="16" y="170" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">收银员                      小月</text>
+<text xml:space="preserve" x="16" y="192" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="214" font-family="monospace" font-size="14" textLength="64" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">退回商品</text>
+<text xml:space="preserve" x="16" y="236" font-family="monospace" font-size="14" textLength="128" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">纯棉T恤 (白色/M)</text>
+<text xml:space="preserve" x="16" y="258" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">TS-M-WHT @69.00     -x1   -69.00</text>
+<text xml:space="preserve" x="16" y="280" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">退回小计                  -69.00</text>
+<text xml:space="preserve" x="16" y="302" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="324" font-family="monospace" font-size="14" textLength="64" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">换新商品</text>
+<text xml:space="preserve" x="16" y="346" font-family="monospace" font-size="14" textLength="128" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">纯棉T恤 (黑色/L)</text>
+<text xml:space="preserve" x="16" y="368" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">TS-L-BLK @59.90     +x1   +59.90</text>
+<text xml:space="preserve" x="16" y="390" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">换新小计                   59.90</text>
+<text xml:space="preserve" x="16" y="412" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">================================</text>
+<text xml:space="preserve" x="16" y="434" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">应退金额                RMB 9.10</text>
+<text xml:space="preserve" x="16" y="456" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">原路退款                微信支付</text>
+<text xml:space="preserve" x="16" y="478" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="522" font-family="monospace" font-size="14" textLength="184" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">店长签字 ______________</text>
+<text xml:space="preserve" x="16" y="566" font-family="monospace" font-size="14" textLength="184" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">顾客签字 ______________</text>
+<line class="cut-line" x1="8" y1="654" x2="280" y2="654" stroke="#8A877E" stroke-width="2" stroke-dasharray="6,4"/>
+</svg>

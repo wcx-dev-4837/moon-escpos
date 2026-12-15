@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="632" viewBox="0 0 288 632">
+<rect x="1" y="1" width="286" height="630" fill="#FAF9F5" stroke="#D8D5CC" stroke-width="2"/>
+<text xml:space="preserve" x="80" y="52" font-family="monospace" font-size="28" textLength="128" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">月光服饰</text>
+<text xml:space="preserve" x="56" y="82" font-family="monospace" font-size="14" textLength="176" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">销售小票 SALES RECEIPT</text>
+<text xml:space="preserve" x="16" y="104" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="126" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">单号            POS-20261209-018</text>
+<text xml:space="preserve" x="16" y="148" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">收银员                      小月</text>
+<text xml:space="preserve" x="16" y="170" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="192" font-family="monospace" font-size="14" textLength="128" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">纯棉T恤 (白色/M)</text>
+<text xml:space="preserve" x="16" y="214" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">  TS-M-WHT @69.00    x1    69.00</text>
+<text xml:space="preserve" x="16" y="236" font-family="monospace" font-size="14" textLength="136" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">连帽卫衣 (蓝色/L)</text>
+<text xml:space="preserve" x="16" y="258" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">  HD-L @159.00       x1   159.00</text>
+<text xml:space="preserve" x="16" y="280" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">--------------------------------</text>
+<text xml:space="preserve" x="16" y="302" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">小计                      228.00</text>
+<text xml:space="preserve" x="16" y="324" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">卫衣立减                  -20.00</text>
+<text xml:space="preserve" x="16" y="346" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">实付金额 (微信支付)   RMB 208.00</text>
+<text xml:space="preserve" x="16" y="368" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">================================</text>
+<rect class="barcode-bar" x="54" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="60" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="66" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="72" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="78" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="84" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="90" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="96" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="102" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="108" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="114" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="120" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="126" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="132" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="138" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="144" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="150" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="156" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="162" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="168" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="174" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="180" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="186" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="192" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="198" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="204" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="210" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="216" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="222" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="228" y="372" width="4" height="64" fill="#1A1A1A"/>
+<text xml:space="preserve" x="24" y="462" font-family="monospace" font-size="14" textLength="240" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">[BARCODE Ean13: 6901234567892]</text>
+<text xml:space="preserve" x="92" y="484" font-family="monospace" font-size="14" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">6901234567892</text>
+<text xml:space="preserve" x="48" y="506" font-family="monospace" font-size="14" textLength="192" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">谢谢惠顾，欢迎再次光临！</text>
+<line class="cut-line" x1="8" y1="594" x2="280" y2="594" stroke="#8A877E" stroke-width="2" stroke-dasharray="6,4"/>
+</svg>
