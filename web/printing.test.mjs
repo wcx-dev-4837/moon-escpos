@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { connectUSB, connectSerial, sendJob } from '../_build/site/printer.mjs';
-import { saveOrder, listOrders, deleteOrder } from '../_build/site/history.mjs';
+import { saveOrder, listOrders, deleteOrder, parseImport } from '../_build/site/history.mjs';
 import { render } from '../_build/site/bridge.mjs';
 import examples from '../_build/site/examples.mjs';
 
@@ -138,4 +138,53 @@ test('history validates orders even when optional arrays are empty or sample arr
   } finally {
     examples.return.exchange_items = savedExchange;
   }
+});
+
+test('shift JSON with optional boundaries stays editable after save and reload', () => {
+  const storage = memory();
+  const check = (type, order) => JSON.parse(render(type, '58mm', JSON.stringify(order)));
+  for (const shift_start of [undefined, null, '']) {
+    const raw = JSON.stringify({ ...examples.zreport, shift_start, shift_end: undefined });
+    const parsed = parseImport(raw, check);
+    assert.equal(parsed.template, 'zreport');
+    assert.ok(!('shift_start' in parsed.order) && !('shift_end' in parsed.order));
+    saveOrder(storage, { ...parsed, paper: '58mm' });
+    const { template, order } = listOrders(storage)[0];
+    assert.match(check(template, order).text, /09:35/);
+    order.sales[0].time = '2026-12-10 08:55';
+    assert.match(check(template, order).text, /08:55/);
+  }
+  assert.equal(listOrders(storage).length, 1);
+  assert.throws(() => parseImport(JSON.stringify({ ...examples.zreport,
+    sales: [], returns: [], shift_end: undefined }), check));
+});
+
+test('invalid JSON orders fail before the draft is replaced', () => {
+  const check = (type, order) => JSON.parse(render(type, '80mm', JSON.stringify(order)));
+  for (const order of [{ ...examples.sale, discount_cents: 999999 },
+    { ...examples.sale, items: [] }, { ...examples.return, returned_items: [] }]) {
+    assert.throws(() => parseImport(JSON.stringify(order), check));
+  }
+});
+
+test('unplug interrupts a pending printer write without waiting for its timeout', async () => {
+  const controller = new AbortController();
+  const printer = { write: () => new Promise(() => {}) };
+  const job = sendJob(printer, Uint8Array.of(1), controller.signal, 500);
+  controller.abort();
+  await assert.rejects(job, { name: 'AbortError' });
+});
+
+test('history ignores JSON field order but preserves the order of items', () => {
+  const storage = memory();
+  const snapshot = { template: 'sale', paper: '58mm', order: examples.sale };
+  const reversed = obj => Object.fromEntries(Object.entries(obj).reverse());
+  saveOrder(storage, snapshot);
+  const order = reversed(snapshot.order);
+  order.items = order.items.map(reversed);
+  saveOrder(storage, { ...snapshot, order });
+  assert.equal(listOrders(storage).length, 1);
+  order.items.reverse();
+  saveOrder(storage, { ...snapshot, order });
+  assert.equal(listOrders(storage).length, 2);
 });

@@ -97,6 +97,98 @@ pub(all) suberror EscposEncodeError {
 const MAX_QR_BYTES : Int32 = 7089
 
 ///|
+/// A CODE39 start and stop marker may each be supplied independently.
+/// An interior '*' would terminate the symbol before the end of the data.
+fn code39_body(data : String) -> Array[Char]? {
+  let chars = data.to_array()
+  let start = if data.has_prefix("*") { 1 } else { 0 }
+  let end_ = chars.length() - (if data.has_suffix("*") { 1 } else { 0 })
+  guard start < end_ else { return None }
+  let body : Array[Char] = []
+  for i in start..<end_ {
+    let c = chars[i]
+    guard (c >= '0' && c <= '9') ||
+      (c >= 'A' && c <= 'Z') ||
+      " $%+-./".contains_char(c) else {
+      return None
+    }
+    body.push(c)
+  }
+  Some(body)
+}
+
+///|
+fn code128_payload(data : String) -> String {
+  if data.has_prefix("{A") || data.has_prefix("{B") || data.has_prefix("{C") {
+    data
+  } else {
+    "{B" + data.replace_all(old="{", new="{{")
+  }
+}
+
+///|
+/// Interpret the actual GS k payload. Set C uses one byte (0..99) per
+/// digit pair. Code changes and function symbols also enter the checksum.
+fn code128_symbols(payload : String) -> Array[Int32]? {
+  let chars = payload.to_array()
+  guard chars.length() > 2 && chars[0] == '{' else { return None }
+  let mut set = chars[1]
+  let start = match set {
+    'A' => 103
+    'B' => 104
+    'C' => 105
+    _ => return None
+  }
+  let symbols = [start]
+  let mut shift = false
+  let mut i = 2
+  while i < chars.length() {
+    let mut ch = chars[i]
+    i += 1
+    if ch == '{' {
+      guard i < chars.length() else { return None }
+      ch = chars[i]
+      i += 1
+      if ch != '{' {
+        guard !shift else { return None }
+        let code = match ch {
+          'A' if set != 'A' => 101
+          'B' if set != 'B' => 100
+          'C' if set != 'C' => 99
+          '1' => 102
+          '2' if set != 'C' => 97
+          '3' if set != 'C' => 96
+          '4' if set != 'C' => if set == 'A' { 101 } else { 100 }
+          'S' if set != 'C' => 98
+          _ => return None
+        }
+        symbols.push(code)
+        if ch == 'S' {
+          shift = true
+        } else if ch == 'A' || ch == 'B' || ch == 'C' {
+          set = ch
+        }
+        continue
+      }
+    }
+    let active = if shift { if set == 'A' { 'B' } else { 'A' } } else { set }
+    shift = false
+    let cp = ch.to_int()
+    match active {
+      'A' if cp <= 95 => symbols.push(if cp < 32 { cp + 64 } else { cp - 32 })
+      'B' if cp >= 32 && cp <= 127 => symbols.push(cp - 32)
+      'C' if cp <= 99 => symbols.push(cp)
+      _ => return None
+    }
+  }
+  if shift {
+    None
+  } else {
+    Some(symbols)
+  }
+}
+
+///|
 fn barcode_payload(
   system : BarcodeSystem,
   data : String,
@@ -104,6 +196,7 @@ fn barcode_payload(
   if data.is_empty() {
     raise InvalidEscposData("barcode data must not be empty")
   }
+  let payload = if system == Code128 { code128_payload(data) } else { data }
   match system {
     Ean13 => {
       guard data.length() == 12 || data.length() == 13 else {
@@ -115,29 +208,18 @@ fn barcode_payload(
         }
       }
     }
-    Code39 =>
-      for c in data {
-        guard (c >= '0' && c <= '9') ||
-          (c >= 'A' && c <= 'Z') ||
-          " $%*+-./".contains_char(c) else {
-          raise InvalidEscposData("unsupported CODE39 character: \{c}")
-        }
+    Code39 => {
+      guard code39_body(data) is Some(_) else {
+        raise InvalidEscposData("invalid CODE39 data or misplaced '*'")
       }
-    Code128 =>
-      for c in data {
-        guard c.to_int() <= 127 else {
-          raise InvalidEscposData("CODE128 requires ASCII data")
-        }
+    }
+    Code128 => {
+      guard code128_symbols(payload) is Some(_) else {
+        raise InvalidEscposData(
+          "invalid CODE128 data for the selected code set",
+        )
       }
-  }
-  // Explicit code-set selectors indicate preformatted printer data.
-  let payload = if system == Code128 &&
-    !data.has_prefix("{A") &&
-    !data.has_prefix("{B") &&
-    !data.has_prefix("{C") {
-    "{B" + data.replace_all(old="{", new="{{")
-  } else {
-    data
+    }
   }
   let bytes = encode_utf8(payload)
   guard bytes.length() <= 255 else {

@@ -195,26 +195,8 @@ pub fn render_svg(receipt : Receipt) -> String {
             }
           }
           None => {
-            let mut seed = match sys {
-              Ean13 => 11
-              Code128 => 23
-              Code39 => 37
-            }
-            for ch in data {
-              seed = (seed * 31 + ch.to_int()) % 1000003
-            }
-            let bar_count = 30
-            let unit = inner_w / (bar_count * 3)
-            let unit_w = if unit < 1 { 1 } else { unit }
-            let total_w = bar_count * 3 * unit_w
-            let mut bx = margin + (inner_w - total_w) / 2
-            for i in 0..<bar_count {
-              let bw = if (seed + i * 7) % 3 != 0 { unit_w * 2 } else { unit_w }
-              body.write_string(
-                "<rect class=\"barcode-bar\" x=\"\{bx}\" y=\"\{by}\" width=\"\{bw}\" height=\"\{bar_h}\" fill=\"#1A1A1A\"/>\n",
-              )
-              bx += unit_w * 3
-            }
+            emit_centered("[INVALID BARCODE]")
+            continue
           }
         }
         y += bar_h + 8

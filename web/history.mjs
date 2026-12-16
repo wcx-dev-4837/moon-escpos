@@ -36,8 +36,25 @@ function matches(value, sample, field = '') {
 }
 
 export function validateOrderData(template, order) {
-  return typeof template === 'string' && Object.hasOwn(examples, template) &&
-    matches(order, examples[template]);
+  if (typeof template !== 'string' || !Object.hasOwn(examples, template)) return false;
+  // Shift boundaries may be absent. Keep them absent when rendering and
+  // exporting so the ledger continues to follow edits to its transactions.
+  if (template === 'zreport' && order && typeof order === 'object') {
+    order = { shift_start: '', shift_end: '', ...order };
+  }
+  return matches(order, examples[template]);
+}
+
+export function parseImport(raw, validateReceipt) {
+  const order = JSON.parse(raw);
+  if (order && typeof order === 'object' && 'sales' in order && 'returns' in order) {
+    for (const field of ['shift_start', 'shift_end']) {
+      if (order[field] == null || order[field] === '') delete order[field];
+    }
+  }
+  const template = Object.keys(examples).find(type => validateOrderData(type, order));
+  if (!template || validateReceipt(template, order).error) throw new Error('无效的票据数据');
+  return { template, order };
 }
 
 export function listOrders(storage) {
@@ -53,13 +70,23 @@ export function listOrders(storage) {
   return records;
 }
 
+// JSON object field order is immaterial, but the order of receipt lines is not.
+export function sameOrder(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const fields = Object.keys(a);
+  return fields.length === Object.keys(b).length &&
+    fields.every(field => Object.hasOwn(b, field) && sameOrder(a[field], b[field]));
+}
+
 export function saveOrder(storage, snapshot) {
   const previous = listOrders(storage);
   const entry = { ...snapshot, id: createId(), savedAt: Date.now() };
   const others = previous.filter(record => record.template !== entry.template ||
     record.paper !== entry.paper || Boolean(record.withLogo) !== Boolean(entry.withLogo) ||
     Boolean(record.beep) !== Boolean(entry.beep) ||
-    JSON.stringify(record.order) !== JSON.stringify(entry.order));
+    !sameOrder(record.order, entry.order));
   storage.setItem(key, JSON.stringify([entry, ...others].slice(0, limit)));
 }
 

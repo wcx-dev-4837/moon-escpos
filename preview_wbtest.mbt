@@ -493,3 +493,52 @@ test "render_text snapshot small receipt" {
     ),
   )
 }
+
+///|
+test "CODE128 SVG uses the printer bytes, including set C, SHIFT and FNC1" {
+  // ASCII 0,1,2,3 in set C represent pairs 48,49,50,51.
+  assert_eq(code128_symbols("{C0123"), Some([105, 48, 49, 50, 51]))
+  assert_eq(code128_symbols("{C\u000C\u0022\u0038"), Some([105, 12, 34, 56]))
+  assert_eq(
+    code128_symbols("{B{{{1{C\u000C{A{SaA"),
+    Some([104, 91, 102, 99, 12, 101, 98, 65, 33]),
+  )
+  guard barcode_modules(Code128, "{C0123") is Some(modules) else {
+    fail("expected a CODE128 symbol")
+  }
+  // (105 + 48 + 2*49 + 3*50 + 4*51) mod 103 = 90.
+  let expected : Array[Bool] = []
+  for sym in [105, 48, 49, 50, 51, 90, 106] {
+    append_code128_symbol(expected, sym)
+  }
+  assert_eq(modules, expected)
+}
+
+///|
+test "CODE39 accepts each optional start and stop independently" {
+  let expected = barcode_modules(Code39, "SKU")
+  assert_true(expected is Some(_))
+  for code in ["*SKU", "SKU*", "*SKU*"] {
+    assert_eq(barcode_modules(Code39, code), expected)
+  }
+}
+
+///|
+test "invalid barcodes never render invented bars or emit partial commands" {
+  for
+    (system, data) in [
+      (BarcodeSystem::Code39, "A*B"),
+      (Code39, "**"),
+      (Code128, "{B"),
+      (Code128, "{Aabc"),
+      (Code128, "{Cd"),
+      (Code128, "{B{S"),
+      (Code128, "{B{X"),
+    ] {
+    let receipt = ReceiptBuilder::new(Mm58).barcode(system, data).build()
+    assert_eq(receipt.encode_escpos(), b"")
+    let svg = receipt.render_svg()
+    assert_true(svg.contains("[INVALID BARCODE]"))
+    assert_false(svg.contains("barcode-bar"))
+  }
+}

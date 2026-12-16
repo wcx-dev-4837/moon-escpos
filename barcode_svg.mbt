@@ -112,20 +112,10 @@ fn code39_pattern(c : Char) -> String? {
 
 ///|
 fn encode_code39_modules(data : String) -> Array[Bool]? {
-  guard !data.is_empty() else { return None }
-  let raw = data.to_array()
+  guard code39_body(data) is Some(body) else { return None }
   let chars : Array[Char] = ['*']
-  let (start, end_) = if raw.length() >= 2 &&
-    raw[0] == '*' &&
-    raw[raw.length() - 1] == '*' {
-    (1, raw.length() - 1)
-  } else {
-    (0, raw.length())
-  }
-  guard start < end_ else { return None }
-  for i in start..<end_ {
-    guard raw[i] != '*' else { return None }
-    chars.push(raw[i])
+  for c in body {
+    chars.push(c)
   }
   chars.push('*')
   let out : Array[Bool] = []
@@ -176,46 +166,8 @@ fn append_code128_symbol(out : Array[Bool], sym : Int32) -> Unit {
 
 ///|
 fn encode_code128_modules(data : String) -> Array[Bool]? {
-  guard !data.is_empty() else { return None }
-  let symbols : Array[Int32] = []
-  if data.has_prefix("{C") {
-    let body = data[2:].to_owned().to_array()
-    guard body.length() >= 2 && body.length() % 2 == 0 else { return None }
-    symbols.push(105)
-    let mut i = 0
-    while i < body.length() {
-      let hi = body[i]
-      let lo = body[i + 1]
-      guard hi >= '0' && hi <= '9' && lo >= '0' && lo <= '9' else {
-        return None
-      }
-      symbols.push(
-        (hi.to_int() - '0'.to_int()) * 10 + (lo.to_int() - '0'.to_int()),
-      )
-      i += 2
-    }
-  } else if data.has_prefix("{A") {
-    let body = data[2:].to_owned().replace_all(old="{{", new="{")
-    guard !body.is_empty() else { return None }
-    symbols.push(103)
-    for c in body {
-      let cp = c.to_int()
-      guard cp >= 0 && cp <= 95 else { return None }
-      symbols.push(if cp < 32 { cp + 64 } else { cp - 32 })
-    }
-  } else {
-    let body = if data.has_prefix("{B") {
-      data[2:].to_owned().replace_all(old="{{", new="{")
-    } else {
-      data
-    }
-    guard !body.is_empty() else { return None }
-    symbols.push(104)
-    for c in body {
-      let cp = c.to_int()
-      guard cp >= 32 && cp <= 127 else { return None }
-      symbols.push(cp - 32)
-    }
+  guard code128_symbols(code128_payload(data)) is Some(symbols) else {
+    return None
   }
   let mut checksum = symbols[0]
   for i in 1..<symbols.length() {
