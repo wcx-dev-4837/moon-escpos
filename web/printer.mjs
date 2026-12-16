@@ -75,7 +75,10 @@ export async function sendJob(printer, bytes, signal, timeout = 15000) {
   for (let i = 0; i < bytes.length; i += 1024) {
     signal.throwIfAborted();
     let timer;
+    let cancel;
     const stalled = new Promise((_, reject) => {
+      cancel = () => reject(signal.reason);
+      signal.addEventListener('abort', cancel, { once: true });
       timer = setTimeout(() => reject(new Error('打印机响应超时')), timeout);
     });
     try {
@@ -83,6 +86,7 @@ export async function sendJob(printer, bytes, signal, timeout = 15000) {
       signal.throwIfAborted();
     } finally {
       clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
     }
   }
 }

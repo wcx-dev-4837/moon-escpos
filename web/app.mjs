@@ -1,7 +1,7 @@
 import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
-import { listOrders, saveOrder, deleteOrder, validateOrderData } from './history.mjs';
+import { listOrders, saveOrder, deleteOrder, parseImport, sameOrder } from './history.mjs';
 
 const $ = selector => document.querySelector(selector);
 const drafts = structuredClone(examples);
@@ -74,7 +74,8 @@ function input(data, key, title) {
   const node = element('input');
   node.setAttribute('aria-label', title);
   node.maxLength = key === 'return_url' ? 512 : 100;
-  node.required = !['return_url', 'ean13_code', 'discount_label'].includes(key);
+  const boundary = key === 'shift_start' || key === 'shift_end';
+  node.required = !boundary && !['return_url', 'ean13_code', 'discount_label'].includes(key);
   if (time) {
     node.type = 'datetime-local';
     node.step = '1';
@@ -90,6 +91,8 @@ function input(data, key, title) {
     if (money) data[key] = cents(raw);
     else if (key === 'qty') {
       data[key] = /^\d+$/.test(raw) && +raw > 0 && +raw <= 2147483647 ? +raw : null;
+    } else if (boundary && !raw && !node.validity.badInput) {
+      delete data[key];
     } else data[key] = time ? raw.replace('T', ' ') : raw;
     refresh();
   };
@@ -243,7 +246,8 @@ function validate(order) {
   for (const node of document.querySelectorAll('#fields input')) {
     const value = node.value.trim();
     let message = '';
-    if (node.required && !value) message = '请填写' + node.getAttribute('aria-label');
+    if (node.validity.badInput) message = '请填写有效时间';
+    else if (node.required && !value) message = '请填写' + node.getAttribute('aria-label');
     else if (node.inputMode === 'decimal' && cents(value) == null)
       message = '请输入 0 至 21474836.47 之间的金额，最多两位小数';
     else if (node.inputMode === 'numeric' && (!/^\d+$/.test(value) || +value < 1 || +value > 2147483647))
@@ -299,6 +303,7 @@ function display() {
   $('#error').hidden = !!bytes;
   if (!bytes) {
     $('#error').textContent = ({
+      'an empty shift requires shift_start and shift_end': '空班次请填写班次开始和结束时间',
       'invalid shift interval or transaction outside shift': '请检查班次起止时间，所有交易时间都应在班次内',
       'sale discount must be between zero and the subtotal': '销售记录的优惠金额不能超过商品小计',
     })[output.error] || output.error;
@@ -367,10 +372,13 @@ function syncControls() {
   $('#beep-print').setAttribute('aria-pressed', String(beep));
 }
 
+function canReplaceDraft(type, order) {
+  return sameOrder(drafts[type], examples[type]) || sameOrder(drafts[type], order) ||
+    confirm('将替换当前' + titles[type] + '草稿，是否继续？');
+}
+
 function restore(record) {
-  if (JSON.stringify(drafts[record.template]) !== JSON.stringify(examples[record.template]) &&
-      JSON.stringify(drafts[record.template]) !== JSON.stringify(record.order) &&
-      !confirm('将替换当前' + titles[record.template] + '草稿，继续打开？')) return;
+  if (!canReplaceDraft(record.template, record.order)) return;
   drafts[record.template] = structuredClone(record.order);
   template = record.template;
   paper = record.paper;
@@ -397,7 +405,7 @@ function showRecords() {
   const query = $('#search').value.trim().toLowerCase();
   for (const record of records) {
     const { order, template: type } = record;
-    const title = order.order_no || order.shift_start + ' 至 ' + order.shift_end;
+    const title = order.order_no || (order.shift_start || '首笔交易') + ' 至 ' + (order.shift_end || '末笔交易');
     if (![titles[type], title, order.store_name, order.cashier].join(' ').toLowerCase().includes(query)) continue;
     const row = element('article');
     const info = element('div');
@@ -538,14 +546,9 @@ $('#json-file').onchange = async event => {
   const [file] = event.target.files;
   if (!file) return;
   try {
-    const parsed = JSON.parse(await file.text());
-    if (parsed && typeof parsed === 'object' && 'shift_start' in parsed) {
-      parsed.shift_start ??= '';
-      parsed.shift_end ??= '';
-    }
-    const candidates = [template, 'sale', 'return', 'zreport'];
-    const matched = candidates.find(t => validateOrderData(t, parsed));
-    if (!matched) throw new Error('mismatch');
+    const { template: matched, order: parsed } = parseImport(await file.text(), (type, order) =>
+      JSON.parse(renderWithOptions(type, paper, JSON.stringify(order), withLogo, beep)));
+    if (!canReplaceDraft(matched, parsed)) return;
     drafts[matched] = parsed;
     template = matched;
     syncControls();

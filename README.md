@@ -124,8 +124,8 @@ done
 | `Row4` / `row4` | 排版文本 + LF | `EvTextLine` | 品名、单价、数量、金额四列对齐，窄纸自动分层 |
 | `Barcode` 高度 | GS h · `1D 68 h` | `EvBarcodeHeight` | 1–255 点，默认 64 |
 | `barcode(Ean13, …)` | GS k · `1D 6B 43 n data` | `EvBarcode` | 12 或 13 位数字，未校验校验位 |
-| `barcode(Code39, …)` | GS k · `1D 6B 45 n data` | `EvBarcode` | 1–255 字节，大写字母、数字、空格和 `$%*+-./` |
-| `barcode(Code128, …)` | GS k · `1D 6B 49 n data` | `EvBarcode` | ASCII，默认添加 `{B`，保留显式码集，含前缀最多 255 字节 |
+| `barcode(Code39, …)` | GS k · `1D 6B 45 n data` | `EvBarcode` | 1–255 字节，大写字母、数字、空格和 `$%+-./`，`*` 仅允许用作首尾标记 |
+| `barcode(Code128, …)` | GS k · `1D 6B 49 n data` | `EvBarcode` | 默认使用码集 B。显式 `{A`、`{B`、`{C` 按打印机格式解析，含前缀最多 255 字节 |
 | `QrCode` / `qrcode` 选型 | GS ( k · `1D 28 6B 04 00 31 41 32 00` | `EvQrModel` | 编码固定 Model 2 |
 | 二维码尺寸 | `1D 28 6B 03 00 31 43 n` | `EvQrSize` | 1–8 点，默认 6 |
 | 二维码纠错 | `1D 28 6B 03 00 31 45 n` | `EvQrEc` | L/M/Q/H 对应 `30/31/32/33`，默认 M |
@@ -249,6 +249,7 @@ MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementRepo
 - 数量必须为正整数。单价和折扣按分存储，输入范围为 −21474836.48 至 21474836.47 元。行金额和订单合计使用任意精度整数计算。
 - 参数解析或编码失败时，CLI 以状态码 `2` 退出。脚本应检查退出码再使用输出。当前 MoonBit 的 Wasm GC 运行时会把 `eprintln` 写到标准输出，重定向文件时建议使用 `--target wasm`、`--target js` 或 `--target native`。
 - 库调用可用 `run_cli_args_result(args)` 区分成功输出与错误消息，也可用 `receipt.encode_escpos_checked()` 捕获 `EscposEncodeError`。兼容接口 `encode_escpos()` 遇到无法编码的内容时返回空字节串，避免打印残缺小票。
+- CODE128 传入普通文本时自动选择码集 B 并转义左花括号。显式指定码集时请传入 [Epson GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 格式的数据。码集 C 的每个字节表示 00 至 99 的一对数字，例如 `"{C\u000C\u0022\u0038"` 表示 123456。无效码集或中间含星号的 CODE39 会被编码器拒绝，SVG 预览会标出错误。
 - EAN-13 接受 12 或 13 位数字。条码数据最多 255 字节，包含 CODE128 的码集前缀。二维码存储指令接受 1 至 7089 个 UTF-8 字节，实际可打印容量还取决于数据、纠错等级和设备。详见 Epson 的 [GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 和 [GS ( k Function 180](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_lk_fn180.html)。SVG 预览中的一维条码（EAN-13 / CODE128 / CODE39）按标准模块编码可直接扫码，二维码用于展示版面排版。
 
 ### 核心代码示例
