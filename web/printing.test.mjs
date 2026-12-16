@@ -60,6 +60,8 @@ test('serial uses the selected speed and releases the stream on failure', async 
   const printer = await connectSerial({ requestPort: async () => port }, 115200);
   await assert.rejects(printer.write(Uint8Array.of(1)), /unplugged/);
   await printer.close();
+  port.writable = null;
+  await assert.rejects(printer.write(Uint8Array.of(1)), /不可用/);
 });
 
 test('disconnect or timeout stops a job without retry', async () => {
@@ -119,4 +121,21 @@ test('history keeps 100 recent snapshots and refuses to overwrite malformed data
   assert.equal(records.at(-1).order.order_no, '1');
   storage.getItem = () => JSON.stringify([{ ...records[0], order: { items: [] } }]);
   assert.throws(() => saveOrder(storage, record), /格式异常/);
+});
+
+test('history validates orders even when optional arrays are empty or sample arrays are emptied', () => {
+  const storage = memory();
+  const savedExchange = examples.return.exchange_items;
+  examples.return.exchange_items = [];
+  try {
+    const withExchange = {
+      template: 'return',
+      paper: '58mm',
+      order: { ...examples.return, exchange_items: savedExchange },
+    };
+    saveOrder(storage, withExchange);
+    assert.deepEqual(listOrders(storage)[0].order, withExchange.order);
+  } finally {
+    examples.return.exchange_items = savedExchange;
+  }
 });

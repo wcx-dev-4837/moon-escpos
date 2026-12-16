@@ -53,6 +53,7 @@ export async function connectSerial(serial, baudRate) {
     device,
     name: '串口 · ' + baudRate + ' bps',
     async write(chunk) {
+      if (!device.writable) throw new Error('串口输出流不可用');
       const writer = device.writable.getWriter();
       activeWriter = writer;
       try {

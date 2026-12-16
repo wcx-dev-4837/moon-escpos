@@ -158,6 +158,9 @@ pub fn parse_item_spec(
     InvalidCliArg(_) =>
       raise InvalidCliArg("--item price must be a yuan amount: \"\{spec}\"")
   }
+  guard cents >= 0 else {
+    raise InvalidCliArg("--item price must be nonnegative: \"\{spec}\"")
+  }
   { sku, name, spec: item_spec, qty, unit_price_cents: cents, }
 }
 
@@ -413,6 +416,11 @@ pub fn parse_cli_args(
               "--discount expects a yuan amount; got \"\{value}\"",
             )
         }
+        guard cents >= 0 else {
+          raise InvalidCliArg(
+            "--discount must be nonnegative; got \"\{value}\"",
+          )
+        }
         discount_cents = Some(cents)
       }
       "--discount-label" => discount_label = Some(value)
@@ -568,12 +576,8 @@ pub fn run_cli_args_result(args : ArrayView[String]) -> Result[String, String] {
   let receipt = cfg.build_receipt() catch {
     InvalidRetailData(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
   }
-  let bytes = match cfg.format {
-    All | HexOnly | DisasmOnly =>
-      receipt.encode_escpos_checked() catch {
-        InvalidEscposData(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
-      }
-    _ => b""
+  let bytes = receipt.encode_escpos_checked() catch {
+    InvalidEscposData(msg) => return Err("error: \{msg}\n\n\{cli_usage()}")
   }
   let output = match cfg.format {
     TextOnly => receipt.render_text()

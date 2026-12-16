@@ -30,6 +30,10 @@ test('rejects invalid parameters, JSON, retail data and barcodes', () => {
     ['sale', '58mm', '{'],
     ['return', '80mm', JSON.stringify({ ...examples.return, returned_items: [] })],
     ['sale', '58mm', JSON.stringify({ ...examples.sale, ean13_code: 'abc' })],
+    ['sale', '58mm', JSON.stringify({ ...examples.sale, items: [] })],
+    ['sale', '80mm', JSON.stringify({ ...examples.sale, discount_cents: 999999 })],
+    ['sale', '80mm', JSON.stringify({ ...examples.sale, discount_label: '   ' })],
+    ['sale', '58mm', JSON.stringify({ ...examples.sale, store_name: '' })],
   ];
   for (const args of invalid) {
     const result = JSON.parse(render(...args));

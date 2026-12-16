@@ -73,7 +73,10 @@ function input(data, key, title) {
   node.setAttribute('aria-label', title);
   node.maxLength = key === 'return_url' ? 512 : 100;
   node.required = !['return_url', 'ean13_code', 'discount_label'].includes(key);
-  if (time) node.type = 'datetime-local';
+  if (time) {
+    node.type = 'datetime-local';
+    node.step = '1';
+  }
   if (money) node.inputMode = 'decimal';
   if (key === 'qty') node.inputMode = 'numeric';
   const value = data[key];
@@ -168,7 +171,7 @@ function transactions(parent, order, key, title) {
   const sales = key === 'sales';
   const group = section(sales ? 'receipt' : 'exchange', title, button('plus', '添加记录', () => {
     const item = { sku: newSku(), name: '新商品', spec: '白色/M', qty: 1, unit_price_cents: 0 };
-    const entry = { time: order.shift_start, payment_method: '微信支付',
+    const entry = { time: order.shift_start || order.shift_end || '', payment_method: '微信支付',
       ...(sales ? { items: [item], discount_cents: 0 } : { returned_items: [item], exchange_items: [] }) };
     rows.push(entry);
     const detail = addRecord(entry);
@@ -181,7 +184,7 @@ function transactions(parent, order, key, title) {
     const detail = element('details');
     const summary = element('summary');
     function caption() {
-      summary.textContent = entry.time + ' · ' + entry.payment_method;
+      summary.textContent = (entry.time || '未填时间') + ' · ' + (entry.payment_method || '未填支付方式');
     }
     caption();
     detail.oninput = caption;
@@ -255,8 +258,8 @@ function validate(order) {
   if (empty) return empty.dataset.required + '至少需要一件商品';
   if (template === 'sale') {
     // The discount is a non-negative Int32, so larger totals always cover it.
-    const total = order.items.reduce((sum, item) => sum + item.qty * item.unit_price_cents, 0);
-    if (order.discount_cents > total) return '优惠金额不能超过商品小计';
+    const total = order.items.reduce((sum, item) => sum + BigInt(item.qty) * BigInt(item.unit_price_cents), 0n);
+    if (BigInt(order.discount_cents) > total) return '优惠金额不能超过商品小计';
     if (order.discount_cents && !order.discount_label.trim()) return '请填写优惠名称';
     if (order.ean13_code && !/^\d{12,13}$/.test(order.ean13_code)) return '条码需为 12 或 13 位数字，也可以留空';
   }

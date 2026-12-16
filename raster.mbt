@@ -175,20 +175,16 @@ pub fn MonoBitmap::from_pbm(pbm_text : String) -> MonoBitmap raise RasterError {
     digits.write_string(tokens[i])
   }
   let pixel_text = digits.to_string()
-  if pixel_text.length().to_int64() < pixels {
+  if pixel_text.length().to_int64() != pixels {
     raise RasterError::InvalidBitmap(
       "expected \{pixels} pixel digits, got \{pixel_text.length()}",
     )
   }
-  let need = pixels.to_int()
   let buf = Buffer()
   let mut acc = 0
   let mut nbits = 0
   let mut count = 0
   for c in pixel_text {
-    if count >= need {
-      break
-    }
     if c != '0' && c != '1' {
       raise RasterError::InvalidBitmap("invalid PBM pixel digit: \{c}")
     }

@@ -414,3 +414,32 @@ test "run_cli_args all format prints three labeled sections" {
   assert_true(out.contains("Disassembled command summary:"))
   assert_true(out.contains("--item"))
 }
+
+///|
+test "run_cli_args_result validates protocol and sale retail invariants on all formats" {
+  for mode in ["all", "text", "hex", "disasm", "svg", "json"] {
+    assert_true(
+      run_cli_args_result(["--barcode", "abc", "--format", mode][:]) is Err(_),
+    )
+  }
+  let empty_items = order_to_json({ ..default_demo_order(), items: [], }).stringify()
+  let neg_item_json = order_to_json({
+    ..default_demo_order(),
+    items: [{ ..default_demo_order().items[0], unit_price_cents: -100, }],
+  }).stringify()
+  for
+    args in [
+      ["--item", "卫衣,黑色/XL,1,-299.00"],
+      ["--discount", "-50.00"],
+      ["--item", "T恤,M,1,10.00", "--discount", "10.01"],
+      ["--discount", "10.00", "--discount-label", "   "],
+      ["--store", "  "],
+      ["--order-no", ""],
+      ["--cashier", " "],
+      ["--payment", ""],
+      ["--order-json", empty_items],
+      ["--order-json", neg_item_json],
+    ] {
+    assert_true(run_cli_args_result(args[:]) is Err(_))
+  }
+}

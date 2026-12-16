@@ -165,7 +165,7 @@ test "pbm invalid inputs raise InvalidBitmap" {
   for
     bad in [
       "", "P2 2 2 1010", "P1 x 2 1010", "P1 2 y 1010", "P1 0 2 10", "P1 2 2 101",
-      "P1 2 2 1020",
+      "P1 2 2 1020", "P1 2 2 10101", "P1 2 1 10GARBAGE",
     ] {
     let raised = try MonoBitmap::from_pbm(bad) catch {
       InvalidBitmap(_) => true

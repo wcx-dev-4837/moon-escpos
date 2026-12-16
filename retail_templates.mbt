@@ -97,14 +97,37 @@ pub fn CliConfig::build_receipt(self : CliConfig) -> Receipt raise RetailError {
   let open_drawer = self.open_drawer
   let beep_on_print = self.beep_on_print
   match self.template {
-    Sale =>
+    Sale => {
+      let order = self.order
+      guard !order.store_name.is_blank() &&
+        !order.order_no.is_blank() &&
+        !order.cashier.is_blank() &&
+        !order.payment_method.is_blank() else {
+        raise InvalidRetailData(
+          "sale requires store_name, order_no, cashier and payment_method",
+        )
+      }
+      guard !order.items.is_empty() else {
+        raise InvalidRetailData("sale items cannot be empty")
+      }
+      let subtotal = retail_subtotal(order.items)
+      let discount = @bigint.BigInt::from_int(order.discount_cents)
+      guard discount >= 0N && discount <= subtotal else {
+        raise InvalidRetailData(
+          "sale discount must be between zero and the subtotal",
+        )
+      }
+      guard order.discount_cents == 0 || !order.discount_label.is_blank() else {
+        raise InvalidRetailData("sale discount requires discount_label")
+      }
       build_apparel_receipt(
-        self.order,
+        order,
         paper~,
         with_logo~,
         open_drawer~,
         beep_on_print~,
       )
+    }
     ReturnExchange(order) =>
       build_return_exchange_receipt(
         order,
