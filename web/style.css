@@ -234,3 +234,67 @@ select { border: 1px solid var(--line); border-radius: 7px; height: 38px; paddin
   .brand strong { font-size: 15px }
   nav button, nav .jump { font-size: 11px; padding: 0 2px }
 }
+
+/* Product library and line selection */
+#catalog-open {
+  margin-left: auto;
+  padding: 0 10px;
+  height: 32px;
+  font-size: 13px;
+  color: var(--accent);
+  background: #f1f4ff;
+  border-color: #d8e1ff;
+}
+#catalog-open:hover, .product-actions .pick:hover { background: #e3eaff }
+#catalog-open + #restore, h2 .box + .plus { margin-left: 5px }
+h2 .box { color: var(--accent); font-weight: 600 }
+#catalog-dialog { width: min(670px, 95vw); padding: 26px }
+#catalog-dialog h2 { margin-bottom: 22px }
+#catalog-dialog h2 .icon { width: 22px; height: 22px }
+.catalog-tools, .catalog-summary, .product-actions, .form-actions { display: flex; align-items: center; gap: 12px }
+.catalog-tools label { position: relative; flex: 1; min-width: 0 }
+.catalog-tools label .icon { position: absolute; top: 11px; left: 12px; color: var(--muted) }
+#catalog-search { margin-top: 0; padding-left: 36px; background: #f8faff }
+.catalog-summary { justify-content: space-between; color: var(--muted); font-size: 13px; padding: 18px 0 9px }
+#pick-target { color: var(--accent) }
+#products { border-block: 1px solid var(--line); overflow: auto; max-height: 46dvh }
+#products article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 4px;
+}
+#products article + article { border-top: 1px solid #e8ecf3 }
+#products article:hover { background: #fafbff }
+.product-info { overflow-wrap: anywhere }
+.product-info strong { font-size: 15px; margin-right: 9px }
+.product-info span { font-size: 12px; color: #465878; padding: 3px 7px; background: #eef2f9; border-radius: 4px }
+.product-info small, .product-price small { display: block; color: var(--muted); margin-top: 5px; font-size: 12px }
+.product-info small { font-family: var(--mono) }
+.product-price { text-align: right; font-variant-numeric: tabular-nums }
+.product-actions button { font-size: 13px }
+.product-actions .pick { height: 32px; color: var(--accent); background: #f1f4ff; border-color: #d8e1ff }
+#product-form .wide { grid-column: 1 / -1 }
+#product-form input:invalid:not(:focus) { border-color: #d8deea }
+.form-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 18px }
+.catalog-foot, #product-form p { margin: 14px 0 0; font-size: 13px }
+#product-form p { margin-bottom: 18px }
+#catalog-error { color: #a62b23; background: #fff1ee; border-radius: 7px; padding: 10px; margin-bottom: 0; overflow-wrap: anywhere }
+@media (max-width: 580px) {
+  #catalog-dialog { padding: 18px 14px }
+  #catalog-dialog h2 { margin-bottom: 16px }
+  .catalog-tools { gap: 7px }
+  .catalog-tools button { padding: 0 9px; font-size: 13px; gap: 3px }
+  #catalog-search { font-size: 13px; padding-right: 4px }
+  #products article { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 12px 3px }
+  .product-actions { grid-column: 1 / -1; justify-content: flex-end; gap: 18px }
+  .product-actions button { min-height: 34px }
+  .catalog-foot { font-size: 12px }
+}
+@media (max-width: 380px) {
+  #catalog-open { padding: 0 6px }
+  #editor h2 { gap: 5px; font-size: 15px }
+  .toggles button { padding: 0 8px }
+  #editor h2 .quiet { font-size: 12px }
+}

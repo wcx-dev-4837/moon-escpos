@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { listProducts, saveProduct, deleteProduct, addProduct } from '../_build/site/catalog.mjs';
+import { render } from '../_build/site/bridge.mjs';
+import examples from '../_build/site/examples.mjs';
+import { validateOrderData } from '../_build/site/history.mjs';
+
+const form = { sku: ' JK-7 ', name: '牛仔外套', color: '深蓝', size: 'XL',
+  price: '129.05', stock: '20', barcode: '0012345678905' };
+
+function memory() {
+  const values = new Map();
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+}
+
+test('a new catalog starts empty without adding demo products', () => {
+  assert.deepEqual(listProducts(memory()), []);
+});
+
+test('create, update and delete persist without changing other products', () => {
+  const storage = memory();
+  const a = saveProduct(storage, form);
+  const b = saveProduct(storage, { ...form, sku: 'B', barcode: '', stock: '' });
+  assert.equal(b.stock, null);
+  assert.deepEqual(listProducts(storage).find(p => p.sku === 'JK-7'), {
+    sku: 'JK-7', name: '牛仔外套', color: '深蓝', size: 'XL', unit_price_cents: 12905,
+    stock: 20, barcode: '0012345678905',
+  });
+  const edited = saveProduct(storage, { ...form, sku: 'JK-8', price: '0.29', stock: '0' }, a);
+  assert.equal(edited.unit_price_cents, 29);
+  assert.equal(edited.stock, 0);
+  assert.equal(listProducts(storage).length, 2);
+  deleteProduct(storage, edited);
+  assert.deepEqual(listProducts(storage), [b]);
+});
+
+test('invalid fields, duplicate SKUs or barcodes cannot overwrite existing records', () => {
+  const storage = memory();
+  const a = saveProduct(storage, form);
+  const b = saveProduct(storage, { ...form, sku: 'B', barcode: '' });
+  const before = listProducts(storage);
+  assert.throws(() => saveProduct(storage, { ...form, sku: 'jk-7', barcode: '' }), /编号/);
+  assert.throws(() => saveProduct(storage, { ...form, sku: 'B' }, b), /条码/);
+  for (const invalid of [{ sku: ' ' }, { name: '' }, { color: '' }, { size: '' },
+    { price: '-1' }, { price: '0.123' }, { price: '21474836.48' }, { stock: '1.5' },
+    { stock: '-1' }, { barcode: 'a\nb' }]) {
+    assert.throws(() => saveProduct(storage, { ...form, ...invalid }, a));
+  }
+  assert.deepEqual(listProducts(storage), before);
+});
+
+test('search matches variants, SKU, exact leading-zero barcode and multiple terms', () => {
+  const storage = memory();
+  const a = saveProduct(storage, form);
+  saveProduct(storage, { ...form, sku: 'JK-8', color: '浅蓝', barcode: '' });
+  for (const query of ['jk-7', '牛仔 深蓝 xl', '0012345678905']) {
+    assert.deepEqual(listProducts(storage, query), [a]);
+  }
+  assert.equal(listProducts(storage, '没有').length, 0);
+});
+
+test('picking merges identical items but preserves old prices, history schema and totals', () => {
+  const storage = memory();
+  const old = saveProduct(storage, form);
+  const items = [];
+  addProduct(items, old);
+  addProduct(items, old);
+  const current = saveProduct(storage, { ...form, price: '100' }, old);
+  addProduct(items, current);
+  assert.deepEqual(items, [
+    { sku: 'JK-7', name: '牛仔外套', spec: '深蓝/XL', qty: 2, unit_price_cents: 12905 },
+    { sku: 'JK-7', name: '牛仔外套', spec: '深蓝/XL', qty: 1, unit_price_cents: 10000 },
+  ]);
+  const sale = { ...examples.sale, items, discount_cents: 0 };
+  assert.ok(validateOrderData('sale', sale));
+  assert.match(JSON.parse(render('sale', '58mm', JSON.stringify(sale))).text, /358\.10/);
+  assert.equal(listProducts(storage)[0].stock, 20);
+  items[1].qty = 2147483647;
+  assert.throws(() => addProduct(items, current), /数量/);
+  assert.equal(items[1].qty, 2147483647);
+});
+
+test('stale edits and malformed local data are never silently overwritten', () => {
+  const storage = memory();
+  const a = saveProduct(storage, form);
+  saveProduct(storage, { ...form, price: '88' }, a);
+  assert.throws(() => deleteProduct(storage, a));
+  assert.throws(() => saveProduct(storage, form, a));
+  assert.equal(listProducts(storage)[0].unit_price_cents, 8800);
+  storage.getItem = () => '[{"sku":"X"}]';
+  assert.throws(() => saveProduct(storage, form), /数据/);
+});

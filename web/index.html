@@ -10,6 +10,8 @@
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
+    <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
     <symbol id="printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zm11-3h.5"/></symbol>
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></symbol>
     <symbol id="save-icon" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-7h10v7"/></symbol>
@@ -48,7 +50,7 @@
   <main>
     <section id="editor" aria-label="编辑小票">
       <section>
-        <h2><svg class="icon"><use href="#sliders"/></svg>票据设置<button id="restore" class="quiet"><svg class="icon"><use href="#reset"/></svg>重置示例</button></h2>
+        <h2><svg class="icon"><use href="#sliders"/></svg>票据设置<button id="catalog-open"><svg class="icon"><use href="#box"/></svg>商品库</button><button id="restore" class="quiet"><svg class="icon"><use href="#reset"/></svg>重置示例</button></h2>
         <div id="templates" class="switch" role="group" aria-label="票据模板">
           <button data-value="sale" aria-pressed="true"><svg class="icon"><use href="#receipt"/></svg>销售单</button>
           <button data-value="return"><svg class="icon"><use href="#exchange"/></svg>退换货单</button>
@@ -98,6 +100,35 @@
       <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
     </section>
   </main>
+  <dialog id="catalog-dialog" aria-labelledby="catalog-title">
+    <h2><svg class="icon"><use href="#box"/></svg><span id="catalog-title">商品库</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <div id="catalog-list">
+      <div class="catalog-tools">
+        <label><svg class="icon"><use href="#find"/></svg><input id="catalog-search" type="search" aria-label="搜索商品" placeholder="搜索商品、编号或条码"></label>
+        <button id="product-new" class="primary"><svg class="icon"><use href="#plus"/></svg>新增商品</button>
+      </div>
+      <div class="catalog-summary"><span id="product-count"></span><span id="pick-target"></span></div>
+      <div id="products"></div>
+      <p class="catalog-foot">商品仅保存在当前浏览器。库存由你手动维护，开单时不会自动扣减。</p>
+    </div>
+    <form id="product-form" hidden novalidate>
+      <div class="fields">
+        <label>商品编号（SKU）<input name="sku" maxlength="64" placeholder="例如 JK-7" required></label>
+        <label>品名<input name="name" maxlength="100" placeholder="例如 牛仔外套" required></label>
+        <label>颜色<input name="color" maxlength="49" placeholder="例如 深蓝" required></label>
+        <label>尺码<input name="size" maxlength="49" placeholder="例如 XL 或均码" required></label>
+        <label>售价（元）<input name="price" inputmode="decimal" maxlength="12" placeholder="0.00" required></label>
+        <label>库存（选填）<input name="stock" inputmode="numeric" maxlength="10" placeholder="未登记"></label>
+        <label class="wide">商品条码（选填）<input name="barcode" maxlength="100" placeholder="用于查找商品，保留开头的 0"></label>
+      </div>
+      <p>每种颜色和尺码使用独立编号。修改商品不会改变已开订单。</p>
+      <div class="form-actions">
+        <button type="button" id="product-cancel">取消</button>
+        <button type="submit" class="primary">保存商品</button>
+      </div>
+    </form>
+    <p id="catalog-error" role="alert" hidden></p>
+  </dialog>
   <dialog id="printer-dialog" aria-labelledby="printer-heading">
     <h2 id="printer-heading"><svg class="icon"><use href="#printer"/></svg><span>连接打印机</span><button class="quiet close" aria-label="关闭">×</button></h2>
     <div id="options">
