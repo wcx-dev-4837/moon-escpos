@@ -4,6 +4,8 @@ package "wcx-dev-4837/moon-escpos/web/bridge"
 // Values
 pub fn render(String, String, String) -> String
 
+pub fn render_with_options(String, String, String, Bool, Bool) -> String
+
 // Errors
 
 // Types and methods

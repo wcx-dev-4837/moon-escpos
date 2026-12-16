@@ -11,7 +11,7 @@
 
 ## [在线小票设计器 ↗](https://wcx-dev-4837.github.io/moon-escpos/)
 
-选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm 和 80 mm 纸宽。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。订单在浏览器内处理，各模板独立保留当前草稿。刷新页面会恢复示例，已保存的订单可从历史记录中打开。
+选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm / 80 mm 纸宽以及门店店标（`GS v 0`）、出单蜂鸣（`ESC B`）外设指令，支持业务订单 JSON 一键导入与导出。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。订单在浏览器内处理，各模板独立保留当前草稿。刷新页面会恢复示例，已保存的订单可从历史记录中打开。
 
 ### 连接打印机与补打
 
@@ -120,7 +120,8 @@ done
 | `TextLine` / `text_line` | 每行 UTF-8 + LF · `0A` | `EvTextLine` | 按有效列宽折行，保留空行 |
 | `Divider` / `divider` | 重复字符 + LF | `EvTextLine` | 按显示宽度计算重复次数 |
 | `KvLine` / `kv_line` | 排版文本 + LF | `EvTextLine` | 左键右值，溢出时分行 |
-| `Row3` / `row3` | 排版文本 + LF | `EvTextLine` | 品名、数量、金额，窄纸自动换行 |
+| `Row3` / `row3` | 排版文本 + LF | `EvTextLine` | 品名、数量、金额三列对齐，窄纸自动换行 |
+| `Row4` / `row4` | 排版文本 + LF | `EvTextLine` | 品名、单价、数量、金额四列对齐，窄纸自动分层 |
 | `Barcode` 高度 | GS h · `1D 68 h` | `EvBarcodeHeight` | 1–255 点，默认 64 |
 | `barcode(Ean13, …)` | GS k · `1D 6B 43 n data` | `EvBarcode` | 12 或 13 位数字，未校验校验位 |
 | `barcode(Code39, …)` | GS k · `1D 6B 45 n data` | `EvBarcode` | 1–255 字节，大写字母、数字、空格和 `$%*+-./` |
@@ -136,7 +137,7 @@ done
 | `Beep` / `beep` | ESC B · `1B 42 n t` | `EvBeep` | 次数和时长单位各 1–9，依赖机型的蜂鸣扩展 |
 | `RasterImage` / `raster_image` | GS v 0 · `1D 76 30 m xL xH yL yH data` | `EvRasterImage` | x 为每行字节数，y 为行数。模式 0–3 对应原尺寸、倍宽、倍高、双倍宽高 |
 
-反解析只能还原字节流中的事件。例如表格和分隔线已经变成文本行，未知或截断指令会产生 `EvUnknown`。终端预览用等宽文字模拟排版，SVG 呈现更多字形效果。实机需支持对应指令和 UTF-8 文本，预览中的条码、二维码不能用于扫码验收。详见 [技术设计](docs/DESIGN.md) 和 [公共接口](pkg.generated.mbti)。
+反解析只能还原字节流中的事件。例如表格和分隔线已经变成文本行，未知或截断指令会产生 `EvUnknown`。终端预览用等宽文字模拟排版，SVG 呈现更多字形效果并按 ISO 标准模块编码一维条码（可直接扫码验证，二维码仍为版面示意图）。实机需支持对应指令和 UTF-8 文本。详见 [技术设计](docs/DESIGN.md) 和 [公共接口](pkg.generated.mbti)。
 
 ---
 
@@ -248,7 +249,7 @@ MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementRepo
 - 数量必须为正整数。单价和折扣按分存储，输入范围为 −21474836.48 至 21474836.47 元。行金额和订单合计使用任意精度整数计算。
 - 参数解析或编码失败时，CLI 以状态码 `2` 退出。脚本应检查退出码再使用输出。当前 MoonBit 的 Wasm GC 运行时会把 `eprintln` 写到标准输出，重定向文件时建议使用 `--target wasm`、`--target js` 或 `--target native`。
 - 库调用可用 `run_cli_args_result(args)` 区分成功输出与错误消息，也可用 `receipt.encode_escpos_checked()` 捕获 `EscposEncodeError`。兼容接口 `encode_escpos()` 遇到无法编码的内容时返回空字节串，避免打印残缺小票。
-- EAN-13 接受 12 或 13 位数字。条码数据最多 255 字节，包含 CODE128 的码集前缀。二维码存储指令接受 1 至 7089 个 UTF-8 字节，实际可打印容量还取决于数据、纠错等级和设备。详见 Epson 的 [GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 和 [GS ( k Function 180](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_lk_fn180.html)。预览中的条码和二维码用于展示排版，无法用于验证扫码结果。
+- EAN-13 接受 12 或 13 位数字。条码数据最多 255 字节，包含 CODE128 的码集前缀。二维码存储指令接受 1 至 7089 个 UTF-8 字节，实际可打印容量还取决于数据、纠错等级和设备。详见 Epson 的 [GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 和 [GS ( k Function 180](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_lk_fn180.html)。SVG 预览中的一维条码（EAN-13 / CODE128 / CODE39）按标准模块编码可直接扫码，二维码用于展示版面排版。
 
 ### 核心代码示例
 

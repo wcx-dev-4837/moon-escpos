@@ -40,6 +40,8 @@ pub fn format_kv_line(String, String, Int32) -> Array[String]
 
 pub fn format_row3(String, String, String, Int32) -> Array[String]
 
+pub fn format_row4(String, String, String, String, Int32) -> Array[String]
+
 pub fn hex_to_bytes(String) -> Bytes raise ReceiptJsonError
 
 pub fn inspect_escpos(Bytes) -> Array[DecodedEvent]
@@ -285,6 +287,7 @@ pub fn ReceiptBuilder::raster_image(Self, MonoBitmap, mode? : RasterMode) -> Sel
 pub fn ReceiptBuilder::reset_style(Self) -> Self
 pub fn ReceiptBuilder::right(Self) -> Self
 pub fn ReceiptBuilder::row3(Self, String, String, String) -> Self
+pub fn ReceiptBuilder::row4(Self, String, String, String, String) -> Self
 pub fn ReceiptBuilder::scale(Self, Int32, Int32) -> Self
 pub fn ReceiptBuilder::text_line(Self, String) -> Self
 pub fn ReceiptBuilder::underline(Self, UnderlineMode) -> Self
@@ -302,6 +305,7 @@ pub(all) enum ReceiptOp {
   Divider(Char)
   KvLine(String, String)
   Row3(String, String, String)
+  Row4(String, String, String, String)
   Barcode(BarcodeSystem, String, Int32)
   QrCode(String, Int32, QrEcLevel)
   Feed(Int32)

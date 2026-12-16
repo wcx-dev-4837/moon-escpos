@@ -15,36 +15,36 @@
 <text xml:space="preserve" x="16" y="324" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">卫衣立减                  -20.00</text>
 <text xml:space="preserve" x="16" y="346" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#1A1A1A">实付金额 (微信支付)   RMB 208.00</text>
 <text xml:space="preserve" x="16" y="368" font-family="monospace" font-size="14" textLength="256" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">================================</text>
-<rect class="barcode-bar" x="54" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="60" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="66" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="72" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="78" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="84" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="90" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="96" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="102" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="108" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="114" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="120" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="126" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="132" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="138" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="144" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="150" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="156" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="162" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="168" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="174" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="180" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="186" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="192" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="198" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="204" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="210" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="216" y="372" width="4" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="222" y="372" width="2" height="64" fill="#1A1A1A"/>
-<rect class="barcode-bar" x="228" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="49" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="53" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="61" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="65" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="71" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="77" y="372" width="6" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="85" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="93" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="101" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="107" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="113" y="372" width="8" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="123" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="127" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="135" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="141" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="145" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="149" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="155" y="372" width="6" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="163" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="167" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="177" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="185" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="191" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="197" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="205" y="372" width="6" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="213" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="219" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="225" y="372" width="4" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="233" y="372" width="2" height="64" fill="#1A1A1A"/>
+<rect class="barcode-bar" x="237" y="372" width="2" height="64" fill="#1A1A1A"/>
 <text xml:space="preserve" x="24" y="462" font-family="monospace" font-size="14" textLength="240" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">[BARCODE Ean13: 6901234567892]</text>
 <text xml:space="preserve" x="92" y="484" font-family="monospace" font-size="14" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">6901234567892</text>
 <text xml:space="preserve" x="48" y="506" font-family="monospace" font-size="14" textLength="192" lengthAdjust="spacingAndGlyphs" fill="#1A1A1A">谢谢惠顾，欢迎再次光临！</text>

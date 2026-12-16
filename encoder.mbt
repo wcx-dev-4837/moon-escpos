@@ -217,7 +217,11 @@ pub fn Receipt::encode_escpos_checked(
           buf, b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
         )
       }
-      TextLine(_) | Divider(_) | KvLine(_, _) | Row3(_, _, _) =>
+      TextLine(_)
+      | Divider(_)
+      | KvLine(_, _)
+      | Row3(_, _, _)
+      | Row4(_, _, _, _) =>
         for line in op.layout_lines(effective_cols) {
           write_text_line(buf, line)
         }

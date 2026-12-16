@@ -68,8 +68,9 @@ test "json roundtrip KvLine" {
 }
 
 ///|
-test "json roundtrip Row3" {
+test "json roundtrip Row3 and Row4" {
   roundtrip_op(Row3("直筒牛仔长裤 (复古蓝/L)", "x1", "259.00"))
+  roundtrip_op(Row4("重磅连帽卫衣 (黑色/XL)", "299.00", "x2", "598.00"))
 }
 
 ///|

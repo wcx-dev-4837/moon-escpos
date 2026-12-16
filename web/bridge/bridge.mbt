@@ -4,15 +4,28 @@ fn failure(message : String) -> String {
 }
 
 ///|
-/// Browser entry point. Parse and build only once for all four representations.
-#export_name("render")
-pub fn render(template : String, paper : String, order : String) -> String {
+/// Browser entry point with optional peripheral toggles (`--logo` and `--beep`).
+#export_name("renderWithOptions")
+pub fn render_with_options(
+  template : String,
+  paper : String,
+  order : String,
+  with_logo : Bool,
+  beep_on_print : Bool,
+) -> String {
   guard paper == "58mm" || paper == "80mm" else {
     return failure("请选择 58mm 或 80mm 纸宽")
   }
-  let config = @escpos.parse_cli_args([
+  let args : Array[String] = [
     "--template", template, "--paper", paper, "--order-json", order,
-  ]) catch {
+  ]
+  if with_logo {
+    args.push("--logo")
+  }
+  if beep_on_print {
+    args.push("--beep")
+  }
+  let config = @escpos.parse_cli_args(args[:]) catch {
     InvalidCliArg(message) => return failure(message)
   }
   let receipt = config.build_receipt() catch {
@@ -46,4 +59,11 @@ pub fn render(template : String, paper : String, order : String) -> String {
     "printHex": Json::string(print_hex),
     "disasm": Json::string(@escpos.disassemble_escpos(bytes)),
   }).stringify()
+}
+
+///|
+/// Default browser entry point. Parse and build once for all four representations.
+#export_name("render")
+pub fn render(template : String, paper : String, order : String) -> String {
+  render_with_options(template, paper, order, false, false)
 }

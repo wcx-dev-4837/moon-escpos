@@ -35,12 +35,19 @@ function matches(value, sample, field = '') {
   return typeof value === 'string' && !/[\x00-\x1f\x7f]/.test(value);
 }
 
+export function validateOrderData(template, order) {
+  return typeof template === 'string' && Object.hasOwn(examples, template) &&
+    matches(order, examples[template]);
+}
+
 export function listOrders(storage) {
   const records = JSON.parse(storage.getItem(key) ?? '[]');
   if (!Array.isArray(records) || !records.every(record =>
     record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
-    ['58mm', '80mm'].includes(record.paper) && typeof record.template === 'string' &&
-    Object.hasOwn(examples, record.template) && matches(record.order, examples[record.template]))) {
+    ['58mm', '80mm'].includes(record.paper) &&
+    (record.withLogo === undefined || typeof record.withLogo === 'boolean') &&
+    (record.beep === undefined || typeof record.beep === 'boolean') &&
+    validateOrderData(record.template, record.order))) {
     throw new Error('历史订单格式异常');
   }
   return records;
@@ -50,7 +57,9 @@ export function saveOrder(storage, snapshot) {
   const previous = listOrders(storage);
   const entry = { ...snapshot, id: createId(), savedAt: Date.now() };
   const others = previous.filter(record => record.template !== entry.template ||
-    record.paper !== entry.paper || JSON.stringify(record.order) !== JSON.stringify(entry.order));
+    record.paper !== entry.paper || Boolean(record.withLogo) !== Boolean(entry.withLogo) ||
+    Boolean(record.beep) !== Boolean(entry.beep) ||
+    JSON.stringify(record.order) !== JSON.stringify(entry.order));
   storage.setItem(key, JSON.stringify([entry, ...others].slice(0, limit)));
 }
 

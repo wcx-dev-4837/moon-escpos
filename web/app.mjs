@@ -1,12 +1,14 @@
-import { render } from './bridge.mjs';
+import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
-import { listOrders, saveOrder, deleteOrder } from './history.mjs';
+import { listOrders, saveOrder, deleteOrder, validateOrderData } from './history.mjs';
 
 const $ = selector => document.querySelector(selector);
 const drafts = structuredClone(examples);
 let template = 'sale';
 let paper = '58mm';
+let withLogo = false;
+let beep = false;
 let view = 'svg';
 let zoom = 100;
 let output;
@@ -273,7 +275,7 @@ function refresh() {
   const data = drafts[template];
   const error = validate(data);
   try {
-    output = error ? { error } : JSON.parse(render(template, paper, JSON.stringify(data)));
+    output = error ? { error } : JSON.parse(renderWithOptions(template, paper, JSON.stringify(data), withLogo, beep));
   } catch (e) {
     output = { error: '无法生成小票，请检查输入。' + e.message };
   }
@@ -345,7 +347,7 @@ function notify(text, warning = false) {
 }
 
 function snapshot() {
-  return { template, paper, order: structuredClone(drafts[template]) };
+  return { template, paper, withLogo, beep, order: structuredClone(drafts[template]) };
 }
 
 function store(record, prefix = '') {
@@ -357,6 +359,14 @@ function store(record, prefix = '') {
   }
 }
 
+function syncControls() {
+  for (const node of document.querySelectorAll('#templates button, #widths button')) {
+    node.setAttribute('aria-pressed', String([template, paper].includes(node.dataset.value)));
+  }
+  $('#with-logo').setAttribute('aria-pressed', String(withLogo));
+  $('#beep-print').setAttribute('aria-pressed', String(beep));
+}
+
 function restore(record) {
   if (JSON.stringify(drafts[record.template]) !== JSON.stringify(examples[record.template]) &&
       JSON.stringify(drafts[record.template]) !== JSON.stringify(record.order) &&
@@ -364,9 +374,9 @@ function restore(record) {
   drafts[record.template] = structuredClone(record.order);
   template = record.template;
   paper = record.paper;
-  for (const node of document.querySelectorAll('#templates button, #widths button')) {
-    node.setAttribute('aria-pressed', String([template, paper].includes(node.dataset.value)));
-  }
+  withLogo = Boolean(record.withLogo);
+  beep = Boolean(record.beep);
+  syncControls();
   historyDialog.close();
   editor();
   $('#editor').scrollTop = 0;
@@ -413,6 +423,7 @@ function showRecords() {
 
 function updateActions() {
   $('#save').disabled = !bytes;
+  $('#json-export').disabled = !bytes;
   $('#print').disabled = connecting || !!job || (!!printer && !bytes);
   $('#print span').textContent = connecting ? '连接中…' : job ? '发送中…' : printer ? '打印小票' : '连接打印机';
   $('#device').hidden = !printer;
@@ -511,6 +522,39 @@ window.addEventListener('pagehide', disconnect);
 switchGroup('#templates', value => { template = value; editor(); });
 switchGroup('#widths', value => { paper = value; refresh(); });
 switchGroup('#views', value => { view = value; $('#canvas').scrollTo(0, 0); display(); });
+$('#with-logo').onclick = () => { withLogo = !withLogo; syncControls(); refresh(); };
+$('#beep-print').onclick = () => { beep = !beep; syncControls(); refresh(); };
+$('#json-export').onclick = () => {
+  if (!bytes) return;
+  const blob = new Blob([JSON.stringify(drafts[template], null, 2) + '\n'], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = template + '-order.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
+$('#json-import').onclick = () => { $('#json-file').value = ''; $('#json-file').click(); };
+$('#json-file').onchange = async event => {
+  const [file] = event.target.files;
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (parsed && typeof parsed === 'object' && 'shift_start' in parsed) {
+      parsed.shift_start ??= '';
+      parsed.shift_end ??= '';
+    }
+    const candidates = [template, 'sale', 'return', 'zreport'];
+    const matched = candidates.find(t => validateOrderData(t, parsed));
+    if (!matched) throw new Error('mismatch');
+    drafts[matched] = parsed;
+    template = matched;
+    syncControls();
+    editor();
+    notify('已导入' + titles[matched] + ' JSON');
+  } catch {
+    notify('无法导入 JSON，请确认文件为合法的销售单、退换货单或日结单数据', true);
+  }
+};
 $('#restore').onclick = () => { drafts[template] = structuredClone(examples[template]); editor(); };
 $('#out').onclick = () => resize(-10);
 $('#in').onclick = () => resize(10);

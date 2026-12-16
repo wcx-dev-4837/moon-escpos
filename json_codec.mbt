@@ -262,6 +262,14 @@ fn op_to_json(op : ReceiptOp) -> Json {
         "qty": Json::string(qty),
         "price": Json::string(price),
       })
+    Row4(name, unit_price, qty, price) =>
+      Json::object({
+        "op": Json::string("row4"),
+        "name": Json::string(name),
+        "unit_price": Json::string(unit_price),
+        "qty": Json::string(qty),
+        "price": Json::string(price),
+      })
     Barcode(sys, data, height) =>
       Json::object({
         "op": Json::string("barcode"),
@@ -382,6 +390,13 @@ fn op_from_json(j : Json) -> ReceiptOp raise ReceiptJsonError {
     Some(String("row3")) =>
       Row3(
         field_str(map, "name"),
+        field_str(map, "qty"),
+        field_str(map, "price"),
+      )
+    Some(String("row4")) =>
+      Row4(
+        field_str(map, "name"),
+        field_str(map, "unit_price"),
         field_str(map, "qty"),
         field_str(map, "price"),
       )

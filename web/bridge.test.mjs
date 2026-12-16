@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { render } from '../_build/site/bridge.mjs';
+import { render, renderWithOptions } from '../_build/site/bridge.mjs';
 import examples from '../_build/site/examples.mjs';
 
 execFileSync('moon', ['build', 'cmd/main', '--target', 'js', '--release'], { stdio: 'inherit' });
@@ -22,6 +22,20 @@ for (const template of ['sale', 'return', 'zreport']) {
     });
   }
 }
+
+test('renderWithOptions matches CLI --logo and --beep flags', () => {
+  const order = JSON.stringify(examples.sale);
+  const result = JSON.parse(renderWithOptions('sale', '58mm', order, true, true));
+  for (const format of ['svg', 'text', 'hex', 'disasm']) {
+    const cli = execFileSync(process.execPath, [
+      '_build/js/release/build/cmd/main/main.js', '--template', 'sale',
+      '--paper', '58mm', '--order-json', order, '--logo', '--beep', '--format', format,
+    ], { encoding: 'utf8' });
+    assert.equal(result[format], cli.replace(/\r?\n$/, ''), format);
+  }
+  assert.match(result.disasm, /RASTER Normal/);
+  assert.match(result.disasm, /BEEP count=2 duration=2/);
+});
 
 test('rejects invalid parameters, JSON, retail data and barcodes', () => {
   const invalid = [

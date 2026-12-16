@@ -71,7 +71,11 @@ pub fn render_text(receipt : Receipt) -> String {
         scale_w = 1
         ends_with_cut = false
       }
-      TextLine(_) | Divider(_) | KvLine(_, _) | Row3(_, _, _) => {
+      TextLine(_)
+      | Divider(_)
+      | KvLine(_, _)
+      | Row3(_, _, _)
+      | Row4(_, _, _, _) => {
         for line in op.layout_lines(cols / scale_w) {
           frame_line(line, align)
         }

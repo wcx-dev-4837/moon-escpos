@@ -142,6 +142,18 @@ pub fn ReceiptBuilder::row3(
 }
 
 ///|
+/// Append a 4-column retail detail row (item/spec, unit price, qty, amount).
+pub fn ReceiptBuilder::row4(
+  self : ReceiptBuilder,
+  name : String,
+  unit_price : String,
+  qty : String,
+  price : String,
+) -> ReceiptBuilder {
+  self.push(Row4(name, unit_price, qty, price))
+}
+
+///|
 /// Append a 1D barcode with optional height in dots (default 64, clamped to 1..=255).
 pub fn ReceiptBuilder::barcode(
   self : ReceiptBuilder,

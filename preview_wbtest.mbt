@@ -39,6 +39,9 @@ test "narrow paper keeps long fields barcodes and Chinese names in frame" {
       .row3("商品", "x1000000", "30000000.00")
       .row3("衣服", "x1", "1.00")
       .row3("货号", "1\n2", repeat_char('9', 52))
+      .row4("商品/规格", "单价", "数量", "金额")
+      .row4("羊毛混纺西装外套 (深灰/L)", "899.00", "x2", "1798.00")
+      .row4("超长字段", "999999.99", "x1000", "999999990.00")
       .barcode(Code39, "ABC")
       .build()
     assert_all_lines_width(receipt.render_text(), width + 4)
@@ -366,6 +369,62 @@ test "render_svg barcode and qr shapes present" {
   assert_true(svg.contains("class=\"barcode-bar\""))
   assert_true(svg.contains("class=\"qr-module\""))
   assert_true(svg.contains("[BARCODE Code128: POS-20261209-018]"))
+}
+
+///|
+test "scannable 1D barcode encoders match ISO module counts parities and check digits" {
+  // CODE128 table invariant: 106 symbols of 11 modules (even dark modules) + 13-module stop
+  assert_eq(code128_widths.length(), 107)
+  let seen : Map[String, Bool] = Map([])
+  for i in 0..<106 {
+    let w = code128_widths[i]
+    assert_eq(w.length(), 6)
+    seen[w] = true
+    let mut total = 0
+    let mut dark = 0
+    for idx, c in w {
+      let v = c.to_int() - '0'.to_int()
+      assert_true(v >= 1 && v <= 4)
+      total += v
+      if idx % 2 == 0 {
+        dark += v
+      }
+    }
+    assert_eq(total, 11)
+    assert_eq(dark % 2, 0)
+  }
+  assert_eq(seen.length(), 106)
+  // EAN-13: 12-digit auto check digit matches explicit 13-digit 6901234567892 (95 modules)
+  guard barcode_modules(Ean13, "690123456789") is Some(m12) else {
+    fail("expected 12-digit EAN-13 modules")
+  }
+  guard barcode_modules(Ean13, "6901234567892") is Some(m13) else {
+    fail("expected 13-digit EAN-13 modules")
+  }
+  assert_eq(m12.length(), 95)
+  assert_eq(m12, m13)
+  assert_eq(m13[:3].to_owned(), [true, false, true])
+  assert_eq(m13[45:50].to_owned(), [false, true, false, true, false])
+  assert_eq(m13[92:].to_owned(), [true, false, true])
+  // CODE39: "*MOON*" == "MOON", 6 symbols * 15 modules + 5 gaps = 95 modules
+  guard barcode_modules(Code39, "MOON") is Some(c39) else {
+    fail("expected CODE39 modules")
+  }
+  assert_eq(c39.length(), 95)
+  assert_eq(barcode_modules(Code39, "*MOON*"), Some(c39))
+  // CODE128: Start-B + 8 chars + checksum + 13-module stop = 10 * 11 + 13 = 123 modules
+  guard barcode_modules(Code128, "MOON-001") is Some(c128) else {
+    fail("expected CODE128 modules")
+  }
+  assert_eq(c128.length(), 123)
+  assert_eq(barcode_modules(Code128, "{BMOON-001"), Some(c128))
+  // Long CODE128 on 58mm scales cleanly in a nested SVG viewport without negative coords
+  let wide_svg = ReceiptBuilder::new(Mm58)
+    .barcode(Code128, "POS-20261209-018-LONG")
+    .build()
+    .render_svg()
+  assert_true(wide_svg.contains("preserveAspectRatio=\"none\""))
+  assert_false(wide_svg.contains("x=\"-"))
 }
 
 ///|

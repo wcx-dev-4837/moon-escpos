@@ -163,6 +163,56 @@ pub fn format_row3(
 }
 
 ///|
+/// Format an apparel retail 4-column detail row (item/spec, unit price, qty, amount).
+/// Long item names wrap onto continuation lines; narrow paper falls back to stacked lines.
+pub fn format_row4(
+  name : String,
+  unit_price : String,
+  qty : String,
+  price : String,
+  total_cols : Int32,
+) -> Array[String] {
+  let (unit_min, qty_min, price_min) = if total_cols >= 48 {
+    (8, 5, 9)
+  } else {
+    (6, 4, 7)
+  }
+  let unit_cols = unit_min.max(display_width(unit_price))
+  let qty_cols = qty_min.max(display_width(qty))
+  let price_cols = price_min.max(display_width(price))
+  let name_cols = total_cols - unit_cols - qty_cols - price_cols - 3
+  if name_cols < 4 ||
+    unit_price.contains_any(chars="\r\n") ||
+    qty.contains_any(chars="\r\n") ||
+    price.contains_any(chars="\r\n") {
+    let lines = wrap_by_width(name, total_cols)
+    for line in format_row3(unit_price, qty, price, total_cols) {
+      lines.push(line)
+    }
+    return lines
+  }
+  let name_lines = wrap_by_width(name, name_cols)
+  let result : Array[String] = []
+  for i, part in name_lines {
+    let padded_name = pad_text(part, name_cols, Left)
+    if i == 0 {
+      result.push(
+        padded_name +
+        " " +
+        pad_text(unit_price, unit_cols, Right) +
+        " " +
+        pad_text(qty, qty_cols, Right) +
+        " " +
+        pad_text(price, price_cols, Right),
+      )
+    } else {
+      result.push(padded_name)
+    }
+  }
+  result
+}
+
+///|
 /// The encoder and both previews use the same printable lines and column budget.
 fn ReceiptOp::layout_lines(self : ReceiptOp, cols : Int32) -> Array[String] {
   match self {
@@ -173,6 +223,8 @@ fn ReceiptOp::layout_lines(self : ReceiptOp, cols : Int32) -> Array[String] {
     }
     KvLine(l, r) => format_kv_line(l, r, cols)
     Row3(name, qty, price) => format_row3(name, qty, price, cols)
+    Row4(name, unit_price, qty, price) =>
+      format_row4(name, unit_price, qty, price, cols)
     _ => []
   }
 }

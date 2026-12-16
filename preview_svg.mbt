@@ -146,32 +146,76 @@ pub fn render_svg(receipt : Receipt) -> String {
         underline = NoUnderline
         invert = false
       }
-      TextLine(_) | Divider(_) | KvLine(_, _) | Row3(_, _, _) =>
+      TextLine(_)
+      | Divider(_)
+      | KvLine(_, _)
+      | Row3(_, _, _)
+      | Row4(_, _, _, _) =>
         for line in op.layout_lines(cols / scale_w) {
           emit_text(line)
         }
       Barcode(sys, data, h) => {
         let bar_h = clamp_int(h, 1, 255)
-        let mut seed = match sys {
-          Ean13 => 11
-          Code128 => 23
-          Code39 => 37
-        }
-        for ch in data {
-          seed = (seed * 31 + ch.to_int()) % 1000003
-        }
-        let bar_count = 30
-        let unit = inner_w / (bar_count * 3)
-        let unit_w = if unit < 1 { 1 } else { unit }
-        let total_w = bar_count * 3 * unit_w
-        let mut bx = margin + (inner_w - total_w) / 2
         let by = y - line_h + 4
-        for i in 0..<bar_count {
-          let bw = if (seed + i * 7) % 3 != 0 { unit_w * 2 } else { unit_w }
-          body.write_string(
-            "<rect class=\"barcode-bar\" x=\"\{bx}\" y=\"\{by}\" width=\"\{bw}\" height=\"\{bar_h}\" fill=\"#1A1A1A\"/>\n",
-          )
-          bx += unit_w * 3
+        match barcode_modules(sys, data) {
+          Some(modules) => {
+            let n = modules.length()
+            let quiet_px = 16
+            let avail_w = (inner_w - quiet_px).max(1)
+            let (bx_base, bar_y, unit_w, scaled) = if n <= avail_w {
+              let uw = avail_w / n
+              let total_w = n * uw
+              (margin + (inner_w - total_w) / 2, by, uw, false)
+            } else {
+              let box_w = (inner_w - 8).max(1)
+              let box_x = margin + (inner_w - box_w) / 2
+              body.write_string(
+                "<svg x=\"\{box_x}\" y=\"\{by}\" width=\"\{box_w}\" height=\"\{bar_h}\" viewBox=\"0 0 \{n} \{bar_h}\" preserveAspectRatio=\"none\">\n",
+              )
+              (0, 0, 1, true)
+            }
+            let mut idx = 0
+            while idx < n {
+              if modules[idx] {
+                let start = idx
+                while idx < n && modules[idx] {
+                  idx += 1
+                }
+                let x = bx_base + start * unit_w
+                let w = (idx - start) * unit_w
+                body.write_string(
+                  "<rect class=\"barcode-bar\" x=\"\{x}\" y=\"\{bar_y}\" width=\"\{w}\" height=\"\{bar_h}\" fill=\"#1A1A1A\"/>\n",
+                )
+              } else {
+                idx += 1
+              }
+            }
+            if scaled {
+              body.write_string("</svg>\n")
+            }
+          }
+          None => {
+            let mut seed = match sys {
+              Ean13 => 11
+              Code128 => 23
+              Code39 => 37
+            }
+            for ch in data {
+              seed = (seed * 31 + ch.to_int()) % 1000003
+            }
+            let bar_count = 30
+            let unit = inner_w / (bar_count * 3)
+            let unit_w = if unit < 1 { 1 } else { unit }
+            let total_w = bar_count * 3 * unit_w
+            let mut bx = margin + (inner_w - total_w) / 2
+            for i in 0..<bar_count {
+              let bw = if (seed + i * 7) % 3 != 0 { unit_w * 2 } else { unit_w }
+              body.write_string(
+                "<rect class=\"barcode-bar\" x=\"\{bx}\" y=\"\{by}\" width=\"\{bw}\" height=\"\{bar_h}\" fill=\"#1A1A1A\"/>\n",
+              )
+              bx += unit_w * 3
+            }
+          }
         }
         y += bar_h + 8
         emit_centered("[BARCODE \{sys}: \{data}]")

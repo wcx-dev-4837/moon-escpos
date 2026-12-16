@@ -14,6 +14,7 @@
     <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></symbol>
     <symbol id="save-icon" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM8 3v6h8V3M7 21v-7h10v7"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
     <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .7 6"/></symbol>
     <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
     <symbol id="store" viewBox="0 0 24 24"><path d="M4 11v10h16V11M2 9l3-6h14l3 6a3.34 3.34 0 0 1-6.67 0 3.34 3.34 0 0 1-6.66 0A3.34 3.34 0 0 1 2 9ZM9 21v-6h6v6"/></symbol>
@@ -56,6 +57,19 @@
         <div class="paper">打印纸宽
           <div id="widths" class="switch" role="group" aria-label="打印纸宽">
             <button data-value="58mm" aria-pressed="true">58 mm</button><button data-value="80mm">80 mm</button>
+          </div>
+        </div>
+        <div class="paper">外设指令
+          <div class="toggles" role="group" aria-label="外设指令">
+            <button id="with-logo" type="button" aria-pressed="false">门店店标</button>
+            <button id="beep-print" type="button" aria-pressed="false">出单蜂鸣</button>
+          </div>
+        </div>
+        <div class="paper">订单数据
+          <div class="toggles" role="group" aria-label="订单 JSON 导入与导出">
+            <button id="json-import" type="button"><svg class="icon"><use href="#upload"/></svg>导入 JSON</button>
+            <button id="json-export" type="button"><svg class="icon"><use href="#download"/></svg>导出 JSON</button>
+            <input id="json-file" type="file" accept=".json,application/json" hidden>
           </div>
         </div>
       </section>

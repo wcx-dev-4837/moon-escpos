@@ -184,6 +184,7 @@ pub(all) enum ReceiptOp {
   Divider(Char)
   KvLine(String, String)
   Row3(String, String, String) // (item/spec, quantity, amount)
+  Row4(String, String, String, String) // (item/spec, unit_price, quantity, amount)
   Barcode(BarcodeSystem, String, Int32) // (system, content, height in dots)
   QrCode(String, Int32, QrEcLevel) // (content, module size 1..=8, EC level)
   Feed(Int32)
