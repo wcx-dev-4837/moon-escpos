@@ -1,0 +1,107 @@
+const key = 'moon-escpos.products.v1';
+const maxInt = 2147483647;
+
+// Never multiply floating-point yuan amounts by 100.
+export function cents(value) {
+  if (!/^\d+(\.\d{0,2})?$/.test(value)) return null;
+  const [whole, part = ''] = value.split('.');
+  const amount = Number(whole + part.padEnd(2, '0'));
+  return amount <= maxInt ? amount : null;
+}
+
+function validText(value, max) {
+  return typeof value === 'string' && value.length > 0 && value.length <= max &&
+    value === value.trim() && !/[\x00-\x1f\x7f]/.test(value);
+}
+
+function validNumber(value) {
+  return Number.isInteger(value) && value >= 0 && value <= maxInt;
+}
+
+function validate(product) {
+  if (!validText(product.sku, 64)) throw new Error('请填写商品编号，最多 64 个字符');
+  if (!validText(product.name, 100)) throw new Error('请填写商品名称，最多 100 个字符');
+  if (!validText(product.color, 49) || !validText(product.size, 49)) {
+    throw new Error('请填写颜色和尺码，每项最多 49 个字符');
+  }
+  if (!validNumber(product.unit_price_cents)) throw new Error('售价需在 0 至 21474836.47 元之间，最多两位小数');
+  if (product.stock !== null && !validNumber(product.stock)) throw new Error('库存需为 0 至 2147483647 的整数');
+  if (product.barcode !== '' && !validText(product.barcode, 100)) throw new Error('条码格式无效');
+}
+
+export function listProducts(storage, query = '') {
+  const raw = storage.getItem(key);
+  let products;
+  try {
+    products = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(products)) throw new Error();
+    const skus = new Set();
+    const codes = new Set();
+    for (const p of products) {
+      validate(p);
+      const sku = p.sku.toLowerCase();
+      if (skus.has(sku) || (p.barcode && codes.has(p.barcode))) throw new Error();
+      skus.add(sku);
+      if (p.barcode) codes.add(p.barcode);
+    }
+  } catch {
+    throw new Error('商品库数据异常，已停止写入以保留原始数据');
+  }
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  if (!terms[0]) return products;
+  return products.filter(p => {
+    const search = [p.sku, p.name, p.color, p.size, p.barcode].join(' ').toLowerCase();
+    return terms.every(term => search.includes(term));
+  });
+}
+
+function currentIndex(products, original) {
+  const index = products.findIndex(p => p.sku === original.sku);
+  if (index < 0 || JSON.stringify(products[index]) !== JSON.stringify(original)) {
+    throw new Error('商品已被修改或删除，请重新打开商品库');
+  }
+  return index;
+}
+
+export function saveProduct(storage, form, original = null) {
+  const stock = form.stock.trim();
+  const product = {
+    sku: form.sku.trim(), name: form.name.trim(), color: form.color.trim(), size: form.size.trim(),
+    barcode: form.barcode.trim(), unit_price_cents: cents(form.price.trim()),
+    stock: stock === '' ? null : /^\d+$/.test(stock) ? Number(stock) : NaN,
+  };
+  validate(product);
+  const products = listProducts(storage);
+  const index = original ? currentIndex(products, original) : -1;
+  for (const [i, p] of products.entries()) {
+    if (i === index) continue;
+    if (p.sku.toLowerCase() === product.sku.toLowerCase()) throw new Error('商品编号已存在，请为不同规格使用独立编号');
+    if (product.barcode && p.barcode === product.barcode) throw new Error('条码已被「' + p.name + '」使用');
+  }
+  if (original) products.splice(index, 1);
+  products.unshift(product);
+  storage.setItem(key, JSON.stringify(products));
+  return product;
+}
+
+export function deleteProduct(storage, original) {
+  const products = listProducts(storage);
+  products.splice(currentIndex(products, original), 1);
+  storage.setItem(key, JSON.stringify(products));
+}
+
+// Copy only receipt fields. A later price change must not reprice existing lines.
+export function addProduct(items, product) {
+  const { sku, name, unit_price_cents } = product;
+  const spec = product.color + '/' + product.size;
+  const existing = items.find(item => item.sku === sku && item.name === name &&
+    item.spec === spec && item.unit_price_cents === unit_price_cents);
+  if (existing) {
+    if (!existing.qty || existing.qty >= maxInt) throw new Error('请先检查订单中该商品的数量');
+    existing.qty++;
+    return existing;
+  }
+  const item = { sku, name, spec, qty: 1, unit_price_cents };
+  items.push(item);
+  return item;
+}

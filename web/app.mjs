@@ -1,5 +1,7 @@
 import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
+import { addProduct, cents } from './catalog.mjs';
+import { openCatalog } from './catalog-ui.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
 import { listOrders, saveOrder, deleteOrder, parseImport, sameOrder } from './history.mjs';
 
@@ -58,14 +60,6 @@ function section(name, title, action) {
   if (action) heading.append(action);
   node.append(heading);
   return node;
-}
-
-// Keep temporarily incomplete numbers in the form. Never round money with float * 100.
-function cents(value) {
-  if (!/^\d+(\.\d{0,2})?$/.test(value)) return null;
-  const [whole, part = ''] = value.split('.');
-  const amount = Number(whole + part.padEnd(2, '0'));
-  return amount <= 2147483647 ? amount : null;
 }
 
 function input(data, key, title) {
@@ -135,6 +129,18 @@ function items(parent, data, key, title, allowEmpty = false) {
     row.querySelector('input').select();
     refresh();
   }, true));
+  const choose = () => openCatalog(title, product => {
+    const item = addProduct(rows, product);
+    const index = rows.indexOf(item);
+    const row = list.children[index] || addRow(item);
+    row.querySelector('.quantity input').value = item.qty;
+    row.scrollIntoView({ block: 'nearest' });
+    refresh();
+    notify('已加入「' + title + '」 · ' + item.name + ' × ' + item.qty);
+  });
+  if (template === 'sale') $('#catalog-open').onclick = choose;
+  const heading = block.querySelector('h2');
+  heading.insertBefore(button('box', '从库选品', choose, true), heading.lastChild);
   const labels = ['商品名称', '颜色 / 尺码', '数量', '单价 (¥)'];
   const head = element('div', 'item head');
   for (const title of labels) head.append(element('span', '', title));
@@ -213,11 +219,23 @@ function transactions(parent, order, key, title) {
   rows.forEach(addRecord);
 }
 
+function newSale() {
+  const previous = drafts.sale;
+  if (!sameOrder(previous, examples.sale) && !confirm('新建销售单会替换当前销售草稿，是否继续？')) return;
+  drafts.sale = {
+    ...previous, order_no: 'POS-' + Date.now(), items: [], discount_cents: 0,
+    discount_label: '', ean13_code: '', return_url: '',
+  };
+  editor();
+}
+
 function editor() {
+  $('#catalog-open').onclick = () => openCatalog();
   const parent = $('#fields');
   parent.replaceChildren();
   const data = drafts[template];
-  const info = section('store', '门店信息');
+  const info = section('store', '门店信息',
+    template === 'sale' ? button('plus', '新建销售单', newSale, true) : null);
   parent.append(info);
   fields(info, data, { store_name: '门店名称', cashier: '收银员' });
   if (template === 'zreport') {
