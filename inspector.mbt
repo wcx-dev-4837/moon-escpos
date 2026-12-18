@@ -118,199 +118,103 @@ fn decode_raster_image(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
 }
 
 ///|
+/// Decode one command at i, returning the first byte after its frame.
+/// Known but truncated commands consume the remainder, unknown opcodes only
+/// consume the two-byte prefix so the following command can still be read.
+fn decode_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
+  let n = data.length()
+  let unknown = (length : Int32) => {
+    let end_ = i + length.min(n - i)
+    (decode_unknown(data, i, end_), end_)
+  }
+  match data[i:] {
+    [0x1B, 0x40, ..] => (EvInit, i + 2)
+    [0x1B, 0x70, pin, on, off, ..] => {
+      let pin = match pin {
+        0 | 48 => Pin2
+        1 | 49 => Pin5
+        _ => return unknown(5)
+      }
+      (EvPulseDrawer(pin, on.to_int() * 2, off.to_int() * 2), i + 5)
+    }
+    [0x1B, 0x42, count, dur, ..] =>
+      (EvBeep(count.to_int(), dur.to_int()), i + 4)
+    [0x1B, 0x61, arg, ..] => {
+      let align = match arg {
+        0 | 48 => Left
+        1 | 49 => Center
+        2 | 50 => Right
+        _ => return unknown(3)
+      }
+      (EvAlign(align), i + 3)
+    }
+    [0x1B, 0x2D, arg, ..] => {
+      let mode = match arg {
+        0 | 48 => NoUnderline
+        1 | 49 => Single
+        2 | 50 => Double
+        _ => return unknown(3)
+      }
+      (EvUnderline(mode), i + 3)
+    }
+    [0x1B, 0x45, arg, ..] => (EvBold((arg.to_int() & 1) != 0), i + 3)
+    [0x1B, 0x64, arg, ..] => (EvFeed(arg.to_int()), i + 3)
+    [0x1D, 0x76, 0x30, ..] => decode_raster_image(data, i)
+    [0x1D, 0x28, 0x6B, ..] => decode_qr_command(data, i)
+    [0x1D, 0x6B, m, len, .. payload] => {
+      let length = len.to_int()
+      guard m.to_int() >= 65 && length <= payload.length() else {
+        return unknown(n - i)
+      }
+      guard length > 0 && barcode_system_of(m.to_int()) is Some(sys) else {
+        return unknown(4 + length)
+      }
+      (EvBarcode(sys, @utf8.decode_lossy(payload[:length])), i + 4 + length)
+    }
+    [0x1D, 0x42, arg, ..] => (EvInvert((arg.to_int() & 1) != 0), i + 3)
+    [0x1D, 0x21, arg, ..] => {
+      let scale = arg.to_int()
+      (EvScale((scale >> 4) + 1, (scale & 0xF) + 1), i + 3)
+    }
+    [0x1D, 0x56, mode, ..] =>
+      match mode {
+        0 | 48 => (EvCut(Full), i + 3)
+        1 | 49 => (EvCut(Partial), i + 3)
+        65 | 103 if n - i >= 4 => (EvCut(Full), i + 4)
+        66 | 104 if n - i >= 4 => (EvCut(Partial), i + 4)
+        // Function C consumes a feed distance without cutting.
+        97 | 98 => unknown(4)
+        _ => unknown(3)
+      }
+    [0x1D, 0x68, arg, ..] => (EvBarcodeHeight(arg.to_int()), i + 3)
+    [0x1B, 0x70, ..] | [0x1B, 0x42, ..] | [0x1D, 0x6B, ..] => unknown(n - i)
+    _ => unknown(2)
+  }
+}
+
+///|
 /// Disassemble an ESC/POS byte stream into semantic events.
-/// Malformed or truncated sequences become `EvUnknown` without panicking.
+/// Malformed or truncated sequences become EvUnknown without panicking.
 pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
   let events : Array[DecodedEvent] = []
   let n = data.length()
   let mut i = 0
   while i < n {
-    let b = data[i]
-    if b == b'\x1B' {
-      if i + 1 >= n {
-        events.push(decode_unknown(data, i, n))
-        i = n
-        continue
-      }
-      let cmd = data[i + 1]
-      if cmd == b'\x40' {
-        events.push(EvInit)
-        i += 2
-        continue
-      }
-      if cmd == b'\x70' {
-        if i + 5 > n {
-          events.push(decode_unknown(data, i, n))
-          i = n
-          continue
-        }
-        let on_ms = data[i + 3].to_int() * 2
-        let off_ms = data[i + 4].to_int() * 2
-        events.push(
-          match data[i + 2].to_int() {
-            0 | 48 => EvPulseDrawer(Pin2, on_ms, off_ms)
-            1 | 49 => EvPulseDrawer(Pin5, on_ms, off_ms)
-            _ => decode_unknown(data, i, i + 5)
-          },
-        )
-        i += 5
-        continue
-      }
-      if cmd == b'\x42' {
-        if i + 4 > n {
-          events.push(decode_unknown(data, i, n))
-          i = n
-          continue
-        }
-        events.push(EvBeep(data[i + 2].to_int(), data[i + 3].to_int()))
-        i += 4
-        continue
-      }
-      if i + 2 >= n {
-        events.push(decode_unknown(data, i, n))
-        i = n
-        continue
-      }
-      let arg = data[i + 2].to_int()
-      match cmd {
-        b'\x61' =>
-          events.push(
-            match arg {
-              0 | 48 => EvAlign(Left)
-              1 | 49 => EvAlign(Center)
-              2 | 50 => EvAlign(Right)
-              _ => decode_unknown(data, i, i + 3)
-            },
-          )
-        b'\x45' => events.push(EvBold((arg & 1) != 0))
-        b'\x2D' =>
-          events.push(
-            match arg {
-              0 | 48 => EvUnderline(NoUnderline)
-              1 | 49 => EvUnderline(Single)
-              2 | 50 => EvUnderline(Double)
-              _ => decode_unknown(data, i, i + 3)
-            },
-          )
-        b'\x64' => events.push(EvFeed(arg))
-        _ => {
-          events.push(decode_unknown(data, i, i + 2))
-          i += 2
-          continue
-        }
-      }
-      i += 3
+    if data[i] == b'\x1B' || data[i] == b'\x1D' {
+      let (event, next) = decode_command(data, i)
+      events.push(event)
+      i = next
       continue
     }
-    if b == b'\x1D' {
-      if i + 1 >= n {
-        events.push(decode_unknown(data, i, n))
-        i = n
-        continue
-      }
-      let cmd = data[i + 1]
-      if cmd == b'\x76' {
-        if i + 2 < n && data[i + 2] == b'\x30' {
-          let (event, next) = decode_raster_image(data, i)
-          events.push(event)
-          i = next
-        } else {
-          events.push(decode_unknown(data, i, i + 2))
-          i += 2
-        }
-        continue
-      }
-      if cmd == b'\x28' {
-        if i + 2 < n && data[i + 2] == b'\x6B' {
-          let (event, next) = decode_qr_command(data, i)
-          events.push(event)
-          i = next
-        } else {
-          events.push(decode_unknown(data, i, i + 2))
-          i += 2
-        }
-        continue
-      }
-      if cmd == b'\x6B' {
-        if i + 3 >= n {
-          events.push(decode_unknown(data, i, n))
-          i = n
-          continue
-        }
-        let m = data[i + 2].to_int()
-        let len = data[i + 3].to_int()
-        if m < 65 || len > n - i - 4 {
-          events.push(decode_unknown(data, i, n))
-          break
-        }
-        let payload_end = i + 4 + len
-        match barcode_system_of(m) {
-          Some(sys) if len > 0 =>
-            events.push(
-              EvBarcode(sys, @utf8.decode_lossy(data[i + 4:payload_end])),
-            )
-          _ => events.push(decode_unknown(data, i, payload_end))
-        }
-        i = payload_end
-        continue
-      }
-      if i + 2 >= n {
-        events.push(decode_unknown(data, i, n))
-        i = n
-        continue
-      }
-      let arg = data[i + 2].to_int()
-      match cmd {
-        b'\x42' => events.push(EvInvert((arg & 1) != 0))
-        b'\x21' => events.push(EvScale(((arg >> 4) & 0xF) + 1, (arg & 0xF) + 1))
-        b'\x56' =>
-          match arg {
-            0 | 48 => events.push(EvCut(Full))
-            1 | 49 => events.push(EvCut(Partial))
-            65 | 66 | 97 | 98 | 103 | 104 => {
-              if n - i < 4 {
-                events.push(decode_unknown(data, i, n))
-                break
-              }
-              // Function C sets the cut position without cutting the paper.
-              events.push(
-                match arg {
-                  97 | 98 => decode_unknown(data, i, i + 4)
-                  65 | 103 => EvCut(Full)
-                  _ => EvCut(Partial)
-                },
-              )
-              i += 1 // consume the feed distance in addition to the mode
-            }
-            _ => events.push(decode_unknown(data, i, i + 3))
-          }
-        b'\x68' => events.push(EvBarcodeHeight(arg))
-        _ => {
-          events.push(decode_unknown(data, i, i + 2))
-          i += 2
-          continue
-        }
-      }
-      i += 3
-      continue
-    }
-    // Text run: consume up to LF, stopping before any embedded escape prefix.
     let start = i
-    let mut j = i
-    while j < n &&
-          data[j] != b'\x0A' &&
-          data[j] != b'\x1B' &&
-          data[j] != b'\x1D' {
-      j += 1
+    while i < n &&
+          data[i] != b'\x0A' &&
+          data[i] != b'\x1B' &&
+          data[i] != b'\x1D' {
+      i += 1
     }
-    if j > start {
-      events.push(EvTextLine(@utf8.decode_lossy(data[start:j])))
-      i = j
-    }
+    events.push(EvTextLine(@utf8.decode_lossy(data[start:i])))
     if i < n && data[i] == b'\x0A' {
-      if j == start {
-        events.push(EvTextLine(""))
-      }
       i += 1
     }
   }

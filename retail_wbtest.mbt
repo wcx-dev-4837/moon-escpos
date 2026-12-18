@@ -474,3 +474,13 @@ test "80mm shift receipt snapshot" {
     ),
   )
 }
+
+///|
+test "shift JSON treats null and empty boundaries as omitted" {
+  let raw =
+    #|{"store_name":"Store","cashier":"Cashier","shift_start":null,"shift_end":"","sales":[],"returns":[]}
+  let config = parse_cli_args(["--template", "zreport", "--order-json", raw][:])
+  guard config.template is ZReport(report) else { fail("expected shift") }
+  assert_eq(report.shift_start, None)
+  assert_eq(report.shift_end, None)
+}

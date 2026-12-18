@@ -11,26 +11,18 @@ pub fn render_text(receipt : Receipt) -> String {
   let frame_line = (s : String, line_align : Align) => {
     sb.write_string("| " + pad_text(s, cols, line_align) + " |\n")
   }
+  let caption = (text : String) => {
+    for line in wrap_by_width(text, cols) {
+      frame_line(line, Center)
+    }
+  }
   let mut ends_with_cut = false
   for op in receipt.operations() {
     match op {
-      SetBold(_) | SetUnderline(_) | SetInvert(_) => ()
-      PulseDrawer(pin, on_ms, off_ms) => {
-        for
-          line in wrap_by_width(
-            "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]",
-            cols,
-          ) {
-          frame_line(line, Center)
-        }
-        ends_with_cut = false
-      }
-      Beep(count, dur) => {
-        for line in wrap_by_width("[BEEP: \{count}x (unit \{dur})]", cols) {
-          frame_line(line, Center)
-        }
-        ends_with_cut = false
-      }
+      SetBold(_) | SetUnderline(_) | SetInvert(_) => continue
+      PulseDrawer(pin, on_ms, off_ms) =>
+        caption("[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]")
+      Beep(count, dur) => caption("[BEEP: \{count}x (unit \{dur})]")
       RasterImage(bmp, mode) => {
         let (mw, mh) = mode.multipliers()
         let out_cols = (bmp.width * mw).min(cols)
@@ -56,52 +48,32 @@ pub fn render_text(receipt : Receipt) -> String {
           frame_line(row.to_string(), align)
           y += 2
         }
-        ends_with_cut = false
       }
-      SetAlign(a) => {
-        align = a
-        ends_with_cut = false
-      }
-      SetScale(w, _) => {
-        scale_w = clamp_int(w, 1, 8)
-        ends_with_cut = false
-      }
+      SetAlign(a) => align = a
+      SetScale(w, _) => scale_w = w.clamp(min=1, max=8)
       Init | ResetStyle => {
         align = Left
         scale_w = 1
-        ends_with_cut = false
       }
       TextLine(_)
       | Divider(_)
       | KvLine(_, _)
       | Row3(_, _, _)
-      | Row4(_, _, _, _) => {
+      | Row4(_, _, _, _) =>
         for line in op.layout_lines(cols / scale_w) {
           frame_line(line, align)
         }
-        ends_with_cut = false
-      }
       Barcode(sys, data, _) => {
         let bars = "|| ||| | |||| | || |||"
         frame_line(bars[:cols.min(bars.length())].to_owned(), Center)
-        for line in wrap_by_width("[BARCODE \{sys}: \{data}]", cols) {
-          frame_line(line, Center)
-        }
-        ends_with_cut = false
+        caption("[BARCODE \{sys}: \{data}]")
       }
-      QrCode(data, _, ec) => {
-        for line in wrap_by_width("[QR (\{ec}): \{data}]", cols) {
-          frame_line(line, Center)
-        }
-        ends_with_cut = false
-      }
-      Feed(n) => {
-        for _ in 0..<clamp_int(n, 0, 255) {
+      QrCode(data, _, ec) => caption("[QR (\{ec}): \{data}]")
+      Feed(n) =>
+        for _ in 0..<n.clamp(min=0, max=255) {
           frame_line("", Left)
         }
-        ends_with_cut = false
-      }
-      Cut(mode) => {
+      Cut(mode) =>
         match mode {
           Partial => {
             let inner = StringBuilder()
@@ -112,9 +84,8 @@ pub fn render_text(receipt : Receipt) -> String {
           }
           Full => sb.write_string("+" + repeat_char('=', cols + 2) + "+\n")
         }
-        ends_with_cut = true
-      }
     }
+    ends_with_cut = op is Cut(_)
   }
   if !ends_with_cut {
     sb.write_string(border)

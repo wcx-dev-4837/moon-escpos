@@ -1,3 +1,4 @@
+import { render } from './bridge.mjs';
 import examples from './examples.mjs';
 
 const key = 'moon-escpos.orders.v1';
@@ -45,7 +46,7 @@ export function validateOrderData(template, order) {
   return matches(order, examples[template]);
 }
 
-export function parseImport(raw, validateReceipt) {
+export function parseImport(raw, paper = '58mm') {
   const order = JSON.parse(raw);
   if (order && typeof order === 'object' && 'sales' in order && 'returns' in order) {
     for (const field of ['shift_start', 'shift_end']) {
@@ -53,18 +54,22 @@ export function parseImport(raw, validateReceipt) {
     }
   }
   const template = Object.keys(examples).find(type => validateOrderData(type, order));
-  if (!template || validateReceipt(template, order).error) throw new Error('无效的票据数据');
+  // Pass the original JSON to MoonBit so duplicate keys are still visible.
+  if (!template || JSON.parse(render(template, paper, raw)).error) throw new Error('无效的票据数据');
   return { template, order };
+}
+
+function validRecord(record) {
+  return record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
+    ['58mm', '80mm'].includes(record.paper) &&
+    (record.withLogo === undefined || typeof record.withLogo === 'boolean') &&
+    (record.beep === undefined || typeof record.beep === 'boolean') &&
+    validateOrderData(record.template, record.order);
 }
 
 export function listOrders(storage) {
   const records = JSON.parse(storage.getItem(key) ?? '[]');
-  if (!Array.isArray(records) || !records.every(record =>
-    record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
-    ['58mm', '80mm'].includes(record.paper) &&
-    (record.withLogo === undefined || typeof record.withLogo === 'boolean') &&
-    (record.beep === undefined || typeof record.beep === 'boolean') &&
-    validateOrderData(record.template, record.order))) {
+  if (!Array.isArray(records) || !records.every(validRecord)) {
     throw new Error('历史订单格式异常');
   }
   return records;
@@ -83,6 +88,7 @@ export function sameOrder(a, b) {
 export function saveOrder(storage, snapshot) {
   const previous = listOrders(storage);
   const entry = { ...snapshot, id: createId(), savedAt: Date.now() };
+  if (!validRecord(entry)) throw new Error('订单格式异常，无法保存');
   const others = previous.filter(record => record.template !== entry.template ||
     record.paper !== entry.paper || Boolean(record.withLogo) !== Boolean(entry.withLogo) ||
     Boolean(record.beep) !== Boolean(entry.beep) ||

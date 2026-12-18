@@ -34,14 +34,7 @@ pub fn display_width(s : String) -> Int32 {
 ///|
 /// Build a string by repeating a character `count` times (negative counts yield "").
 pub fn repeat_char(c : Char, count : Int32) -> String {
-  if count <= 0 {
-    return ""
-  }
-  let sb = StringBuilder()
-  for _ in 0..<count {
-    sb.write_char(c)
-  }
-  sb.to_string()
+  String::make(count.max(0), c)
 }
 
 ///|
@@ -67,9 +60,9 @@ pub fn pad_text(s : String, target_cols : Int32, align : Align) -> String {
 /// and never splitting a 2-column CJK character. If only one column is
 /// available a wide character occupies a line on its own.
 pub fn wrap_by_width(text : String, max_cols : Int32) -> Array[String] {
-  let cols = if max_cols < 1 { 1 } else { max_cols }
+  let cols = max_cols.max(1)
   let result : Array[String] = []
-  let mut line = StringBuilder()
+  let line = StringBuilder()
   let mut cur_w = 0
   let mut after_cr = false
   for c in text {
@@ -80,14 +73,14 @@ pub fn wrap_by_width(text : String, max_cols : Int32) -> Array[String] {
     }
     if c == '\n' || c == '\r' {
       result.push(line.to_string())
-      line = StringBuilder()
+      line.reset()
       cur_w = 0
       continue
     }
     let w = char_display_width(c)
     if cur_w > 0 && cur_w + w > cols {
       result.push(line.to_string())
-      line = StringBuilder()
+      line.reset()
       cur_w = 0
     }
     line.write_char(c)
@@ -121,6 +114,21 @@ pub fn format_kv_line(
 }
 
 ///|
+/// Only the first wrapped line carries the right-aligned numeric columns.
+fn detail_lines(
+  name : String,
+  name_cols : Int32,
+  values : String,
+) -> Array[String] {
+  let lines = wrap_by_width(name, name_cols)
+  for i, part in lines {
+    lines[i] = pad_text(part, name_cols, Left)
+  }
+  lines[0] = lines[0] + " " + values
+  lines
+}
+
+///|
 /// Format an apparel retail 3-column detail row (item/spec, qty, amount).
 /// Long item names wrap onto continuation lines below the first row.
 pub fn format_row3(
@@ -138,28 +146,14 @@ pub fn format_row3(
     qty.contains_any(chars="\r\n") ||
     price.contains_any(chars="\r\n") {
     let lines = wrap_by_width(name, total_cols)
-    for line in format_kv_line(qty, price, total_cols) {
-      lines.push(line)
-    }
+    lines.append(format_kv_line(qty, price, total_cols)[:])
     return lines
   }
-  let name_lines = wrap_by_width(name, name_cols)
-  let result : Array[String] = []
-  for i, part in name_lines {
-    let padded_name = pad_text(part, name_cols, Left)
-    if i == 0 {
-      result.push(
-        padded_name +
-        " " +
-        pad_text(qty, qty_cols, Right) +
-        " " +
-        pad_text(price, price_cols, Right),
-      )
-    } else {
-      result.push(padded_name)
-    }
-  }
-  result
+  detail_lines(
+    name,
+    name_cols,
+    pad_text(qty, qty_cols, Right) + " " + pad_text(price, price_cols, Right),
+  )
 }
 
 ///|
@@ -186,30 +180,18 @@ pub fn format_row4(
     qty.contains_any(chars="\r\n") ||
     price.contains_any(chars="\r\n") {
     let lines = wrap_by_width(name, total_cols)
-    for line in format_row3(unit_price, qty, price, total_cols) {
-      lines.push(line)
-    }
+    lines.append(format_row3(unit_price, qty, price, total_cols)[:])
     return lines
   }
-  let name_lines = wrap_by_width(name, name_cols)
-  let result : Array[String] = []
-  for i, part in name_lines {
-    let padded_name = pad_text(part, name_cols, Left)
-    if i == 0 {
-      result.push(
-        padded_name +
-        " " +
-        pad_text(unit_price, unit_cols, Right) +
-        " " +
-        pad_text(qty, qty_cols, Right) +
-        " " +
-        pad_text(price, price_cols, Right),
-      )
-    } else {
-      result.push(padded_name)
-    }
-  }
-  result
+  detail_lines(
+    name,
+    name_cols,
+    pad_text(unit_price, unit_cols, Right) +
+    " " +
+    pad_text(qty, qty_cols, Right) +
+    " " +
+    pad_text(price, price_cols, Right),
+  )
 }
 
 ///|

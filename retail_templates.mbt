@@ -15,6 +15,15 @@ fn[T : @json.FromJson] decode_template(
   let json = @json.parse(raw, reject_duplicate_keys=true) catch {
     err => raise InvalidCliArg("invalid \{name} JSON: \{err}")
   }
+  // Web forms can export unset shift boundaries as null or empty strings.
+  if name == "zreport" && json is Object(fields) {
+    for key in ["shift_start", "shift_end"] {
+      match fields.get(key) {
+        Some(Null) | Some(String("")) => fields.remove(key)
+        _ => ()
+      }
+    }
+  }
   @json.from_json(json) catch {
     err => raise InvalidCliArg("invalid \{name} fields: \{err}")
   }
@@ -107,16 +116,7 @@ pub fn CliConfig::build_receipt(self : CliConfig) -> Receipt raise RetailError {
           "sale requires store_name, order_no, cashier and payment_method",
         )
       }
-      guard !order.items.is_empty() else {
-        raise InvalidRetailData("sale items cannot be empty")
-      }
-      let subtotal = retail_subtotal(order.items)
-      let discount = @bigint.BigInt::from_int(order.discount_cents)
-      guard discount >= 0N && discount <= subtotal else {
-        raise InvalidRetailData(
-          "sale discount must be between zero and the subtotal",
-        )
-      }
+      ignore(sale_totals(order.items, order.discount_cents))
       guard order.discount_cents == 0 || !order.discount_label.is_blank() else {
         raise InvalidRetailData("sale discount requires discount_label")
       }

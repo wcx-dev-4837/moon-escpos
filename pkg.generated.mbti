@@ -125,7 +125,7 @@ pub(all) struct ApparelItem {
   unit_price_cents : Int32
 }
 
-#derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct ApparelOrder {
   store_name : String
   order_no : String

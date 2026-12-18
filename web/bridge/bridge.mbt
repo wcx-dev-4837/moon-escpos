@@ -36,21 +36,17 @@ pub fn render_with_options(
   }
   // Reprints must never open a cash drawer. Filter operations before encoding
   // so a QR payload cannot be mistaken for an ESC/POS command.
-  let ops = receipt.ops.filter(fn(op) {
-    match op {
-      PulseDrawer(_, _, _) => false
-      _ => true
-    }
-  })
   let hex = @escpos.bytes_to_hex(bytes)
-  let print_hex = if ops.length() == receipt.ops.length() {
-    hex
-  } else {
+  let is_drawer = (op : @escpos.ReceiptOp) => op is PulseDrawer(_, _, _)
+  let print_hex = if receipt.ops.any(is_drawer) {
+    let ops = receipt.ops.filter(op => !is_drawer(op))
     let printable : @escpos.Receipt = { ..receipt, ops, }
     let data = printable.encode_escpos_checked() catch {
       InvalidEscposData(message) => return failure(message)
     }
     @escpos.bytes_to_hex(data)
+  } else {
+    hex
   }
   Json::object({
     "svg": Json::string(receipt.render_svg()),

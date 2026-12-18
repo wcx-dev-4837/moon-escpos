@@ -79,14 +79,8 @@ pub fn ReceiptBuilder::scale(
   width_mul : Int32,
   height_mul : Int32,
 ) -> ReceiptBuilder {
-  let w = if width_mul < 1 { 1 } else if width_mul > 2 { 2 } else { width_mul }
-  let h = if height_mul < 1 {
-    1
-  } else if height_mul > 2 {
-    2
-  } else {
-    height_mul
-  }
+  let w = width_mul.clamp(min=1, max=2)
+  let h = height_mul.clamp(min=1, max=2)
   self.push(SetScale(w, h))
 }
 
@@ -161,7 +155,7 @@ pub fn ReceiptBuilder::barcode(
   data : String,
   height~ : Int32 = 64,
 ) -> ReceiptBuilder {
-  let h = if height < 1 { 1 } else if height > 255 { 255 } else { height }
+  let h = height.clamp(min=1, max=255)
   self.push(Barcode(system, data, h))
 }
 
@@ -173,20 +167,14 @@ pub fn ReceiptBuilder::qrcode(
   module_size~ : Int32 = 6,
   ec~ : QrEcLevel = M,
 ) -> ReceiptBuilder {
-  let size = if module_size < 1 {
-    1
-  } else if module_size > 8 {
-    8
-  } else {
-    module_size
-  }
+  let size = module_size.clamp(min=1, max=8)
   self.push(QrCode(data, size, ec))
 }
 
 ///|
 /// Feed `n` blank lines (negative counts treated as 0).
 pub fn ReceiptBuilder::feed(self : ReceiptBuilder, n : Int32) -> ReceiptBuilder {
-  self.push(Feed(if n < 0 { 0 } else { n }))
+  self.push(Feed(n.max(0)))
 }
 
 ///|
@@ -206,8 +194,8 @@ pub fn ReceiptBuilder::pulse_drawer(
   on_ms~ : Int32 = 100,
   off_ms~ : Int32 = 200,
 ) -> ReceiptBuilder {
-  let on = if on_ms < 2 { 2 } else if on_ms > 510 { 510 } else { on_ms }
-  let off = if off_ms < 2 { 2 } else if off_ms > 510 { 510 } else { off_ms }
+  let on = on_ms.clamp(min=2, max=510)
+  let off = off_ms.clamp(min=2, max=510)
   self.push(PulseDrawer(pin, on, off))
 }
 
@@ -218,14 +206,8 @@ pub fn ReceiptBuilder::beep(
   count~ : Int32 = 2,
   duration_unit~ : Int32 = 2,
 ) -> ReceiptBuilder {
-  let c = if count < 1 { 1 } else if count > 9 { 9 } else { count }
-  let d = if duration_unit < 1 {
-    1
-  } else if duration_unit > 9 {
-    9
-  } else {
-    duration_unit
-  }
+  let c = count.clamp(min=1, max=9)
+  let d = duration_unit.clamp(min=1, max=9)
   self.push(Beep(c, d))
 }
 
