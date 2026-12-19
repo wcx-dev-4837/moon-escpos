@@ -1,89 +1,33 @@
 ///|
-fn clamp_int(v : Int32, lo : Int32, hi : Int32) -> Int32 {
-  if v < lo {
-    lo
-  } else if v > hi {
-    hi
-  } else {
-    v
-  }
-}
-
-///|
-/// Pure UTF-8 encoding of a string's Unicode scalar values (1..4 bytes each).
+/// Encode a string as UTF-8 without a byte order mark.
 pub fn encode_utf8(s : String) -> Bytes {
-  let buf = Buffer()
-  for c in s {
-    let cp = c.to_int()
-    if cp <= 0x7F {
-      buf.write_byte(cp.to_byte())
-    } else if cp <= 0x7FF {
-      buf.write_byte((0xC0 | (cp >> 6)).to_byte())
-      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
-    } else if cp <= 0xFFFF {
-      buf.write_byte((0xE0 | (cp >> 12)).to_byte())
-      buf.write_byte((0x80 | ((cp >> 6) & 0x3F)).to_byte())
-      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
-    } else {
-      buf.write_byte((0xF0 | (cp >> 18)).to_byte())
-      buf.write_byte((0x80 | ((cp >> 12) & 0x3F)).to_byte())
-      buf.write_byte((0x80 | ((cp >> 6) & 0x3F)).to_byte())
-      buf.write_byte((0x80 | (cp & 0x3F)).to_byte())
-    }
-  }
-  buf.to_bytes()
-}
-
-///|
-fn hex_digit(nibble : Int32) -> Char {
-  match nibble & 0xF {
-    0 => '0'
-    1 => '1'
-    2 => '2'
-    3 => '3'
-    4 => '4'
-    5 => '5'
-    6 => '6'
-    7 => '7'
-    8 => '8'
-    9 => '9'
-    10 => 'A'
-    11 => 'B'
-    12 => 'C'
-    13 => 'D'
-    14 => 'E'
-    _ => 'F'
-  }
+  @utf8.encode(s)
 }
 
 ///|
 /// Uppercase space-separated hex dump of bytes ("1B 40"); empty input yields "".
 pub fn bytes_to_hex(data : Bytes) -> String {
+  let digits = b"0123456789ABCDEF"
   let sb = StringBuilder()
   for i, b in data {
     if i > 0 {
       sb.write_char(' ')
     }
     let v = b.to_int()
-    sb.write_char(hex_digit(v >> 4))
-    sb.write_char(hex_digit(v))
+    sb.write_char(digits[v >> 4].to_char())
+    sb.write_char(digits[v & 0xF].to_char())
   }
   sb.to_string()
 }
 
 ///|
-fn write_text_line(buf : Buffer, line : String) -> Unit {
-  for b in encode_utf8(line) {
-    buf.write_byte(b)
+fn write_text_line(buf : Buffer, line : String) -> Unit raise EscposEncodeError {
+  // Text has no length prefix. DLE, ESC, FS and GS can start printer commands.
+  guard !line.contains_any(chars="\u0010\u001B\u001C\u001D") else {
+    raise InvalidEscposData("printer control character in text")
   }
+  buf.write_string_utf8(line)
   buf.write_byte(b'\x0A')
-}
-
-///|
-fn write_raw(buf : Buffer, data : Bytes) -> Unit {
-  for b in data {
-    buf.write_byte(b)
-  }
 }
 
 ///|
@@ -250,12 +194,10 @@ pub fn Receipt::encode_escpos_checked(
     match op {
       Init => {
         effective_cols = cols
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x40')
+        buf.write_bytesview(encode_init_sequence())
       }
       SetAlign(a) => {
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x61')
+        buf.write_bytesview(b"\x1B\x61")
         buf.write_byte(
           match a {
             Left => b'\x00'
@@ -265,13 +207,11 @@ pub fn Receipt::encode_escpos_checked(
         )
       }
       SetBold(on) => {
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x45')
+        buf.write_bytesview(b"\x1B\x45")
         buf.write_byte(if on { b'\x01' } else { b'\x00' })
       }
       SetUnderline(mode) => {
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x2D')
+        buf.write_bytesview(b"\x1B\x2D")
         buf.write_byte(
           match mode {
             NoUnderline => b'\x00'
@@ -281,22 +221,20 @@ pub fn Receipt::encode_escpos_checked(
         )
       }
       SetInvert(on) => {
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x42')
+        buf.write_bytesview(b"\x1D\x42")
         buf.write_byte(if on { b'\x01' } else { b'\x00' })
       }
       SetScale(w, h) => {
-        let cw = clamp_int(w, 1, 8)
-        let ch = clamp_int(h, 1, 8)
+        let cw = w.clamp(min=1, max=8)
+        let ch = h.clamp(min=1, max=8)
         effective_cols = cols / cw
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x21')
+        buf.write_bytesview(b"\x1D\x21")
         buf.write_byte((((cw - 1) << 4) | (ch - 1)).to_byte())
       }
       ResetStyle => {
         effective_cols = cols
-        write_raw(
-          buf, b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
+        buf.write_bytesview(
+          b"\x1B\x61\x00\x1B\x45\x00\x1B\x2D\x00\x1D\x42\x00\x1D\x21\x00",
         )
       }
       TextLine(_)
@@ -309,20 +247,18 @@ pub fn Receipt::encode_escpos_checked(
         }
       Barcode(sys, data, h) => {
         let payload_bytes = barcode_payload(sys, data)
-        let height = clamp_int(h, 1, 255)
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x68')
+        let height = h.clamp(min=1, max=255)
+        buf.write_bytesview(b"\x1D\x68")
         buf.write_byte(height.to_byte())
         let m = match sys {
           Ean13 => 67
           Code39 => 69
           Code128 => 73
         }
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x6B')
+        buf.write_bytesview(b"\x1D\x6B")
         buf.write_byte(m.to_byte())
         buf.write_byte(payload_bytes.length().to_byte())
-        write_raw(buf, payload_bytes)
+        buf.write_bytesview(payload_bytes)
       }
       QrCode(data, size, ec) => {
         let payload_bytes = encode_utf8(data)
@@ -332,14 +268,14 @@ pub fn Receipt::encode_escpos_checked(
             "QR data must be 1 to \{MAX_QR_BYTES} UTF-8 bytes",
           )
         }
-        let s = clamp_int(size, 1, 8)
+        let s = size.clamp(min=1, max=8)
         // Fn 165: select QR model 2
-        write_raw(buf, b"\x1D\x28\x6B\x04\x00\x31\x41\x32\x00")
+        buf.write_bytesview(b"\x1D\x28\x6B\x04\x00\x31\x41\x32\x00")
         // Fn 167: module size
-        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x43")
+        buf.write_bytesview(b"\x1D\x28\x6B\x03\x00\x31\x43")
         buf.write_byte(s.to_byte())
         // Fn 169: error correction level
-        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x45")
+        buf.write_bytesview(b"\x1D\x28\x6B\x03\x00\x31\x45")
         buf.write_byte(
           match ec {
             L => b'\x30'
@@ -350,25 +286,20 @@ pub fn Receipt::encode_escpos_checked(
         )
         // Fn 180: store data (pL pH cover cn/fn/m + payload)
         let total = payload_bytes.length() + 3
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x28')
-        buf.write_byte(b'\x6B')
-        buf.write_byte((total & 0xFF).to_byte())
-        buf.write_byte(((total >> 8) & 0xFF).to_byte())
-        write_raw(buf, b"\x31\x50\x30")
-        write_raw(buf, payload_bytes)
+        buf.write_bytesview(b"\x1D\x28\x6B")
+        buf.write_uint16_le(total.to_uint16())
+        buf.write_bytesview(b"\x31\x50\x30")
+        buf.write_bytesview(payload_bytes)
         // Fn 181: print stored symbol
-        write_raw(buf, b"\x1D\x28\x6B\x03\x00\x31\x51\x30")
+        buf.write_bytesview(b"\x1D\x28\x6B\x03\x00\x31\x51\x30")
       }
       Feed(n) =>
         if n > 0 {
-          buf.write_byte(b'\x1B')
-          buf.write_byte(b'\x64')
-          buf.write_byte(clamp_int(n, 1, 255).to_byte())
+          buf.write_bytesview(b"\x1B\x64")
+          buf.write_byte(n.clamp(min=1, max=255).to_byte())
         }
       Cut(mode) => {
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x56')
+        buf.write_bytesview(b"\x1D\x56")
         buf.write_byte(
           match mode {
             Full => b'\x00'
@@ -377,22 +308,20 @@ pub fn Receipt::encode_escpos_checked(
         )
       }
       PulseDrawer(pin, on_ms, off_ms) => {
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x70')
+        buf.write_bytesview(b"\x1B\x70")
         buf.write_byte(
           match pin {
             Pin2 => b'\x00'
             Pin5 => b'\x01'
           },
         )
-        buf.write_byte(clamp_int(on_ms / 2, 1, 255).to_byte())
-        buf.write_byte(clamp_int(off_ms / 2, 1, 255).to_byte())
+        buf.write_byte((on_ms / 2).clamp(min=1, max=255).to_byte())
+        buf.write_byte((off_ms / 2).clamp(min=1, max=255).to_byte())
       }
       Beep(count, dur) => {
-        buf.write_byte(b'\x1B')
-        buf.write_byte(b'\x42')
-        buf.write_byte(clamp_int(count, 1, 9).to_byte())
-        buf.write_byte(clamp_int(dur, 1, 9).to_byte())
+        buf.write_bytesview(b"\x1B\x42")
+        buf.write_byte(count.clamp(min=1, max=9).to_byte())
+        buf.write_byte(dur.clamp(min=1, max=9).to_byte())
       }
       RasterImage(bmp, mode) => {
         let m = match mode {
@@ -412,15 +341,11 @@ pub fn Receipt::encode_escpos_checked(
             "invalid raster dimensions or packed byte count",
           )
         }
-        buf.write_byte(b'\x1D')
-        buf.write_byte(b'\x76')
-        buf.write_byte(b'\x30')
+        buf.write_bytesview(b"\x1D\x76\x30")
         buf.write_byte(m.to_byte())
-        buf.write_byte((x & 0xFF).to_byte())
-        buf.write_byte(((x >> 8) & 0xFF).to_byte())
-        buf.write_byte((y & 0xFF).to_byte())
-        buf.write_byte(((y >> 8) & 0xFF).to_byte())
-        write_raw(buf, bmp.data)
+        buf.write_uint16_le(x.to_uint16())
+        buf.write_uint16_le(y.to_uint16())
+        buf.write_bytesview(bmp.data)
       }
     }
   }

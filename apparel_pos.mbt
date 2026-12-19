@@ -1,4 +1,11 @@
 ///|
+/// Business validation shared by sales, returns and shift settlements.
+#derive(Eq, Debug)
+pub(all) suberror RetailError {
+  InvalidRetailData(String)
+}
+
+///|
 /// One sold garment line on an apparel POS order.
 #derive(Eq, Debug, @json.ToJson, @json.FromJson)
 pub(all) struct ApparelItem {
@@ -11,7 +18,7 @@ pub(all) struct ApparelItem {
 
 ///|
 /// A complete apparel store order ready to be laid out as a receipt.
-#derive(Eq, Debug)
+#derive(Eq, Debug, @json.ToJson, @json.FromJson)
 pub(all) struct ApparelOrder {
   store_name : String
   order_no : String
@@ -36,23 +43,52 @@ fn format_amount(cents : @bigint.BigInt) -> String {
   let abs = cents.abs()
   let yuan = abs / 100N
   let frac = abs % 100N
-  let sb = StringBuilder()
-  if cents < 0N {
-    sb.write_char('-')
-  }
-  sb.write_string(yuan.to_string())
-  sb.write_char('.')
-  if frac < 10N {
-    sb.write_char('0')
-  }
-  sb.write_string(frac.to_string())
-  sb.to_string()
+  let sign = if cents < 0N { "-" } else { "" }
+  let decimals = frac.to_string().pad_start(2, '0')
+  "\{sign}\{yuan}.\{decimals}"
 }
 
 ///|
 fn ApparelItem::amount(self : ApparelItem) -> @bigint.BigInt {
   @bigint.BigInt::from_int(self.qty) *
   @bigint.BigInt::from_int(self.unit_price_cents)
+}
+
+///|
+fn retail_subtotal(
+  items : Array[ApparelItem],
+) -> @bigint.BigInt raise RetailError {
+  let mut amount = 0N
+  for item in items {
+    guard !item.sku.is_blank() && !item.name.is_blank() && !item.spec.is_blank() else {
+      raise InvalidRetailData("sku, name and spec must not be blank")
+    }
+    guard item.qty > 0 && item.unit_price_cents >= 0 else {
+      raise InvalidRetailData(
+        "\{item.sku}: expected positive qty and nonnegative unit_price_cents",
+      )
+    }
+    amount += item.amount()
+  }
+  amount
+}
+
+///|
+fn sale_totals(
+  items : Array[ApparelItem],
+  discount_cents : Int32,
+) -> (@bigint.BigInt, @bigint.BigInt) raise RetailError {
+  guard !items.is_empty() else {
+    raise InvalidRetailData("sale items cannot be empty")
+  }
+  let amount = retail_subtotal(items)
+  let discount = @bigint.BigInt::from_int(discount_cents)
+  guard discount >= 0N && discount <= amount else {
+    raise InvalidRetailData(
+      "sale discount must be between zero and the subtotal",
+    )
+  }
+  (amount, discount)
 }
 
 ///|

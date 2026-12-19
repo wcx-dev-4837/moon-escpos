@@ -277,3 +277,16 @@ test "apparel receipt end-to-end json roundtrip and renderers" {
   assert_eq(decoded.encode_escpos(), receipt.encode_escpos())
   assert_true(receipt.render_svg().length() > 0)
 }
+
+///|
+test "receipt JSON rejects ambiguous operation tags" {
+  let raw =
+    #|{"paper":{"kind":"mm58"},"ops":[{"op":"init","op":"feed","lines":3}]}
+  assert_true(
+    try receipt_from_json_string(raw) catch {
+      _ => true
+    } noraise {
+      _ => false
+    },
+  )
+}

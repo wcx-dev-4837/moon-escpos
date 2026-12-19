@@ -1,11 +1,4 @@
 ///|
-/// Business validation shared by returns and shift settlements.
-#derive(Eq, Debug)
-pub(all) suberror RetailError {
-  InvalidRetailData(String)
-}
-
-///|
 /// Quantities are positive. Return prices are refundable cents per unit
 /// after allocating any original discounts. The payment method settles the difference.
 #derive(Eq, Debug, @json.ToJson, @json.FromJson)
@@ -26,25 +19,6 @@ pub(all) struct ReturnTotals {
   exchange_cents : @bigint.BigInt
   /// Positive for payment due, negative for a refund.
   difference_cents : @bigint.BigInt
-}
-
-///|
-fn retail_subtotal(
-  items : Array[ApparelItem],
-) -> @bigint.BigInt raise RetailError {
-  let mut amount = 0N
-  for item in items {
-    guard !item.sku.is_blank() && !item.name.is_blank() && !item.spec.is_blank() else {
-      raise InvalidRetailData("sku, name and spec must not be blank")
-    }
-    guard item.qty > 0 && item.unit_price_cents >= 0 else {
-      raise InvalidRetailData(
-        "\{item.sku}: expected positive qty and nonnegative unit_price_cents",
-      )
-    }
-    amount += item.amount()
-  }
-  amount
 }
 
 ///|

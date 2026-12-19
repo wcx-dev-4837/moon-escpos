@@ -18,8 +18,8 @@ pub fn xml_escape(s : String) -> String {
 }
 
 ///|
-/// Deterministic pseudo-random bit derived from payload and module position.
-fn qr_module_on(data : String, r : Int32, c : Int32, ec : QrEcLevel) -> Bool {
+/// Compute the seed once per QR placeholder, independent of grid position.
+fn qr_seed(data : String, ec : QrEcLevel) -> Int32 {
   let mut h = match ec {
     L => 17
     M => 29
@@ -29,27 +29,23 @@ fn qr_module_on(data : String, r : Int32, c : Int32, ec : QrEcLevel) -> Bool {
   for ch in data {
     h = (h * 31 + ch.to_int()) % 1000003
   }
-  (h + r * 131 + c * 197 + r * c * 7) % 100 < 48
+  h
 }
 
 ///|
 /// Finder-pattern occupancy: Some(dark) inside a 7x7 finder, None elsewhere.
 fn qr_finder_dark(r : Int32, c : Int32, n : Int32) -> Bool? {
-  let origins : Array[(Int32, Int32)] = [(0, 0), (0, n - 7), (n - 7, 0)]
-  for origin in origins {
-    let (oy, ox) = origin
-    if r >= oy && r < oy + 7 && c >= ox && c < ox + 7 {
-      let dr = r - oy
-      let dc = c - ox
-      let ring = if dr == 0 || dr == 6 || dc == 0 || dc == 6 {
-        true
-      } else {
-        dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4
-      }
-      return Some(ring)
-    }
-  }
-  None
+  // Finder squares occupy the top two corners and the bottom left.
+  let x = c.min(n - 1 - c)
+  let y = r.min(n - 1 - r)
+  guard x < 7 && y < 7 && (r < 7 || c < 7) else { return None }
+  Some(
+    x == 0 ||
+    x == 6 ||
+    y == 0 ||
+    y == 6 ||
+    (x >= 2 && x <= 4 && y >= 2 && y <= 4),
+  )
 }
 
 ///|
@@ -135,8 +131,8 @@ pub fn render_svg(receipt : Receipt) -> String {
       SetUnderline(mode) => underline = mode
       SetInvert(on) => invert = on
       SetScale(w, h) => {
-        scale_w = clamp_int(w, 1, 8)
-        scale_h = clamp_int(h, 1, 8)
+        scale_w = w.clamp(min=1, max=8)
+        scale_h = h.clamp(min=1, max=8)
       }
       Init | ResetStyle => {
         align = Left
@@ -155,7 +151,7 @@ pub fn render_svg(receipt : Receipt) -> String {
           emit_text(line)
         }
       Barcode(sys, data, h) => {
-        let bar_h = clamp_int(h, 1, 255)
+        let bar_h = h.clamp(min=1, max=255)
         let by = y - line_h + 4
         match barcode_modules(sys, data) {
           Some(modules) => {
@@ -203,8 +199,9 @@ pub fn render_svg(receipt : Receipt) -> String {
         emit_centered("[BARCODE \{sys}: \{data}]")
       }
       QrCode(data, size, ec) => {
+        let seed = qr_seed(data, ec)
         let n = 21
-        let module_px = (clamp_int(size, 1, 8) * 2).min(inner_w / n)
+        let module_px = (size.clamp(min=1, max=8) * 2).min(inner_w / n)
         let grid_w = n * module_px
         let gx = margin + (inner_w - grid_w) / 2
         let gy = y - line_h + 4
@@ -212,7 +209,7 @@ pub fn render_svg(receipt : Receipt) -> String {
           for c in 0..<n {
             let dark = match qr_finder_dark(r, c, n) {
               Some(v) => v
-              None => qr_module_on(data, r, c, ec)
+              None => (seed + r * 131 + c * 197 + r * c * 7) % 100 < 48
             }
             if dark {
               body.write_string(
@@ -224,7 +221,7 @@ pub fn render_svg(receipt : Receipt) -> String {
         y += grid_w + 8
         emit_centered("[QR (\{ec}): \{data}]")
       }
-      Feed(n) => y += line_h * clamp_int(n, 0, 255)
+      Feed(n) => y += line_h * n.clamp(min=0, max=255)
       PulseDrawer(pin, on_ms, off_ms) => {
         let text = "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]"
         emit_caption_badge(body, text, paper_w, y - line_h + 4)

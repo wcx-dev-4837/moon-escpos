@@ -145,7 +145,7 @@ test('shift JSON with optional boundaries stays editable after save and reload',
   const check = (type, order) => JSON.parse(render(type, '58mm', JSON.stringify(order)));
   for (const shift_start of [undefined, null, '']) {
     const raw = JSON.stringify({ ...examples.zreport, shift_start, shift_end: undefined });
-    const parsed = parseImport(raw, check);
+    const parsed = parseImport(raw);
     assert.equal(parsed.template, 'zreport');
     assert.ok(!('shift_start' in parsed.order) && !('shift_end' in parsed.order));
     saveOrder(storage, { ...parsed, paper: '58mm' });
@@ -156,14 +156,13 @@ test('shift JSON with optional boundaries stays editable after save and reload',
   }
   assert.equal(listOrders(storage).length, 1);
   assert.throws(() => parseImport(JSON.stringify({ ...examples.zreport,
-    sales: [], returns: [], shift_end: undefined }), check));
+    sales: [], returns: [], shift_end: undefined })));
 });
 
 test('invalid JSON orders fail before the draft is replaced', () => {
-  const check = (type, order) => JSON.parse(render(type, '80mm', JSON.stringify(order)));
   for (const order of [{ ...examples.sale, discount_cents: 999999 },
     { ...examples.sale, items: [] }, { ...examples.return, returned_items: [] }]) {
-    assert.throws(() => parseImport(JSON.stringify(order), check));
+    assert.throws(() => parseImport(JSON.stringify(order), '80mm'));
   }
 });
 
@@ -187,4 +186,23 @@ test('history ignores JSON field order but preserves the order of items', () => 
   order.items.reverse();
   saveOrder(storage, { ...snapshot, order });
   assert.equal(listOrders(storage).length, 2);
+});
+
+test('an invalid snapshot cannot make previously saved orders unreadable', () => {
+  const storage = memory();
+  const record = { template: 'sale', paper: '58mm', order: examples.sale };
+  saveOrder(storage, record);
+  const original = listOrders(storage);
+  for (const changes of [{ paper: 'other' }, { order: { items: [] } }, { beep: 'yes' }]) {
+    assert.throws(() => saveOrder(storage, { ...record, ...changes }));
+    assert.deepEqual(listOrders(storage), original);
+  }
+});
+
+test('file imports reject duplicate quantities before JSON parsing discards them', () => {
+  for (const order of Object.values(examples)) {
+    assert.deepEqual(parseImport(JSON.stringify(order)).order, order);
+    const raw = JSON.stringify(order).replace('"qty":', '"qty":99,"qty":');
+    assert.throws(() => parseImport(raw));
+  }
 });

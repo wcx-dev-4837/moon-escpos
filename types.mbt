@@ -16,7 +16,7 @@ pub fn PaperWidth::columns(self : PaperWidth) -> Int32 {
   match self {
     Mm58 => 32
     Mm80 => 48
-    Custom(cols) => if cols < 16 { 16 } else { cols }
+    Custom(cols) => cols.max(16)
   }
 }
 
@@ -233,10 +233,7 @@ pub fn Receipt::operations(self : Receipt) -> ArrayView[ReceiptOp] {
 }
 
 ///|
-/// Encode basic ESC/POS initialization command (`ESC @` = 0x1B 0x40) for M1 skeleton verification.
+/// Encode basic ESC/POS initialization command (`ESC @` = 0x1B 0x40).
 pub fn encode_init_sequence() -> Bytes {
-  let buf = Buffer()
-  buf.write_byte(b'\x1B')
-  buf.write_byte(b'\x40')
-  buf.to_bytes()
+  b"\x1B\x40"
 }

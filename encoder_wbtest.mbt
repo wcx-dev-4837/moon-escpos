@@ -400,3 +400,25 @@ test "full apparel receipt encode" {
   expected.write_string(" 1D 28 6B 03 00 31 51 30 1B 64 03 1D 56 01")
   assert_eq(bytes_to_hex(receipt.encode_escpos()), expected.to_string())
 }
+
+///|
+test "printer control prefixes are rejected in plain text but preserved in QR data" {
+  for prefix in ["\u001B", "\u001C", "\u001D", "\u0010"] {
+    let receipt = ReceiptBuilder::new(Mm58)
+      .kv_line("ID", "A" + prefix + "B")
+      .build()
+    assert_true(
+      try receipt.encode_escpos_checked() catch {
+        _ => true
+      } noraise {
+        _ => false
+      },
+    )
+    assert_eq(receipt.encode_escpos(), b"")
+  }
+  let data = "A\u001BB"
+  let qr = ReceiptBuilder::new(Mm58).qrcode(data).build()
+  assert_true(
+    inspect_escpos(qr.encode_escpos_checked()).contains(EvQrStore(data)),
+  )
+}

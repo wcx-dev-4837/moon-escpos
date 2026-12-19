@@ -260,7 +260,7 @@ function editor() {
   refresh();
 }
 
-function validate(order) {
+function validateFields() {
   for (const node of document.querySelectorAll('#fields input')) {
     const value = node.value.trim();
     let message = '';
@@ -280,13 +280,6 @@ function validate(order) {
   }
   const empty = $('.items[data-required]:empty');
   if (empty) return empty.dataset.required + '至少需要一件商品';
-  if (template === 'sale') {
-    // The discount is a non-negative Int32, so larger totals always cover it.
-    const total = order.items.reduce((sum, item) => sum + BigInt(item.qty) * BigInt(item.unit_price_cents), 0n);
-    if (BigInt(order.discount_cents) > total) return '优惠金额不能超过商品小计';
-    if (order.discount_cents && !order.discount_label.trim()) return '请填写优惠名称';
-    if (order.ean13_code && !/^\d{12,13}$/.test(order.ean13_code)) return '条码需为 12 或 13 位数字，也可以留空';
-  }
 }
 
 function decodeHex(hex) {
@@ -295,7 +288,7 @@ function decodeHex(hex) {
 
 function refresh() {
   const data = drafts[template];
-  const error = validate(data);
+  const error = validateFields();
   try {
     output = error ? { error } : JSON.parse(renderWithOptions(template, paper, JSON.stringify(data), withLogo, beep));
   } catch (e) {
@@ -323,7 +316,9 @@ function display() {
     $('#error').textContent = ({
       'an empty shift requires shift_start and shift_end': '空班次请填写班次开始和结束时间',
       'invalid shift interval or transaction outside shift': '请检查班次起止时间，所有交易时间都应在班次内',
-      'sale discount must be between zero and the subtotal': '销售记录的优惠金额不能超过商品小计',
+      'sale discount must be between zero and the subtotal': template === 'sale' ? '优惠金额不能超过商品小计' : '销售记录的优惠金额不能超过商品小计',
+      'sale discount requires discount_label': '请填写优惠名称',
+      'EAN-13 requires 12 or 13 digits': '条码需为 12 或 13 位数字，也可以留空',
     })[output.error] || output.error;
   } else if (image) {
     $('#sheet img').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(output.svg);
@@ -564,8 +559,7 @@ $('#json-file').onchange = async event => {
   const [file] = event.target.files;
   if (!file) return;
   try {
-    const { template: matched, order: parsed } = parseImport(await file.text(), (type, order) =>
-      JSON.parse(renderWithOptions(type, paper, JSON.stringify(order), withLogo, beep)));
+    const { template: matched, order: parsed } = parseImport(await file.text(), paper);
     if (!canReplaceDraft(matched, parsed)) return;
     drafts[matched] = parsed;
     template = matched;

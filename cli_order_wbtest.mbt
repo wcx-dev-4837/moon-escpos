@@ -443,3 +443,15 @@ test "run_cli_args_result validates protocol and sale retail invariants on all f
     assert_true(run_cli_args_result(args[:]) is Err(_))
   }
 }
+
+///|
+test "sales reject duplicate fields in the order and its items" {
+  let raw = order_to_json(default_demo_order()).stringify()
+  for field in ["discount_cents", "qty"] {
+    let duplicate = raw.replace(
+      old="\"\{field}\":",
+      new="\"\{field}\":1,\"\{field}\":",
+    )
+    assert_true(run_cli_args_result(["--order-json", duplicate][:]) is Err(_))
+  }
+}

@@ -62,17 +62,17 @@ fn shift_time(raw : String) -> String raise RetailError {
     s[16:17] == ":" else {
     raise invalid
   }
-  guard parse_decimal_digits(s[:4].to_owned()) is Some(year) &&
+  guard parse_decimal_digits(s[:4]) is Some(year) &&
     year > 0 &&
-    parse_decimal_digits(s[5:7].to_owned()) is Some(month) &&
+    parse_decimal_digits(s[5:7]) is Some(month) &&
     month >= 1 &&
     month <= 12 &&
-    parse_decimal_digits(s[8:10].to_owned()) is Some(day) &&
-    parse_decimal_digits(s[11:13].to_owned()) is Some(hour) &&
+    parse_decimal_digits(s[8:10]) is Some(day) &&
+    parse_decimal_digits(s[11:13]) is Some(hour) &&
     hour < 24 &&
-    parse_decimal_digits(s[14:16].to_owned()) is Some(minute) &&
+    parse_decimal_digits(s[14:16]) is Some(minute) &&
     minute < 60 &&
-    parse_decimal_digits(s[17:].to_owned()) is Some(second) &&
+    parse_decimal_digits(s[17:]) is Some(second) &&
     second < 60 else {
     raise invalid
   }
@@ -137,16 +137,7 @@ pub fn ShiftSettlementReport::totals(
   let mut returned = 0N
   let mut exchanged = 0N
   for sale in self.sales {
-    guard !sale.items.is_empty() else {
-      raise InvalidRetailData("sale items cannot be empty")
-    }
-    let amount = retail_subtotal(sale.items)
-    let discount = @bigint.BigInt::from_int(sale.discount_cents)
-    guard discount >= 0N && discount <= amount else {
-      raise InvalidRetailData(
-        "sale discount must be between zero and the subtotal",
-      )
-    }
+    let (amount, discount) = sale_totals(sale.items, sale.discount_cents)
     gross += amount
     discounts += discount
     record(sale.time, sale.payment_method, amount - discount)
