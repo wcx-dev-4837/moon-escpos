@@ -1,6 +1,7 @@
 import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
-import { addProduct, cents } from './catalog.mjs';
+import { addProduct, cents, scanProduct } from './catalog.mjs';
+import { setupReconcile } from './reconcile-ui.mjs';
 import { setupBackup } from './backup-ui.mjs';
 import { openCatalog } from './catalog-ui.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
@@ -130,18 +131,40 @@ function items(parent, data, key, title, allowEmpty = false) {
     row.querySelector('input').select();
     refresh();
   }, true));
-  const choose = () => openCatalog(title, product => {
+  function pick(product, scroll = true) {
     const item = addProduct(rows, product);
     const index = rows.indexOf(item);
     const row = list.children[index] || addRow(item);
     row.querySelector('.quantity input').value = item.qty;
-    row.scrollIntoView({ block: 'nearest' });
+    if (scroll) row.scrollIntoView({ block: 'nearest' });
     refresh();
     notify('已加入「' + title + '」 · ' + item.name + ' × ' + item.qty);
-  });
+  }
+  const choose = () => openCatalog(title, pick);
   if (template === 'sale') $('#catalog-open').onclick = choose;
   const heading = block.querySelector('h2');
   heading.insertBefore(button('box', '从库选品', choose, true), heading.lastChild);
+  const scanner = element('form', 'scanner');
+  const code = element('input');
+  code.setAttribute('aria-label', title + '扫码');
+  code.placeholder = '扫描条码或输入商品编号，回车加入';
+  code.autocomplete = 'off';
+  code.enterKeyHint = 'go';
+  const submit = element('button', '', '加入');
+  submit.setAttribute('aria-label', '扫码加入' + title);
+  scanner.append(icon('scan'), code, submit);
+  scanner.onsubmit = event => {
+    event.preventDefault();
+    try {
+      pick(scanProduct(localStorage, code.value), false);
+      code.value = '';
+    } catch (e) {
+      notify(e instanceof DOMException ? '无法访问商品库，请检查浏览器存储权限' : e.message, true);
+    }
+    code.focus();
+    code.select();
+  };
+  block.append(scanner);
   const labels = ['商品名称', '颜色 / 尺码', '数量', '单价 (¥)'];
   const head = element('div', 'item head');
   for (const title of labels) head.append(element('span', '', title));
@@ -578,4 +601,15 @@ $('#scale').onclick = () => resize(100 - zoom);
 $('#svg-download').onclick = () => download('svg');
 $('#bin-download').onclick = () => download('bin');
 setupBackup(notify, downloadFile);
+setupReconcile(downloadFile, order => {
+  if (!canReplaceDraft('zreport', order)) return false;
+  drafts.zreport = order;
+  template = 'zreport';
+  syncControls();
+  editor();
+  $('#editor').scrollTop = 0;
+  historyDialog.close();
+  notify('已生成日结草稿，请核对记录再保存或打印');
+  return true;
+});
 editor();

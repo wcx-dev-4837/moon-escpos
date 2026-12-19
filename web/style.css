@@ -316,3 +316,40 @@ h2 .box { color: var(--accent); font-weight: 600 }
 #backup-dialog .warning, #backup-dialog #backup-error { color: #a53928 }
 #backup-apply { width: 100%; margin-top: 12px }
 #backup-apply.danger { background: #b33928; border-color: #b33928 }
+
+.scanner { display: flex; gap: 8px; position: relative; margin-bottom: 14px }
+.scanner .icon { position: absolute; top: 10px; left: 10px; color: var(--muted); pointer-events: none }
+.scanner input { padding-left: 34px; font-size: 13px }
+.scanner button { color: var(--accent); background: #f4f7ff; padding: 0 12px }
+@media (max-width: 420px) {
+  .scanner input { font-size: 12px; padding: 0 7px }
+  .scanner .icon { display: none }
+}
+
+.history-tools, .settle-caption, .settle-actions, #settle-summary > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.history-tools { margin-bottom: 12px }
+.history-tools p { margin: 0 }
+#settle-open, #settle-toggle { color: var(--accent) }
+#settle-dialog { width: min(545px, 94vw); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+#settle-dialog p { font-size: 13px; margin: 10px 0 16px }
+.settle-filters { display: grid; grid-template-columns: 145px minmax(0, 1fr); gap: 10px }
+.settle-filters select { display: block; width: 100%; margin-top: 4px; padding: 0 6px; height: 37px; background: white; color: #182237; font: inherit; border-radius: 7px; border: 1px solid var(--line) }
+.settle-caption { margin: 12px 0 4px }
+#settle-rows { max-height: 28dvh; overflow: auto; border-top: 1px solid var(--line) }
+#settle-rows label { display: grid; align-items: center; grid-template-columns: 18px 1fr minmax(0,auto); gap: 10px; padding: 10px 2px; cursor: pointer; border-bottom: 1px solid var(--line) }
+#settle-rows input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent) }
+#settle-rows small { display: block; color: var(--muted); margin-top: 3px; font-size: 12px }
+#settle-rows strong, #settle-rows b { color: #182237; font-weight: 600 }
+#settle-rows b { text-align: right }
+#settle-summary { padding: 12px 14px; margin-top: 14px; background: #f1f5ff; border-radius: 10px }
+#settle-net { color: var(--accent); font-size: 20px }
+#settle-summary #settle-channels { flex-wrap: wrap; justify-content: flex-start; gap: 4px 15px; font-size: 13px; color: #536077; margin-top: 5px }
+#settle-error { color: #a53928 }
+.settle-actions { margin-top: 18px; justify-content: flex-end }
+@media (max-width: 480px) {
+  .settle-filters { grid-template-columns: 118px minmax(0, 1fr) }
+  .settle-actions button { flex: 1; padding: 0 6px }
+  .history-tools { font-size: 13px }
+}

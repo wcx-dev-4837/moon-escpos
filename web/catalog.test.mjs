@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listProducts, saveProduct, deleteProduct, addProduct, seedDemoProducts } from '../_build/site/catalog.mjs';
+import { scanProduct, listProducts, saveProduct, deleteProduct, addProduct, seedDemoProducts } from '../_build/site/catalog.mjs';
 import { render } from '../_build/site/bridge.mjs';
 import examples from '../_build/site/examples.mjs';
 import { validateOrderData } from '../_build/site/history.mjs';
@@ -105,4 +105,26 @@ test('seedDemoProducts populates searchable apparel variants only when catalog i
   assert.match(JSON.parse(render('sale', '58mm', JSON.stringify(sale))).text, /259\.00/);
   assert.throws(() => seedDemoProducts(storage), /已有商品/);
   assert.equal(listProducts(storage).length, 6);
+});
+
+test('scanner matches complete barcodes and case-insensitive SKUs, preserving leading zeros', () => {
+  const storage = memory();
+  const p = saveProduct(storage, form);
+  const lines = [];
+  for (const code of ['0012345678905', ' jk-7 ']) {
+    addProduct(lines, scanProduct(storage, code));
+  }
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].qty, 2);
+  assert.deepEqual(listProducts(storage), [p]);
+  for (const value of ['12345678905', '牛仔外套', '', 'JK-']) {
+    assert.throws(() => scanProduct(storage, value), /条码/);
+  }
+});
+
+test('a barcode shared with another product SKU needs manual selection', () => {
+  const storage = memory();
+  saveProduct(storage, form);
+  saveProduct(storage, { ...form, sku: form.barcode, barcode: '' });
+  assert.throws(() => scanProduct(storage, form.barcode), /从库选品/);
 });
