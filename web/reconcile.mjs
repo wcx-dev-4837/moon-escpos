@@ -88,10 +88,10 @@ function quote(value) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-export function csv({ order, rows }) {
-  const lines = ['保存时间（本地）,门店,收银员,类型,单号,原单号,支付方式,销售额（元）,优惠（元）,退回（元）,换入（元）,净额（元）'];
+export function csv({ order, rows }, timestamp = '保存时间（本地）') {
+  const lines = [timestamp + ',门店,收银员,类型,单号,原单号,支付方式,销售额（元）,优惠（元）,退回（元）,换入（元）,净额（元）'];
   for (const row of rows) {
-    const text = [row.time, order.store_name, order.cashier, row.sale ? '销售' : '退换货',
+    const text = [row.time, row.store ?? order.store_name, row.cashier ?? order.cashier, row.sale ? '销售' : '退换货',
       row.number, row.original, row.method];
     const amounts = [row.gross, row.discount, row.returned, row.exchanged, row.net];
     lines.push([...text.map(quote), ...amounts.map(money)].join(','));

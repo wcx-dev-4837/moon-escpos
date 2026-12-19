@@ -1,8 +1,10 @@
 import { exportBackup, previewRestore } from './backup.mjs';
+import { members, transactions } from './store.mjs';
+import { exclusive } from './storage.mjs';
 import { listProducts } from './catalog.mjs';
 import { listOrders, orderLimit } from './history.mjs';
 
-const labels = { products: '商品库', orders: '历史订单' };
+const labels = { products: '商品库', orders: '历史订单', members: '会员', transactions: '成交流水' };
 const field = name => document.getElementById('backup-' + name);
 
 function count(list, unit) {
@@ -75,7 +77,8 @@ export function setupBackup(notify, downloadFile) {
   field('open').onclick = () => {
     reset();
     field('scope').value = 'all';
-    field('count').textContent = '商品库 ' + count(listProducts, ' 款') + '　历史订单 ' + count(listOrders, ' 条');
+    field('count').textContent = ['商品 ' + count(listProducts, ' 款'), '历史 ' + count(listOrders, ' 条'),
+      '会员 ' + count(members, ' 位'), '成交 ' + count(transactions, ' 笔')].join('　');
     dialog.showModal();
   };
   dialog.onclose = () => {
@@ -117,12 +120,19 @@ export function setupBackup(notify, downloadFile) {
   for (const button of field('mode').children) {
     button.onclick = () => preview(button.dataset.mode);
   }
-  field('apply').onclick = () => {
+  field('apply').onclick = async () => {
     if (!plan?.changed) return;
-    const targets = Object.keys(labels).filter(k => plan[k]).map(k => labels[k]).join('和');
+    const targets = Object.keys(labels).filter(k => plan[k]).map(k => labels[k]).join('、');
     if (plan.mode === 'replace' && !confirm('确认用备份替换本机的' + targets + '？此操作无法撤销。')) return;
     try {
-      plan.apply();
+      const confirmed = plan;
+      field('apply').disabled = true;
+      const applied = await exclusive(() => {
+        if (!dialog.open || plan !== confirmed) return false;
+        confirmed.apply();
+        return true;
+      });
+      if (!applied) return;
       dialog.close();
       notify('已恢复' + targets + '，当前草稿保持不变');
     } catch (e) {

@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as api from '../_build/site/store.mjs';
+import { addProduct, saveProduct, listProducts } from '../_build/site/catalog.mjs';
+import { listOrders, saveOrder, deleteOrder } from '../_build/site/history.mjs';
+import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import examples from '../_build/site/examples.mjs';
+
+const form = { sku: 'Ts-M', name: '白衫', color: '白', size: 'M', barcode: '', stock: '5', price: '12.34' };
+const person = { code: '001', name: '小明', phone: '13800138000' };
+const day = new Date(2026, 5, 2, 12).getTime();
+
+function memory() {
+  const data = new Map();
+  return { getItem: key => data.get(key) ?? null, setItem: (k,v) => data.set(k,v),
+    removeItem: key => data.delete(key), dump: () => Object.fromEntries(data) };
+}
+
+function shop() {
+  const db = memory();
+  const items = [];
+  addProduct(items, saveProduct(db, form));
+  saveProduct(db, { ...form, sku: 'XL', size: 'XL', stock: '2' });
+  const sale = { template: 'sale', paper: '58mm', order: {
+    ...examples.sale, items, discount_cents: 100, order_no: 'S1',
+  } };
+  const refund = { template: 'return', paper: '80mm', order: { ...examples.return,
+    original_order_no: 'S1', returned_items: structuredClone(items), exchange_items: [],
+  } };
+  return { db, sale, refund };
+}
+const stocks = db => listProducts(db).map(p => p.stock);
+const checkout = (db, record, id = '', time = day) => api.previewCheckout(db, record).apply(id, time);
+
+test('only confirmed sales decrement stock, grouping repeated SKUs even across paper sizes', () => {
+  const { db, sale } = shop();
+  sale.order.items.push({ ...sale.order.items[0], sku: 'ts-m', qty: 2 });
+  saveOrder(db, sale);
+  const before = db.dump();
+  const plan = api.previewCheckout(db, sale);
+  assert.deepEqual(db.dump(), before);
+  assert.deepEqual(plan.changes, [{ sku: 'Ts-M', before: 5, after: 2 }]);
+  plan.apply();
+  assert.deepEqual(stocks(db), [2, 2]);
+  assert.throws(() => plan.apply());
+  saveOrder(db, { ...sale, paper: '80mm' });
+  for (const row of listOrders(db)) deleteOrder(db, row.id);
+  assert.throws(() => checkout(db, { ...sale, paper: '80mm' }), /已成交/);
+  assert.equal(api.transactions(db).length, 1);
+  assert.deepEqual(stocks(db), [2, 2]);
+});
+
+test('insufficient inventory, invalid receipts and shift reports leave all collections untouched', () => {
+  const { db, sale } = shop();
+  const before = db.dump();
+  sale.order.items[0].qty = 6;
+  assert.throws(() => checkout(db, sale), /库存不足/);
+  sale.order.items[0].qty = 0;
+  assert.throws(() => checkout(db, sale));
+  assert.throws(() => checkout(db, { template: 'zreport', order: examples.zreport, paper: '58mm' }));
+  assert.deepEqual(db.dump(), before);
+});
+
+test('unknown and untracked SKUs are disclosed without inventing inventory', () => {
+  const { db, sale } = shop();
+  saveProduct(db, { ...form, sku: 'manual', stock: '' });
+  sale.order.items.push({ ...sale.order.items[0], sku: 'manual' }, { ...sale.order.items[0], sku: 'other' });
+  const plan = api.previewCheckout(db, sale);
+  assert.deepEqual(plan.skipped, ['manual', 'other']);
+  plan.apply();
+  assert.deepEqual(stocks(db), [null, 2, 4]);
+  assert.equal(listOrders(db).length, 1);
+});
+
+test('an exchange restocks sold units and deducts replacements, and prevents over-return', () => {
+  const { db, sale, refund } = shop();
+  checkout(db, sale);
+  addProduct(refund.order.exchange_items, listProducts(db)[0]);
+  checkout(db, refund);
+  assert.deepEqual(stocks(db), [1, 5]);
+  refund.order.order_no = 'RT2';
+  assert.throws(() => checkout(db, refund), /可退/);
+  assert.deepEqual(stocks(db), [1, 5]);
+});
+
+test('a changed catalog invalidates preview and failed multi-key commits roll back', () => {
+  const { db, sale } = shop();
+  const plan = api.previewCheckout(db, sale);
+  saveProduct(db, { ...form, sku: 'new' });
+  assert.throws(() => plan.apply(), /变化/);
+  const before = db.dump();
+  const set = db.setItem;
+  let n = 0;
+  db.setItem = (key, value) => { if (++n === 3) throw Error('quota'); set(key, value); };
+  assert.throws(() => checkout(db, sale), /写入/);
+  assert.deepEqual(db.dump(), before);
+});
+
+test('member codes and phones are unique, search preserves zeros, edits keep an immutable identity', () => {
+  const db = memory();
+  const m = api.saveMember(db, person);
+  assert.equal(api.members(db, '001')[0].id, m.id);
+  assert.equal(api.members(db, '小明').length, 1);
+  assert.throws(() => api.saveMember(db, { ...person, phone: '' }), /会员号/);
+  assert.throws(() => api.saveMember(db, { ...person, code: 'abc' }), /手机/);
+  assert.throws(() => api.saveMember(db, { ...person, code: 'abc', phone: 'X' }));
+  const updated = api.saveMember(db, { ...person, name: '小红', code: 'A7' }, m);
+  assert.equal(updated.id, m.id);
+  assert.throws(() => api.deleteMember(db, m), /变化/);
+  assert.throws(() => api.saveMember(db, { ...person, code: 'a7', phone: '' }), /会员号/);
+  api.deleteMember(db, updated);
+  assert.equal(api.members(db).length, 0);
+});
+
+test('linked returns inherit membership and deletion keeps anonymous turnover without reassigning it', () => {
+  const { db, sale, refund } = shop();
+  const m = api.saveMember(db, person);
+  const second = api.saveMember(db, { code: '2', name: '乙', phone: '' });
+  checkout(db, sale, m.id);
+  assert.throws(() => checkout(db, refund, second.id), /会员/);
+  checkout(db, refund);
+  assert.equal(api.report(api.transactions(db), { memberId: m.id }).net, -100n);
+  api.deleteMember(db, m);
+  const another = api.saveMember(db, person);
+  assert.equal(api.report(api.transactions(db), { memberId: another.id }).net, 0n);
+  assert.equal(api.transactions(db).length, 2);
+  assert.ok(!JSON.stringify(api.transactions(db)).includes(person.phone));
+  assert.ok(!JSON.stringify(listOrders(db)).includes(m.id));
+});
+
+test('sales report filters by inclusive local day, store and cashier, nets discounts and returns', () => {
+  const { db, sale, refund } = shop();
+  checkout(db, sale);
+  checkout(db, refund, '', day + 86400000);
+  sale.order.store_name = '二店';
+  sale.order.cashier = '乙';
+  checkout(db, sale);
+  const rows = api.transactions(db);
+  const result = api.report(rows);
+  assert.equal(result.gross, 2468n);
+  assert.equal(result.discount, 200n);
+  assert.equal(result.returned, 1234n);
+  assert.equal(result.net, 1034n);
+  assert.equal(result.sales, 2);
+  assert.equal(result.returns, 1);
+  assert.equal(result.channels.get('微信支付'), 1034n);
+  assert.equal(result.days.get('2026-06-02'), 2268n);
+  assert.equal(result.products[0].units, 1n);
+  assert.equal(api.report(rows, { from: '2026-06-02', to: '2026-06-02' }).net, 2268n);
+  assert.equal(api.report(rows, { store: '月光服饰' }).net, -100n);
+  assert.equal(api.report(rows, { cashier: '乙' }).net, 1134n);
+  assert.throws(() => api.report(rows, { from: '2026-06-03', to: '2026-06-01' }));
+  assert.equal(api.reportCsv(result).trimEnd().split('\r\n').length, 4);
+  assert.match(api.reportCsv(result), /二店/);
+});
+
+test('full backup migrates members, sales and their exact stock without reapplying movements', () => {
+  const { db, sale } = shop();
+  checkout(db, sale, api.saveMember(db, person).id);
+  const raw = exportBackup(db);
+  const dest = memory();
+  previewRestore(dest, raw).apply();
+  assert.deepEqual(api.members(dest), api.members(db));
+  assert.deepEqual(api.transactions(dest), api.transactions(db));
+  assert.deepEqual(stocks(dest), [2, 4]);
+  assert.equal(previewRestore(dest, raw).changed, false);
+  assert.throws(() => checkout(dest, sale), /已成交/);
+  const file = JSON.parse(raw);
+  assert.equal(file.version, 2);
+  file.transactions.push(file.transactions[0]);
+  assert.throws(() => previewRestore(dest, JSON.stringify(file), 'replace'));
+  assert.throws(() => previewRestore(shop().db, raw), /替换/);
+  assert.ok(!exportBackup(db, 'orders').includes(person.phone));
+});
+
+test('member edits invalidate a pending checkout, and other tabs cannot confirm the same sale', () => {
+  const { db, sale } = shop();
+  const member = api.saveMember(db, person);
+  const pending = api.previewCheckout(db, sale);
+  api.deleteMember(db, member);
+  assert.throws(() => pending.apply(member.id), /变化/);
+  const second = api.previewCheckout(db, sale);
+  checkout(db, sale);
+  assert.throws(() => second.apply(), /变化/);
+  assert.deepEqual(stocks(db), [2, 4]);
+  assert.equal(api.transactions(db).length, 1);
+});
+
+test('confirmed sales outlive history eviction and retain their original amounts', () => {
+  const { db, sale } = shop();
+  sale.order.items[0].sku = 'manual';
+  for (let i = 1; i <= 101; i++) {
+    sale.order.order_no = 'S' + i;
+    checkout(db, sale);
+  }
+  sale.order.order_no = 'S1';
+  assert.equal(listOrders(db).length, 100);
+  assert.equal(api.report(api.transactions(db)).net, 114534n);
+  assert.throws(() => checkout(db, sale), /已成交/);
+});
+
+test('a backup with impossible inventory movements cannot replace valid records', () => {
+  const { db, sale } = shop();
+  checkout(db, sale);
+  const file = JSON.parse(exportBackup(db));
+  file.transactions[0].changes[0].after = 7;
+  const before = db.dump();
+  assert.throws(() => previewRestore(db, JSON.stringify(file), 'replace'), /库存/);
+  assert.deepEqual(db.dump(), before);
+});
+
+test('mutating preview fields cannot change the confirmed member or recorded inventory movement', () => {
+  const { db, sale } = shop();
+  const m = api.saveMember(db, person);
+  const plan = api.previewCheckout(db, sale);
+  plan.changes[0].after = 17;
+  plan.customers.length = 0;
+  plan.apply(m.id);
+  assert.equal(api.transactions(db)[0].changes[0].after, 4);
+  assert.equal(api.transactions(db)[0].memberId, m.id);
+});

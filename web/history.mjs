@@ -14,7 +14,7 @@ const arrayShapes = {
   returns: { time: '', payment_method: '', returned_items: [itemShape], exchange_items: [itemShape] },
 };
 
-function createId() {
+export function createId() {
   return globalThis.crypto?.randomUUID?.() ??
     Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
@@ -69,7 +69,10 @@ export function validRecord(record) {
 }
 
 export function listOrders(storage) {
-  const raw = storage.getItem(key);
+  return parseOrders(storage.getItem(key));
+}
+
+function parseOrders(raw) {
   let records;
   try {
     records = JSON.parse(raw ?? '[]');
@@ -96,12 +99,17 @@ export function sameSnapshot(a, b) {
     sameOrder(a.order, b.order);
 }
 
-export function saveOrder(storage, snapshot) {
-  const previous = listOrders(storage);
+export function prepareOrder(raw, snapshot) {
+  const previous = parseOrders(raw);
   const entry = { ...snapshot, id: createId(), savedAt: Date.now() };
   if (!validRecord(entry)) throw new Error('订单格式异常，无法保存');
   const others = previous.filter(record => !sameSnapshot(record, entry));
-  storage.setItem(key, JSON.stringify([entry, ...others].slice(0, limit)));
+  return { entry, nextHistory: JSON.stringify([entry, ...others].slice(0, limit)) };
+}
+
+export function saveOrder(storage, snapshot) {
+  const { nextHistory } = prepareOrder(storage.getItem(key), snapshot);
+  storage.setItem(key, nextHistory);
 }
 
 export function deleteOrder(storage, id) {

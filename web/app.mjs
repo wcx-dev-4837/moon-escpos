@@ -1,6 +1,8 @@
 import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
 import { addProduct, cents, scanProduct } from './catalog.mjs';
+import { setupStore } from './store-ui.mjs';
+import { exclusive } from './storage.mjs';
 import { setupReconcile } from './reconcile-ui.mjs';
 import { setupBackup } from './backup-ui.mjs';
 import { openCatalog } from './catalog-ui.mjs';
@@ -396,9 +398,9 @@ function snapshot() {
   return { template, paper, withLogo, beep, order: structuredClone(drafts[template]) };
 }
 
-function store(record, prefix = '') {
+async function store(record, prefix = '') {
   try {
-    saveOrder(localStorage, record);
+    await exclusive(() => saveOrder(localStorage, record));
     notify(prefix + '已保存到历史订单');
   } catch {
     notify(prefix + '订单未保存，请检查浏览器存储权限或剩余空间', true);
@@ -455,10 +457,10 @@ function showRecords() {
         [new Date(record.savedAt).toLocaleString('zh-CN'), order.cashier, record.paper].join(' · ')));
     const open = element('button', '', '打开');
     open.onclick = () => restore(record);
-    const remove = button('bin', '删除订单', () => {
-      if (!confirm('删除「' + title + '」的这份历史记录？')) return;
+    const remove = button('bin', '删除订单', async () => {
+      if (!confirm('删除「' + title + '」的这份历史记录？已成交流水和库存不受影响。')) return;
       try {
-        deleteOrder(localStorage, record.id);
+        await exclusive(() => deleteOrder(localStorage, record.id));
         showRecords();
       } catch {
         alert('未能删除订单，请检查浏览器存储权限');
@@ -472,6 +474,8 @@ function showRecords() {
 
 function updateActions() {
   $('#save').disabled = !bytes;
+  $('#checkout-open').hidden = template === 'zreport';
+  $('#checkout-open').disabled = !bytes || !!job;
   $('#json-export').disabled = !bytes;
   $('#print').disabled = connecting || !!job || (!!printer && !bytes);
   $('#print span').textContent = connecting ? '连接中…' : job ? '发送中…' : printer ? '打印小票' : '连接打印机';
@@ -527,7 +531,7 @@ async function print() {
   updateActions();
   try {
     await sendJob(printer, data, job.signal);
-    store(record, '已发送 ' + data.length + ' 字节，');
+    await store(record, '已发送 ' + data.length + ' 字节，');
   } catch {
     disconnect();
     notify('发送中断，可能已部分打印。请核对出纸后再重新连接。', true);
@@ -600,6 +604,7 @@ $('#in').onclick = () => resize(10);
 $('#scale').onclick = () => resize(100 - zoom);
 $('#svg-download').onclick = () => download('svg');
 $('#bin-download').onclick = () => download('bin');
+setupStore(snapshot, notify, downloadFile);
 setupBackup(notify, downloadFile);
 setupReconcile(downloadFile, order => {
   if (!canReplaceDraft('zreport', order)) return false;
