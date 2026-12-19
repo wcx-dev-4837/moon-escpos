@@ -353,3 +353,58 @@ h2 .box { color: var(--accent); font-weight: 600 }
   .settle-actions button { flex: 1; padding: 0 6px }
   .history-tools { font-size: 13px }
 }
+
+.store-tools, .store-actions, .store-pair, .store-total { display: flex; align-items: center; gap: 10px }
+.store-tools { margin-top: 12px }
+.store-tools button { flex: 1; padding: 0 8px; font-size: 13px }
+.store-dialog { width: min(500px, 94vw); font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+.store-dialog p { margin: 12px 0; font-size: 13px }
+.store-dialog h3 { margin: 18px 0 4px; font-size: 14px }
+.store-dialog small { display: block; font-size: 12px; color: var(--muted) }
+.store-dialog label { display: block; min-width: 0 }
+.store-dialog select { display: block; width: 100%; min-width: 0; height: 39px; border: 1px solid var(--line); border-radius: 7px; padding: 0 7px; background: white; color: #19243b; font: inherit }
+.store-dialog label input, .store-dialog select { margin-top: 5px }
+.store-dialog [role=alert], .store-dialog .store-warning { color: #a53928 }
+.store-actions { justify-content: flex-end; margin-top: 16px }
+.store-pair, .store-total { justify-content: space-between }
+.store-pair { font-size: 13px; padding: 8px 0 }
+.store-pair strong { text-align: right }
+.store-total { padding: 16px; background: #eef3ff; border-radius: 12px; margin: 16px 0; font-weight: 600 }
+.store-total small { margin-top: 3px; font-weight: 400 }
+.store-total strong { font-size: 24px; color: var(--accent); text-align: right }
+#checkout-stock, #member-rows, #report-results { max-height: 33dvh; overflow: auto; overscroll-behavior: contain }
+#checkout-stock .store-pair, #report-results details, #member-rows article { border-bottom: 1px solid var(--line) }
+#member-form label + label { margin-top: 14px }
+#member-rows { max-height: 52dvh }
+#member-rows article { padding: 6px 2px 12px }
+#member-rows .store-pair { color: #182237; font-size: 15px; font-weight: 600 }
+#member-rows .store-actions { gap: 16px; margin-top: 4px }
+#member-rows button:first-child { margin-right: auto; color: var(--accent) }
+#member-rows button:last-child { color: #a53928 }
+#report-dialog { width: min(650px, 94vw) }
+.report-filters, #report-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px }
+.report-filters input { padding: 0 5px; font-size: 13px }
+#report-metrics { margin-bottom: 16px }
+#report-metrics .store-pair { display: block; padding: 0 6px; color: var(--muted) }
+#report-metrics strong { display: block; text-align: left; color: #182237; margin-top: 2px; font-size: 15px }
+#report-results { margin: 10px 0; min-height: 82px; padding: 0 4px }
+.report-bar { height: 6px; margin-bottom: 6px; background: #f0f3f8; border-radius: 4px }
+.report-bar div { background: var(--accent); border-radius: inherit; height: 100% }
+.report-bar .negative { background: #c24a34 }
+#report-results details { margin: 0; padding: 8px 0; border-radius: 0 }
+#report-results summary { font-size: 13px }
+@media (max-width: 610px) {
+  .report-filters, #report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #report-dialog { max-height: 93dvh }
+  #report-dialog h2 { margin-bottom: 10px }
+  #report-dialog p, #report-dialog .store-total { margin: 8px 0 }
+  #report-dialog .store-actions { margin-top: 8px }
+  #report-results { min-height: 54px; margin: 6px 0 }
+  #report-metrics { margin-bottom: 10px; gap: 5px }
+  #report-views button { padding: 0 2px; font-size: 12px }
+  .store-tools { gap: 6px }
+  .store-tools button { gap: 3px; padding: 0 2px; font-size: 12px }
+  .store-actions button { padding: 0 10px }
+  .store-total { padding: 12px }
+  .store-total strong { font-size: 20px }
+}

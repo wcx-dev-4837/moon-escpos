@@ -1,3 +1,4 @@
+import { exclusive } from './storage.mjs';
 import { listProducts, saveProduct, deleteProduct, seedDemoProducts } from './catalog.mjs';
 
 const dialog = document.querySelector('#catalog-dialog');
@@ -39,9 +40,9 @@ function text(tag, value) {
 function action(label, style, fn) {
   const button = text('button', label);
   button.className = style;
-  button.onclick = () => {
+  button.onclick = async () => {
     try {
-      fn();
+      await fn();
     } catch (e) {
       report(e);
     }
@@ -62,9 +63,9 @@ function productRow(product) {
   const actions = document.createElement('div');
   actions.className = 'product-actions';
   actions.append(action('编辑', 'quiet', () => edit(product)),
-    action('删除商品', 'quiet bin', () => {
+    action('删除商品', 'quiet bin', async () => {
       if (!confirm('从商品库删除「' + product.name + ' · ' + product.sku + '」？已开订单会保留。')) return;
-      deleteProduct(localStorage, product);
+      await exclusive(() => deleteProduct(localStorage, product));
       display();
     }));
   if (pick) actions.append(action('加入', 'pick', () => {
@@ -90,8 +91,8 @@ function display() {
         ? '没有匹配的商品，请换个关键词。'
         : '还没有商品，点击「新增商品」录入，或载入示例商品体验选品开单。'));
       if (!searching) {
-        empty.append(action('载入示例商品', 'seed', () => {
-          seedDemoProducts(localStorage);
+        empty.append(action('载入示例商品', 'seed', async () => {
+          await exclusive(() => seedDemoProducts(localStorage));
           display();
           search.focus();
         }));
@@ -124,10 +125,12 @@ export function openCatalog(target = '', onPick = null) {
 $('#product-new').onclick = () => edit(null);
 $('#product-cancel').onclick = showList;
 search.oninput = display;
-form.onsubmit = event => {
+form.onsubmit = async event => {
   event.preventDefault();
   try {
-    saveProduct(localStorage, Object.fromEntries(new FormData(form)), editing);
+    const original = editing;
+    const data = Object.fromEntries(new FormData(form));
+    await exclusive(() => saveProduct(localStorage, data, original));
     search.value = '';
     showList();
     products.scrollTop = 0;

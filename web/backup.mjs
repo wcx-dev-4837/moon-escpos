@@ -1,10 +1,11 @@
+import { members, transactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
+import { commit } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
 
 const format = 'moon-escpos.backup';
-const version = 1;
-const keys = { products: productKey, orders: orderKey };
+const keys = { products: productKey, orders: orderKey, members: memberKey, transactions: transactionKey };
 const productFields = ['sku', 'name', 'color', 'size', 'stock', 'barcode', 'unit_price_cents'];
 const orderFields = ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order'];
 const only = (object, fields) => Object.keys(object).every(k => fields.includes(k));
@@ -17,6 +18,8 @@ function checkCollection(type, rows) {
     if (rows.some(row => !only(row, productFields))) throw new Error('备份中包含未知商品字段');
     return;
   }
+  if (type === 'members') return checkMembers(rows);
+  if (type === 'transactions') return checkTransactions(rows, true);
   if (rows.length > orderLimit) throw new Error('备份超出历史订单上限');
   const ids = new Set();
   for (const [i, row] of rows.entries()) {
@@ -30,10 +33,14 @@ function checkCollection(type, rows) {
 }
 
 export function exportBackup(storage, scope = 'all') {
-  const file = { format, version, exportedAt: Date.now() };
-  if (scope !== 'all' && !Object.hasOwn(keys, scope)) throw new Error('请选择要备份的数据');
+  const file = { format, version: scope === 'all' ? 2 : 1, exportedAt: Date.now() };
+  if (!['all', 'orders', 'products'].includes(scope)) throw new Error('请选择要备份的数据');
   if (scope !== 'orders') file.products = listProducts(storage);
   if (scope !== 'products') file.orders = listOrders(storage);
+  if (scope === 'all') {
+    file.members = members(storage);
+    file.transactions = transactions(storage);
+  }
   for (const type of Object.keys(keys)) {
     if (file[type]) checkCollection(type, file[type]);
   }
@@ -43,8 +50,10 @@ export function exportBackup(storage, scope = 'all') {
 function readBackup(raw) {
   if (!isStrictJson(raw)) throw new Error('JSON 损坏或包含重复字段，请重新选择备份文件');
   const file = JSON.parse(raw);
-  if (file?.format !== format || file.version !== version || !timestamp(file.exportedAt) ||
-      !only(file, ['format', 'version', 'exportedAt', 'products', 'orders']) ||
+  const fields = file?.version === 2 ? Object.keys(keys) : ['products', 'orders'];
+  if (file?.format !== format || ![1, 2].includes(file.version) || !timestamp(file.exportedAt) ||
+      !only(file, ['format', 'version', 'exportedAt', ...fields]) ||
+      (file.version === 2 && !fields.every(k => k in file)) ||
       !('orders' in file || 'products' in file)) {
     throw new Error('请选择本应用导出的备份文件。单张小票请使用「导入 JSON」。');
   }
@@ -64,6 +73,21 @@ function merge(type, current, incoming, counts) {
     counts.skipped = incoming.length - additions.length;
     return [...current, ...additions];
   }
+  if (type === 'members') {
+    const ids = new Set(current.map(m => m.id));
+    const codes = new Set(current.map(m => m.code.toLowerCase()));
+    const phones = new Set(current.map(m => m.phone));
+    const additions = incoming.filter(m => !ids.has(m.id) && !codes.has(m.code.toLowerCase()) &&
+      !(m.phone && phones.has(m.phone)));
+    counts.skipped = incoming.length - additions.length;
+    return [...current, ...additions];
+  }
+  if (type === 'transactions') {
+    if (!current.length) return incoming;
+    if (incoming.length && !sameOrder(current, incoming)) throw new Error('两份成交流水不同，无法合并。请先备份本机数据，再选择替换。');
+    counts.skipped = incoming.length;
+    return current;
+  }
   const result = [...current];
   for (const order of incoming) {
     if (result.some(row => row.id === order.id || sameSnapshot(row, order))) counts.skipped++;
@@ -74,31 +98,6 @@ function merge(type, current, incoming, counts) {
     result.sort((a, b) => b.savedAt - a.savedAt);
   }
   return result;
-}
-
-// localStorage has no multi-key transaction. Shrink first to reduce quota pressure,
-// and restore the exact previous strings if a subsequent write fails.
-function commit(storage, changes) {
-  for (const change of changes) {
-    if (storage.getItem(change.key) !== change.before) throw new Error('本地数据已变化，请重新选择文件预览');
-  }
-  const written = [];
-  try {
-    for (const change of changes.filter(c => c.changed).sort((a, b) => a.delta - b.delta)) {
-      storage.setItem(change.key, change.after);
-      written.push(change);
-    }
-  } catch {
-    try {
-      for (const change of written.reverse()) {
-        if (change.before === null) storage.removeItem(change.key);
-        else storage.setItem(change.key, change.before);
-      }
-    } catch {
-      throw new Error('写入和回滚均失败。请保留备份文件，核对商品库与历史订单。');
-    }
-    throw new Error('写入失败，原有数据已保留。请检查存储权限和剩余空间。');
-  }
 }
 
 export function previewRestore(storage, raw, mode = 'merge') {
@@ -120,6 +119,11 @@ export function previewRestore(storage, raw, mode = 'merge') {
     }
     const counts = { before: current?.length ?? null, incoming: incoming.length, skipped: 0, full: 0 };
     const result = mode === 'merge' ? merge(type, current, incoming, counts) : incoming;
+    // Never import a new ledger alongside an unrelated local stock or member snapshot.
+    if (mode === 'merge' && type === 'transactions' && incoming.length && !current.length &&
+        (plan.products.before || plan.members.before)) {
+      throw new Error('成交与库存需一起恢复。本机已有商品或会员，请先备份本机数据，再选择替换。');
+    }
     const after = JSON.stringify(result);
     const changed = !sameOrder(current, result);
     changes.push({ key, before, after, changed, delta: after.length - (before?.length ?? 0) });

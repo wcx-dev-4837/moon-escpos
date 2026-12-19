@@ -10,6 +10,9 @@
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="customer" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 5 0 0 1 16 0v2"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-4m5 4V5m5 11V9"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
     <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></symbol>
     <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
@@ -57,6 +60,11 @@
           <button data-value="sale" aria-pressed="true"><svg class="icon"><use href="#receipt"/></svg>销售单</button>
           <button data-value="return"><svg class="icon"><use href="#exchange"/></svg>退换货单</button>
           <button data-value="zreport"><svg class="icon"><use href="#report"/></svg>日结单</button>
+        </div>
+        <div class="store-tools">
+          <button id="member-open"><svg class="icon"><use href="#customer"/></svg>会员管理</button>
+          <button id="report-open"><svg class="icon"><use href="#chart"/></svg>销售报表</button>
+          <button id="checkout-open" class="primary" disabled><svg class="icon"><use href="#check"/></svg>确认成交</button>
         </div>
         <div class="paper">打印纸宽
           <div id="widths" class="switch" role="group" aria-label="打印纸宽">
@@ -107,19 +115,70 @@
       <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
     </section>
   </main>
+  <dialog class="store-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
+    <h2><svg class="icon"><use href="#check"/></svg><span id="checkout-title">核对成交</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <p id="checkout-order"></p>
+    <div id="checkout-body">
+      <div class="store-total"><span id="checkout-label"></span><strong id="checkout-net"></strong></div>
+      <label>关联会员<select id="checkout-member"></select></label>
+      <h3>预计库存变化</h3>
+      <div id="checkout-stock"></div>
+      <p id="checkout-warning" class="store-warning" hidden></p>
+      <p>请先核实实际收付款。入账会更新库存、成交流水和历史订单，不会扣款或打印。</p>
+    </div>
+    <p id="checkout-error" role="alert" hidden></p>
+    <div class="store-actions"><button class="close-cancel">取消</button><button id="checkout-apply" class="primary">确认入账</button></div>
+  </dialog>
+  <dialog class="store-dialog" id="member-dialog" aria-labelledby="member-title">
+    <h2><svg class="icon"><use href="#customer"/></svg><span id="member-title">会员管理</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <div id="member-list">
+      <div class="store-actions"><input type="search" aria-label="搜索会员" id="member-search" placeholder="会员号、姓名或手机号"><button class="primary" id="member-new">新增会员</button></div>
+      <p id="member-count"></p>
+      <div id="member-rows"></div>
+    </div>
+    <form id="member-form" hidden>
+      <label>会员号<input id="member-code" name="code" maxlength="40" required autocomplete="off"></label>
+      <label>姓名<input id="member-name" name="name" maxlength="60" required autocomplete="off"></label>
+      <label>手机号（选填）<input id="member-phone" name="phone" type="tel" maxlength="21" autocomplete="off" placeholder="6 至 20 位数字，可带国际区号"></label>
+      <p>会员信息保存在此浏览器，完整备份中会包含这些信息。小票和报表 CSV 不包含姓名或手机号。</p>
+      <div class="store-actions"><button type="button" id="member-cancel">取消</button><button class="primary">保存会员</button></div>
+    </form>
+    <p id="member-error" role="alert" hidden></p>
+  </dialog>
+  <dialog class="store-dialog" id="report-dialog" aria-labelledby="report-title">
+    <h2><svg class="icon"><use href="#chart"/></svg><span id="report-title">销售报表</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <p id="report-hint">按本机成交日期统计，仅包含已确认入账的销售和退换货。</p>
+    <div class="report-filters">
+      <label>开始日期<input type="date" id="report-from"></label>
+      <label>结束日期<input type="date" id="report-to"></label>
+      <label>门店<select id="report-store"></select></label>
+      <label>收银员<select id="report-cashier"></select></label>
+    </div>
+    <p id="report-error" role="alert" hidden></p>
+    <div id="report-body">
+      <div class="store-total"><div>销售净额<small id="report-count"></small></div><strong id="report-net"></strong></div>
+      <div id="report-metrics"></div>
+      <div class="switch" role="group" aria-label="统计维度" id="report-views">
+        <button data-report="days">每日趋势</button><button data-report="channels">支付方式</button>
+        <button data-report="products">商品排行</button><button data-report="rows">成交流水</button>
+      </div>
+      <div id="report-results"></div>
+    </div>
+    <div class="store-actions"><button id="report-reset">重置筛选</button><button class="primary" id="report-export"><svg class="icon"><use href="#download"/></svg>导出明细 CSV</button></div>
+  </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <h2><svg class="icon"><use href="#database"/></svg><span id="backup-title">备份与恢复</span><button class="quiet close" aria-label="关闭">×</button></h2>
     <h3>备份本机数据</h3>
     <p id="backup-count"></p>
     <div class="backup-row">
       <select id="backup-scope" aria-label="备份范围">
-        <option value="all">商品库与历史订单</option>
+        <option value="all">全部本地数据</option>
         <option value="products">仅商品库</option>
         <option value="orders">仅历史订单</option>
       </select>
       <button id="backup-download" class="primary"><svg class="icon"><use href="#download"/></svg>下载备份</button>
     </div>
-    <p>备份是明文 JSON 文件，不含未保存的草稿。请妥善保管。</p>
+    <p>完整备份含商品、历史、会员和成交流水。明文 JSON 含隐私信息，请妥善保管。</p>
     <div class="backup-row restore-heading">
       <h3>从文件恢复</h3>
       <button id="backup-select"><svg class="icon"><use href="#upload"/></svg>选择备份文件</button>
