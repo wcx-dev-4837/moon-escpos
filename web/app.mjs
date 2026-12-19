@@ -1,6 +1,7 @@
 import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
 import { addProduct, cents } from './catalog.mjs';
+import { setupBackup } from './backup-ui.mjs';
 import { openCatalog } from './catalog-ui.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
 import { listOrders, saveOrder, deleteOrder, parseImport, sameOrder } from './history.mjs';
@@ -340,9 +341,13 @@ function download(format) {
   if (!bytes) return;
   const svg = format === 'svg';
   const blob = new Blob([svg ? output.svg : bytes], { type: svg ? 'image/svg+xml' : 'application/octet-stream' });
+  downloadFile(blob, template + '-' + paper + '.' + format);
+}
+
+function downloadFile(blob, filename) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = template + '-' + paper + '.' + format;
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
@@ -548,11 +553,7 @@ $('#beep-print').onclick = () => { beep = !beep; syncControls(); refresh(); };
 $('#json-export').onclick = () => {
   if (!bytes) return;
   const blob = new Blob([JSON.stringify(drafts[template], null, 2) + '\n'], { type: 'application/json' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = template + '-order.json';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  downloadFile(blob, template + '-order.json');
 };
 $('#json-import').onclick = () => { $('#json-file').value = ''; $('#json-file').click(); };
 $('#json-file').onchange = async event => {
@@ -576,4 +577,5 @@ $('#in').onclick = () => resize(10);
 $('#scale').onclick = () => resize(100 - zoom);
 $('#svg-download').onclick = () => download('svg');
 $('#bin-download').onclick = () => download('bin');
+setupBackup(notify, downloadFile);
 editor();

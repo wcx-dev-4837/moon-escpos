@@ -1,0 +1,131 @@
+import { isStrictJson, render } from './bridge.mjs';
+import { productKey, validProducts, listProducts } from './catalog.mjs';
+import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
+
+const format = 'moon-escpos.backup';
+const version = 1;
+const keys = { products: productKey, orders: orderKey };
+const productFields = ['sku', 'name', 'color', 'size', 'stock', 'barcode', 'unit_price_cents'];
+const orderFields = ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order'];
+const only = (object, fields) => Object.keys(object).every(k => fields.includes(k));
+const timestamp = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000;
+
+function checkCollection(type, rows) {
+  if (!Array.isArray(rows)) throw new Error('备份中的数据列表无效');
+  if (type === 'products') {
+    if (!validProducts(rows)) throw new Error('商品库数据异常，请检查商品字段以及重复的编号或条码');
+    if (rows.some(row => !only(row, productFields))) throw new Error('备份中包含未知商品字段');
+    return;
+  }
+  if (rows.length > orderLimit) throw new Error('备份超出历史订单上限');
+  const ids = new Set();
+  for (const [i, row] of rows.entries()) {
+    if (!validRecord(row) || !only(row, orderFields) || !row.id.trim() ||
+        !timestamp(row.savedAt) || ids.has(row.id) ||
+        JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error) {
+      throw new Error('第 ' + (i + 1) + ' 条历史订单无效或记录编号重复');
+    }
+    ids.add(row.id);
+  }
+}
+
+export function exportBackup(storage, scope = 'all') {
+  const file = { format, version, exportedAt: Date.now() };
+  if (scope !== 'all' && !Object.hasOwn(keys, scope)) throw new Error('请选择要备份的数据');
+  if (scope !== 'orders') file.products = listProducts(storage);
+  if (scope !== 'products') file.orders = listOrders(storage);
+  for (const type of Object.keys(keys)) {
+    if (file[type]) checkCollection(type, file[type]);
+  }
+  return JSON.stringify(file);
+}
+
+function readBackup(raw) {
+  if (!isStrictJson(raw)) throw new Error('JSON 损坏或包含重复字段，请重新选择备份文件');
+  const file = JSON.parse(raw);
+  if (file?.format !== format || file.version !== version || !timestamp(file.exportedAt) ||
+      !only(file, ['format', 'version', 'exportedAt', 'products', 'orders']) ||
+      !('orders' in file || 'products' in file)) {
+    throw new Error('请选择本应用导出的备份文件。单张小票请使用「导入 JSON」。');
+  }
+  for (const type of Object.keys(keys)) {
+    if (type in file) checkCollection(type, file[type]);
+  }
+  return file;
+}
+
+// On merge, protect all local records, including older ones at the history limit.
+function merge(type, current, incoming, counts) {
+  if (type === 'products') {
+    const skus = new Set(current.map(p => p.sku.toLowerCase()));
+    const codes = new Set(current.map(p => p.barcode));
+    const additions = incoming.filter(p =>
+      !skus.has(p.sku.toLowerCase()) && !(p.barcode && codes.has(p.barcode)));
+    counts.skipped = incoming.length - additions.length;
+    return [...current, ...additions];
+  }
+  const result = [...current];
+  for (const order of incoming) {
+    if (result.some(row => row.id === order.id || sameSnapshot(row, order))) counts.skipped++;
+    else if (result.length >= orderLimit) counts.full++;
+    else result.push(order);
+  }
+  if (current.length && result.length !== current.length) {
+    result.sort((a, b) => b.savedAt - a.savedAt);
+  }
+  return result;
+}
+
+// localStorage has no multi-key transaction. Shrink first to reduce quota pressure,
+// and restore the exact previous strings if a subsequent write fails.
+function commit(storage, changes) {
+  for (const change of changes) {
+    if (storage.getItem(change.key) !== change.before) throw new Error('本地数据已变化，请重新选择文件预览');
+  }
+  const written = [];
+  try {
+    for (const change of changes.filter(c => c.changed).sort((a, b) => a.delta - b.delta)) {
+      storage.setItem(change.key, change.after);
+      written.push(change);
+    }
+  } catch {
+    try {
+      for (const change of written.reverse()) {
+        if (change.before === null) storage.removeItem(change.key);
+        else storage.setItem(change.key, change.before);
+      }
+    } catch {
+      throw new Error('写入和回滚均失败。请保留备份文件，核对商品库与历史订单。');
+    }
+    throw new Error('写入失败，原有数据已保留。请检查存储权限和剩余空间。');
+  }
+}
+
+export function previewRestore(storage, raw, mode = 'merge') {
+  if (!['merge', 'replace'].includes(mode)) throw new Error('请选择恢复方式');
+  const file = readBackup(raw);
+  const changes = [];
+  const plan = { exportedAt: file.exportedAt, mode, changed: false, apply: () => commit(storage, changes) };
+  for (const [type, key] of Object.entries(keys)) {
+    if (!(type in file)) continue;
+    const incoming = file[type];
+    const before = storage.getItem(key);
+    let current;
+    try {
+      current = JSON.parse(before ?? '[]');
+      checkCollection(type, current);
+    } catch {
+      if (mode !== 'replace') throw new Error('本地数据异常，无法合并。如需从备份恢复，请选择替换。');
+      current = null;
+    }
+    const counts = { before: current?.length ?? null, incoming: incoming.length, skipped: 0, full: 0 };
+    const result = mode === 'merge' ? merge(type, current, incoming, counts) : incoming;
+    const after = JSON.stringify(result);
+    const changed = !sameOrder(current, result);
+    changes.push({ key, before, after, changed, delta: after.length - (before?.length ?? 0) });
+    counts.after = result.length;
+    plan[type] = counts;
+    plan.changed ||= changed;
+  }
+  return plan;
+}

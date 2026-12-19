@@ -63,3 +63,13 @@ pub fn render_with_options(
 pub fn render(template : String, paper : String, order : String) -> String {
   render_with_options(template, paper, order, false, false)
 }
+
+///|
+/// Check the entire file before JS parsing can silently discard duplicate keys.
+#export_name("isStrictJson")
+pub fn is_strict_json(raw : String) -> Bool {
+  let _ = @json.parse(raw, reject_duplicate_keys=true) catch {
+    _ => return false
+  }
+  true
+}

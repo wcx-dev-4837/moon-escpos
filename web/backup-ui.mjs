@@ -1,0 +1,133 @@
+import { exportBackup, previewRestore } from './backup.mjs';
+import { listProducts } from './catalog.mjs';
+import { listOrders, orderLimit } from './history.mjs';
+
+const labels = { products: '商品库', orders: '历史订单' };
+const field = name => document.getElementById('backup-' + name);
+
+function count(list, unit) {
+  try {
+    return list(localStorage).length + unit;
+  } catch {
+    return '无法读取';
+  }
+}
+
+function describe(plan) {
+  const tbody = field('preview').querySelector('tbody');
+  tbody.replaceChildren();
+  const skipped = [];
+  for (const [key, label] of Object.entries(labels)) {
+    const data = plan[key];
+    if (!data) continue;
+    const row = tbody.insertRow();
+    for (const value of [label, data.before ?? '异常', data.incoming, data.after]) {
+      row.insertCell().textContent = value;
+    }
+    if (data.skipped) skipped.push(label + '跳过 ' + data.skipped + ' 条重复或冲突记录。');
+    if (data.full) skipped.push('历史订单上限为 ' + orderLimit + ' 条，另跳过 ' + data.full + ' 条。');
+  }
+  const replace = plan.mode === 'replace';
+  const summary = field('summary');
+  summary.classList.toggle('warning', replace && plan.changed);
+  summary.textContent = !plan.changed ? '本机数据无需更改。' : replace
+    ? '将覆盖上表中的本机数据，空列表会清空对应项目。建议先下载备份。'
+    : '只添加新记录，保留本机已有数据。';
+  summary.textContent += skipped.join('');
+  field('apply').classList.toggle('danger', replace);
+  field('apply').disabled = !plan.changed;
+  field('preview').hidden = false;
+}
+
+export function setupBackup(notify, downloadFile) {
+  const dialog = field('dialog');
+  const input = field('file');
+  let raw, plan;
+
+  function error(message = '') {
+    field('error').textContent = message;
+    field('error').hidden = !message;
+  }
+
+  function reset() {
+    raw = plan = null;
+    error();
+    field('mode').hidden = field('preview').hidden = true;
+    field('name').textContent = '选择本应用导出的 JSON 备份，预览后再确认恢复。';
+  }
+
+  function preview(mode) {
+    error();
+    plan = null;
+    field('preview').hidden = true;
+    for (const button of field('mode').children) {
+      button.setAttribute('aria-pressed', button.dataset.mode === mode);
+    }
+    try {
+      plan = previewRestore(localStorage, raw, mode);
+      field('name').textContent = input.files[0].name + ' · ' + new Date(plan.exportedAt).toLocaleString('zh-CN');
+      describe(plan);
+    } catch (e) {
+      error(e.message);
+    }
+  }
+
+  field('open').onclick = () => {
+    reset();
+    field('scope').value = 'all';
+    field('count').textContent = '商品库 ' + count(listProducts, ' 款') + '　历史订单 ' + count(listOrders, ' 条');
+    dialog.showModal();
+  };
+  dialog.onclose = () => {
+    input.value = '';
+    reset();
+  };
+  field('download').onclick = () => {
+    try {
+      const scope = field('scope').value;
+      const data = exportBackup(localStorage, scope);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      downloadFile(new Blob([data], { type: 'application/json' }), 'moon-escpos-' + scope + '-' + stamp + '.json');
+    } catch (e) {
+      error(e.message);
+    }
+  };
+
+  field('select').onclick = () => {
+    input.value = '';
+    reset();
+    input.click();
+  };
+  input.onchange = async () => {
+    reset();
+    const [file] = input.files;
+    if (!file) return;
+    field('name').textContent = '正在读取备份…';
+    try {
+      const text = await file.text();
+      if (!dialog.open || input.files[0] !== file) return;
+      raw = text;
+      field('name').textContent = file.name;
+      field('mode').hidden = false;
+      preview('merge');
+    } catch {
+      if (input.files[0] === file) error('无法读取文件，请重新选择。');
+    }
+  };
+  for (const button of field('mode').children) {
+    button.onclick = () => preview(button.dataset.mode);
+  }
+  field('apply').onclick = () => {
+    if (!plan?.changed) return;
+    const targets = Object.keys(labels).filter(k => plan[k]).map(k => labels[k]).join('和');
+    if (plan.mode === 'replace' && !confirm('确认用备份替换本机的' + targets + '？此操作无法撤销。')) return;
+    try {
+      plan.apply();
+      dialog.close();
+      notify('已恢复' + targets + '，当前草稿保持不变');
+    } catch (e) {
+      error(e.message);
+      field('apply').disabled = true;
+    }
+  };
+}

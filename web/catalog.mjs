@@ -1,4 +1,5 @@
 const key = 'moon-escpos.products.v1';
+export { key as productKey };
 const maxInt = 2147483647;
 
 // Never multiply floating-point yuan amounts by 100.
@@ -29,21 +30,30 @@ function validate(product) {
   if (product.barcode !== '' && !validText(product.barcode, 100)) throw new Error('条码格式无效');
 }
 
-export function listProducts(storage, query = '') {
-  const raw = storage.getItem(key);
-  let products;
+export function validProducts(products) {
+  if (!Array.isArray(products)) return false;
   try {
-    products = JSON.parse(raw ?? '[]');
-    if (!Array.isArray(products)) throw new Error();
     const skus = new Set();
     const codes = new Set();
     for (const p of products) {
       validate(p);
       const sku = p.sku.toLowerCase();
-      if (skus.has(sku) || (p.barcode && codes.has(p.barcode))) throw new Error();
+      if (skus.has(sku) || (p.barcode && codes.has(p.barcode))) return false;
       skus.add(sku);
       if (p.barcode) codes.add(p.barcode);
     }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function listProducts(storage, query = '') {
+  const raw = storage.getItem(key);
+  let products;
+  try {
+    products = JSON.parse(raw ?? '[]');
+    if (!validProducts(products)) throw new Error();
   } catch {
     throw new Error('商品库数据异常，已停止写入以保留原始数据');
   }
