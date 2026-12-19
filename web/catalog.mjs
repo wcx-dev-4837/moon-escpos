@@ -90,6 +90,23 @@ export function deleteProduct(storage, original) {
   storage.setItem(key, JSON.stringify(products));
 }
 
+const demoProducts = [
+  { sku: 'JK-XL-NVY', name: '水洗牛仔外套', color: '深蓝', size: 'XL', price: '259.00', stock: '18', barcode: '6901234500011' },
+  { sku: 'HD-XL-BLK', name: '重磅加绒连帽卫衣', color: '黑色', size: 'XL', price: '299.00', stock: '24', barcode: '6901234500028' },
+  { sku: 'HD-L-BLU', name: '重磅加绒连帽卫衣', color: '雾霾蓝', size: 'L', price: '299.00', stock: '15', barcode: '6901234500035' },
+  { sku: 'JN-L-BLU', name: '直筒牛仔长裤', color: '复古蓝', size: 'L', price: '239.00', stock: '20', barcode: '6901234500042' },
+  { sku: 'TS-M-WHT', name: '纯棉基础短袖T恤', color: '白色', size: 'M', price: '69.00', stock: '45', barcode: '6901234500059' },
+  { sku: 'TS-L-BLK', name: '纯棉基础短袖T恤', color: '黑色', size: 'L', price: '69.00', stock: '36', barcode: '0069012345006' },
+];
+
+export function seedDemoProducts(storage) {
+  if (listProducts(storage).length) throw new Error('商品库已有商品，未覆盖现有数据');
+  for (const item of [...demoProducts].reverse()) {
+    saveProduct(storage, item);
+  }
+  return listProducts(storage);
+}
+
 // Copy only receipt fields. A later price change must not reprice existing lines.
 export function addProduct(items, product) {
   const { sku, name, unit_price_cents } = product;

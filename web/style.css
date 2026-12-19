@@ -245,7 +245,7 @@ select { border: 1px solid var(--line); border-radius: 7px; height: 38px; paddin
   background: #f1f4ff;
   border-color: #d8e1ff;
 }
-#catalog-open:hover, .product-actions .pick:hover { background: #e3eaff }
+#catalog-open:hover, .product-actions .pick:hover, .empty .seed:hover { background: #e3eaff }
 #catalog-open + #restore, h2 .box + .plus { margin-left: 5px }
 h2 .box { color: var(--accent); font-weight: 600 }
 #catalog-dialog { width: min(670px, 95vw); padding: 26px }
@@ -275,6 +275,8 @@ h2 .box { color: var(--accent); font-weight: 600 }
 .product-price { text-align: right; font-variant-numeric: tabular-nums }
 .product-actions button { font-size: 13px }
 .product-actions .pick { height: 32px; color: var(--accent); background: #f1f4ff; border-color: #d8e1ff }
+.empty p { margin: 0 }
+.empty .seed { margin: 12px auto 0; height: 34px; font-size: 13px; color: var(--accent); background: #f1f4ff; border-color: #d8e1ff }
 #product-form .wide { grid-column: 1 / -1 }
 #product-form input:invalid:not(:focus) { border-color: #d8deea }
 .form-actions { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 18px }

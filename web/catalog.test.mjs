@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { listProducts, saveProduct, deleteProduct, addProduct } from '../_build/site/catalog.mjs';
+import { listProducts, saveProduct, deleteProduct, addProduct, seedDemoProducts } from '../_build/site/catalog.mjs';
 import { render } from '../_build/site/bridge.mjs';
 import examples from '../_build/site/examples.mjs';
 import { validateOrderData } from '../_build/site/history.mjs';
@@ -89,4 +89,20 @@ test('stale edits and malformed local data are never silently overwritten', () =
   assert.equal(listProducts(storage)[0].unit_price_cents, 8800);
   storage.getItem = () => '[{"sku":"X"}]';
   assert.throws(() => saveProduct(storage, form), /数据/);
+});
+
+test('seedDemoProducts populates searchable apparel variants only when catalog is empty', () => {
+  const storage = memory();
+  const seeded = seedDemoProducts(storage);
+  assert.equal(seeded.length, 6);
+  const matches = listProducts(storage, '牛仔 深蓝 XL');
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].sku, 'JK-XL-NVY');
+  const items = [];
+  addProduct(items, matches[0]);
+  const sale = { ...examples.sale, items, discount_cents: 0 };
+  assert.ok(validateOrderData('sale', sale));
+  assert.match(JSON.parse(render('sale', '58mm', JSON.stringify(sale))).text, /259\.00/);
+  assert.throws(() => seedDemoProducts(storage), /已有商品/);
+  assert.equal(listProducts(storage).length, 6);
 });

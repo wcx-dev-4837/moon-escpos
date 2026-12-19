@@ -1,4 +1,4 @@
-import { listProducts, saveProduct, deleteProduct } from './catalog.mjs';
+import { listProducts, saveProduct, deleteProduct, seedDemoProducts } from './catalog.mjs';
 
 const dialog = document.querySelector('#catalog-dialog');
 const $ = selector => dialog.querySelector(selector);
@@ -83,10 +83,19 @@ function display() {
     const result = listProducts(localStorage, search.value);
     $('#product-count').textContent = '共 ' + result.length + ' 款';
     if (!result.length) {
-      const empty = text('p', search.value.trim()
-        ? '没有匹配的商品，请换个关键词。'
-        : '还没有商品，点击「新增商品」录入第一款。');
+      const searching = Boolean(search.value.trim());
+      const empty = document.createElement('div');
       empty.className = 'empty';
+      empty.append(text('p', searching
+        ? '没有匹配的商品，请换个关键词。'
+        : '还没有商品，点击「新增商品」录入，或载入示例商品体验选品开单。'));
+      if (!searching) {
+        empty.append(action('载入示例商品', 'seed', () => {
+          seedDemoProducts(localStorage);
+          display();
+          search.focus();
+        }));
+      }
       products.append(empty);
     }
     for (const product of result) products.append(productRow(product));

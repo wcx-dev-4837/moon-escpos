@@ -34,7 +34,7 @@ Set-Content -LiteralPath "$root/moon.work" -Value 'members = ["library", "consum
 Set-Content -LiteralPath "$consumer/moon.mod" -Value @'
 name = "example/receipt-consumer"
 import {
-  "wcx-dev-4837/moon-escpos@0.1.0",
+  "wcx-dev-4837/moon-escpos@0.2.0",
 }
 '@
 Set-Content -LiteralPath "$consumer/moon.pkg" -Value @'
