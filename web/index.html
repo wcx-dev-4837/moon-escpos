@@ -10,6 +10,7 @@
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
     <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
     <symbol id="printer" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zm11-3h.5"/></symbol>
@@ -74,6 +75,11 @@
             <input id="json-file" type="file" accept=".json,application/json" hidden>
           </div>
         </div>
+        <div class="paper">本地数据
+          <div class="toggles">
+            <button id="backup-open"><svg class="icon"><use href="#database"/></svg>备份与恢复</button>
+          </div>
+        </div>
       </section>
       <div id="fields"></div>
     </section>
@@ -100,6 +106,38 @@
       <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
     </section>
   </main>
+  <dialog id="backup-dialog" aria-labelledby="backup-title">
+    <h2><svg class="icon"><use href="#database"/></svg><span id="backup-title">备份与恢复</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <h3>备份本机数据</h3>
+    <p id="backup-count"></p>
+    <div class="backup-row">
+      <select id="backup-scope" aria-label="备份范围">
+        <option value="all">商品库与历史订单</option>
+        <option value="products">仅商品库</option>
+        <option value="orders">仅历史订单</option>
+      </select>
+      <button id="backup-download" class="primary"><svg class="icon"><use href="#download"/></svg>下载备份</button>
+    </div>
+    <p>备份是明文 JSON 文件，不含未保存的草稿。请妥善保管。</p>
+    <div class="backup-row restore-heading">
+      <h3>从文件恢复</h3>
+      <button id="backup-select"><svg class="icon"><use href="#upload"/></svg>选择备份文件</button>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="backup-name"></p>
+    <div id="backup-mode" class="switch" role="group" aria-label="恢复方式" hidden>
+      <button data-mode="merge">合并</button><button data-mode="replace">替换</button>
+    </div>
+    <div id="backup-preview" aria-live="polite" hidden>
+      <table aria-label="恢复预览">
+        <thead><tr><th>项目</th><th>本机</th><th>备份</th><th>恢复后</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="backup-summary"></p>
+      <button id="backup-apply" class="primary">确认恢复</button>
+    </div>
+    <p id="backup-error" role="alert" hidden></p>
+  </dialog>
   <dialog id="catalog-dialog" aria-labelledby="catalog-title">
     <h2><svg class="icon"><use href="#box"/></svg><span id="catalog-title">商品库</span><button class="quiet close" aria-label="关闭">×</button></h2>
     <div id="catalog-list">

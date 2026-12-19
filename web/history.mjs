@@ -3,6 +3,7 @@ import examples from './examples.mjs';
 
 const key = 'moon-escpos.orders.v1';
 const limit = 100;
+export { key as orderKey, limit as orderLimit };
 
 const itemShape = { sku: '', name: '', spec: '', qty: 1, unit_price_cents: 0 };
 const arrayShapes = {
@@ -59,7 +60,7 @@ export function parseImport(raw, paper = '58mm') {
   return { template, order };
 }
 
-function validRecord(record) {
+export function validRecord(record) {
   return record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
     ['58mm', '80mm'].includes(record.paper) &&
     (record.withLogo === undefined || typeof record.withLogo === 'boolean') &&
@@ -68,8 +69,12 @@ function validRecord(record) {
 }
 
 export function listOrders(storage) {
-  const records = JSON.parse(storage.getItem(key) ?? '[]');
-  if (!Array.isArray(records) || !records.every(validRecord)) {
+  const raw = storage.getItem(key);
+  let records;
+  try {
+    records = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(records) || !records.every(validRecord)) throw new Error();
+  } catch {
     throw new Error('历史订单格式异常');
   }
   return records;
@@ -85,14 +90,17 @@ export function sameOrder(a, b) {
     fields.every(field => Object.hasOwn(b, field) && sameOrder(a[field], b[field]));
 }
 
+export function sameSnapshot(a, b) {
+  return a.template === b.template && a.paper === b.paper &&
+    Boolean(a.withLogo) === Boolean(b.withLogo) && Boolean(a.beep) === Boolean(b.beep) &&
+    sameOrder(a.order, b.order);
+}
+
 export function saveOrder(storage, snapshot) {
   const previous = listOrders(storage);
   const entry = { ...snapshot, id: createId(), savedAt: Date.now() };
   if (!validRecord(entry)) throw new Error('订单格式异常，无法保存');
-  const others = previous.filter(record => record.template !== entry.template ||
-    record.paper !== entry.paper || Boolean(record.withLogo) !== Boolean(entry.withLogo) ||
-    Boolean(record.beep) !== Boolean(entry.beep) ||
-    !sameOrder(record.order, entry.order));
+  const others = previous.filter(record => !sameSnapshot(record, entry));
   storage.setItem(key, JSON.stringify([entry, ...others].slice(0, limit)));
 }
 

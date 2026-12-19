@@ -7,7 +7,7 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 execFileSync('moon', ['build', 'web/bridge', '--target', 'js', '--release'], { stdio: 'inherit' });
 const site = '_build/site';
 mkdirSync(site, { recursive: true });
-for (const name of ['index.html', 'app.mjs', 'history.mjs', 'catalog.mjs', 'catalog-ui.mjs', 'printer.mjs', 'style.css', 'logo.svg']) {
+for (const name of ['index.html', 'app.mjs', 'history.mjs', 'backup.mjs', 'backup-ui.mjs', 'catalog.mjs', 'catalog-ui.mjs', 'printer.mjs', 'style.css', 'logo.svg']) {
   copyFileSync('web/' + name, site + '/' + name);
 }
 copyFileSync('_build/js/release/build/web/bridge/bridge.js', site + '/bridge.mjs');

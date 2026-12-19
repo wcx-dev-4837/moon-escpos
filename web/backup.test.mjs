@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import { seedDemoProducts, listProducts, saveProduct } from '../_build/site/catalog.mjs';
+import { listOrders, saveOrder } from '../_build/site/history.mjs';
+import examples from '../_build/site/examples.mjs';
+
+function memory(initial = {}) {
+  const data = new Map(Object.entries(initial));
+  return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v),
+    removeItem: k => data.delete(k), dump: () => Object.fromEntries(data) };
+}
+
+function sample() {
+  const source = memory();
+  seedDemoProducts(source);
+  for (const [template, order] of Object.entries(examples)) {
+    saveOrder(source, { template, order, paper: '80mm', withLogo: true, beep: false });
+  }
+  return source;
+}
+
+const product = { sku: 'jk-XL-nvy', name: '本店款式', color: '青色', size: 'L',
+  price: '18.09', barcode: '00000017', stock: '0' };
+
+test('full backup round trips six products and all three templates without touching other site data', () => {
+  const source = sample();
+  const raw = exportBackup(source);
+  const dest = memory({ other: 'keep' });
+  const plan = previewRestore(dest, raw);
+  assert.deepEqual(dest.dump(), { other: 'keep' });
+  assert.equal(plan.products.after, 6);
+  assert.equal(plan.orders.after, 3);
+  plan.apply();
+  assert.deepEqual(listProducts(dest), listProducts(source));
+  assert.deepEqual(listOrders(dest), listOrders(source));
+  assert.equal(dest.getItem('other'), 'keep');
+  assert.equal(previewRestore(dest, raw).changed, false);
+});
+
+test('merge keeps local SKU and barcode conflicts and deduplicates receipts independently of id', () => {
+  const source = sample();
+  const dest = memory();
+  saveProduct(dest, product);
+  saveProduct(dest, { ...product, sku: 'local', barcode: '6901234500028' });
+  saveOrder(dest, { template: 'sale', order: examples.sale, paper: '80mm', withLogo: true });
+  const plan = previewRestore(dest, exportBackup(source));
+  assert.equal(plan.products.skipped, 2);
+  assert.equal(plan.orders.skipped, 1);
+  plan.apply();
+  assert.equal(listProducts(dest, '00000017')[0].unit_price_cents, 1809);
+  assert.equal(listProducts(dest).length, 6);
+  assert.equal(listOrders(dest).length, 3);
+});
+
+test('replace changes only the included collection, including intentional empty lists', () => {
+  const dest = sample();
+  const orders = listOrders(dest);
+  const file = exportBackup(memory(), 'products');
+  assert.ok(!('orders' in JSON.parse(file)));
+  previewRestore(dest, file, 'replace').apply();
+  assert.deepEqual(listProducts(dest), []);
+  assert.deepEqual(listOrders(dest), orders);
+  saveProduct(dest, product);
+  previewRestore(dest, exportBackup(memory(), 'orders'), 'replace').apply();
+  assert.deepEqual(listOrders(dest), []);
+  assert.equal(listProducts(dest).length, 1);
+});
+
+test('invalid files, ambiguous keys and impossible receipts fail before any changes', () => {
+  const dest = sample();
+  const before = dest.dump();
+  const backup = JSON.parse(exportBackup(dest));
+  const row = backup.orders.find(r => r.template === 'sale');
+  const invalid = [
+    { ...backup, version: 9 }, { ...backup, format: 'other' }, { ...backup, products: null },
+    { ...backup, products: [backup.products[0], backup.products[0]] },
+    { ...backup, orders: [row, row] }, { ...backup, orders: [{ ...row, paper: 'wrong' }] },
+    { ...backup, orders: [{ ...row, order: { ...row.order, discount_cents: 999999 } }] },
+    { ...backup, orders: [{ ...row, printHex: 'raw' }] }, examples.sale,
+  ];
+  for (const raw of [...invalid.map(o => JSON.stringify(o)), '{',
+    JSON.stringify(backup).replace('"qty":', '"qty":999,"qty":')]) {
+    assert.throws(() => previewRestore(dest, raw, 'replace'));
+  }
+  assert.deepEqual(dest.dump(), before);
+});
+
+test('a full order history never evicts existing local orders on merge', () => {
+  const dest = memory();
+  for (let i = 0; i < 100; i++) {
+    saveOrder(dest, { template: 'sale', paper: '58mm', order: { ...examples.sale, order_no: String(i) } });
+  }
+  const before = listOrders(dest);
+  const plan = previewRestore(dest, exportBackup(sample(), 'orders'));
+  assert.equal(plan.orders.full, 3);
+  assert.equal(plan.changed, false);
+  assert.deepEqual(listOrders(dest), before);
+});
+
+test('changes after preview invalidate restore before any write', () => {
+  const dest = memory();
+  const plan = previewRestore(dest, exportBackup(sample()), 'replace');
+  saveProduct(dest, product);
+  const before = dest.dump();
+  assert.throws(() => plan.apply(), /变化/);
+  assert.deepEqual(dest.dump(), before);
+});
+
+test('second write quota failure rolls back existing or absent first key', () => {
+  for (const existing of [false, true]) {
+    const dest = memory();
+    if (existing) saveProduct(dest, product);
+    const before = dest.dump();
+    const plan = previewRestore(dest, exportBackup(sample()), 'replace');
+    let writes = 0;
+    const write = dest.setItem;
+    dest.setItem = (key, value) => {
+      if (++writes === 2) throw new DOMException('full', 'QuotaExceededError');
+      write(key, value);
+    };
+    assert.throws(() => plan.apply(), /写入/);
+    assert.deepEqual(dest.dump(), before);
+  }
+});
+
+test('damaged local records require explicit replacement but do not block an unrelated export', () => {
+  const dest = sample();
+  const raw = exportBackup(dest, 'products');
+  dest.setItem('moon-escpos.products.v1', '{');
+  assert.throws(() => exportBackup(dest), /商品库数据异常/);
+  assert.equal(JSON.parse(exportBackup(dest, 'orders')).orders.length, 3);
+  assert.throws(() => previewRestore(dest, raw), /替换/);
+  const plan = previewRestore(dest, raw, 'replace');
+  assert.equal(plan.products.before, null);
+  plan.apply();
+  assert.equal(listProducts(dest).length, 6);
+  assert.equal(listOrders(dest).length, 3);
+  dest.setItem('moon-escpos.orders.v1', '{');
+  assert.throws(() => exportBackup(dest), /历史订单格式异常/);
+});
+
+test('restoring to an empty browser preserves the saved order even if its clock changed', () => {
+  const source = sample();
+  const records = listOrders(source);
+  records[0].savedAt = 0;
+  source.setItem('moon-escpos.orders.v1', JSON.stringify(records));
+  const dest = memory();
+  previewRestore(dest, exportBackup(source, 'orders')).apply();
+  assert.deepEqual(listOrders(dest).map(row => row.id), records.map(row => row.id));
+});
