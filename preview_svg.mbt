@@ -18,37 +18,6 @@ pub fn xml_escape(s : String) -> String {
 }
 
 ///|
-/// Compute the seed once per QR placeholder, independent of grid position.
-fn qr_seed(data : String, ec : QrEcLevel) -> Int32 {
-  let mut h = match ec {
-    L => 17
-    M => 29
-    Q => 43
-    H => 61
-  }
-  for ch in data {
-    h = (h * 31 + ch.to_int()) % 1000003
-  }
-  h
-}
-
-///|
-/// Finder-pattern occupancy: Some(dark) inside a 7x7 finder, None elsewhere.
-fn qr_finder_dark(r : Int32, c : Int32, n : Int32) -> Bool? {
-  // Finder squares occupy the top two corners and the bottom left.
-  let x = c.min(n - 1 - c)
-  let y = r.min(n - 1 - r)
-  guard x < 7 && y < 7 && (r < 7 || c < 7) else { return None }
-  Some(
-    x == 0 ||
-    x == 6 ||
-    y == 0 ||
-    y == 6 ||
-    (x >= 2 && x <= 4 && y >= 2 && y <= 4),
-  )
-}
-
-///|
 fn emit_caption_badge(
   body : StringBuilder,
   text : String,
@@ -199,26 +168,40 @@ pub fn render_svg(receipt : Receipt) -> String {
         emit_centered("[BARCODE \{sys}: \{data}]")
       }
       QrCode(data, size, ec) => {
-        let seed = qr_seed(data, ec)
-        let n = 21
-        let module_px = (size.clamp(min=1, max=8) * 2).min(inner_w / n)
-        let grid_w = n * module_px
-        let gx = margin + (inner_w - grid_w) / 2
+        guard qr_matrix(data, ec) is Some(matrix) else {
+          emit_centered(if data == "" { "[EMPTY QR]" } else { "[QR TOO LONG]" })
+          continue
+        }
+        // Keep four white modules around the symbol, even on narrow paper.
+        let side = matrix.length() + 8
+        let width = (size.clamp(min=1, max=8) * 2).min((inner_w / side).max(1)) *
+          side
+        let width = width.min(inner_w)
+        let gx = margin + (inner_w - width) / 2
         let gy = y - line_h + 4
-        for r in 0..<n {
-          for c in 0..<n {
-            let dark = match qr_finder_dark(r, c, n) {
-              Some(v) => v
-              None => (seed + r * 131 + c * 197 + r * c * 7) % 100 < 48
+        body.write_string(
+          "<svg x=\"\{gx}\" y=\"\{gy}\" width=\"\{width}\" height=\"\{width}\" viewBox=\"0 0 \{side} \{side}\" shape-rendering=\"crispEdges\">\n",
+        )
+        body.write_string(
+          "<rect width=\"\{side}\" height=\"\{side}\" fill=\"white\"/>\n<path class=\"qr-module\" d=\"",
+        )
+        for r, row in matrix {
+          let mut c = 0
+          while c < row.length() {
+            if row[c] == 0 {
+              c += 1
+              continue
             }
-            if dark {
-              body.write_string(
-                "<rect class=\"qr-module\" x=\"\{gx + c * module_px}\" y=\"\{gy + r * module_px}\" width=\"\{module_px}\" height=\"\{module_px}\" fill=\"#1A1A1A\"/>\n",
-              )
+            let start = c
+            while c < row.length() && row[c] == 1 {
+              c += 1
             }
+            let run = c - start
+            body.write_string("M\{start+4} \{r+4}h\{run}v1h-\{run}z")
           }
         }
-        y += grid_w + 8
+        body.write_string("\" fill=\"#000\"/>\n</svg>\n")
+        y += width + 8
         emit_centered("[QR (\{ec}): \{data}]")
       }
       Feed(n) => y += line_h * n.clamp(min=0, max=255)

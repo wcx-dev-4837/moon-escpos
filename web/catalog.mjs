@@ -117,6 +117,17 @@ export function seedDemoProducts(storage) {
   return listProducts(storage);
 }
 
+// Keyboard-wedge scanners submit an entire string. Never guess from a partial match.
+export function scanProduct(storage, value) {
+  const code = value.trim();
+  if (!code) throw new Error('请扫描商品条码或输入编号');
+  const sku = code.toLowerCase();
+  const matches = listProducts(storage).filter(p => p.barcode === code || p.sku.toLowerCase() === sku);
+  if (!matches.length) throw new Error('未找到该条码或编号，请核对商品库');
+  if (matches.length > 1) throw new Error('条码和编号对应不同商品，请使用「从库选品」');
+  return matches[0];
+}
+
 // Copy only receipt fields. A later price change must not reprice existing lines.
 export function addProduct(items, product) {
   const { sku, name, unit_price_cents } = product;

@@ -10,6 +10,7 @@
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 8v8m3-8v8m4-8v8m3-8v8"/></symbol>
     <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></symbol>
     <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
@@ -192,9 +193,35 @@
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-heading">
     <h2 id="history-heading"><svg class="icon"><use href="#history"/></svg>历史订单<button class="quiet close" aria-label="关闭">×</button></h2>
-    <p>本浏览器保留最近 100 份订单。打开后可编辑或重新打印。</p>
+    <div class="history-tools">
+      <p>本浏览器保留最近 100 份订单。</p>
+      <button id="settle-open"><svg class="icon"><use href="#report"/></svg>日结对账</button>
+    </div>
     <input id="search" type="search" placeholder="搜索门店、单号、收银员或票据类型" aria-label="搜索历史订单">
     <div id="records"></div>
+  </dialog>
+  <dialog id="settle-dialog" aria-labelledby="settle-heading">
+    <h2 id="settle-heading"><svg class="icon"><use href="#report"/></svg>日结对账<button class="quiet close" aria-label="关闭">×</button></h2>
+    <p>按本机保存时间汇总最近 100 份历史记录。保存和补打不代表收款，请核对后勾选。</p>
+    <div id="settle-body">
+      <div class="settle-filters">
+        <label>保存日期<select id="settle-day"></select></label>
+        <label>门店与收银员<select id="settle-shift"></select></label>
+      </div>
+      <div class="settle-caption">
+        <strong id="settle-count"></strong><button class="quiet" id="settle-toggle">取消全选</button>
+      </div>
+      <div id="settle-rows"></div>
+      <div id="settle-summary" aria-live="polite" hidden>
+        <div><span>所选净额</span><strong id="settle-net"></strong></div>
+        <div id="settle-channels"></div>
+      </div>
+    </div>
+    <p id="settle-error" role="alert" hidden></p>
+    <div class="settle-actions">
+      <button id="settle-export" disabled><svg class="icon"><use href="#download"/></svg>导出 CSV</button>
+      <button class="primary" id="settle-create" disabled>生成日结单</button>
+    </div>
   </dialog>
   <div id="notice" role="status" hidden></div>
   <datalist id="payments"><option>微信支付</option><option>支付宝</option><option>现金</option><option>银行卡</option></datalist>

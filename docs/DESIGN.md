@@ -128,7 +128,7 @@
 
 所有文本按 UTF-8 编码。条码添加码集前缀、处理转义后再计算长度。二维码存储长度还包含三个控制参数。光栅位图按行从高位到低位打包，行尾补齐至整字节。读取位图前先把声明行数与剩余字节数除以行宽的结果比较，避免乘法溢出。
 
-打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码则模拟版面外观。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
+打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码由 [qr.mbt](../qr.mbt) 生成 Model 2 矩阵。编码器按字节数和纠错级别选择版本，非 ASCII 内容加 UTF-8 ECI，分块计算 Reed-Solomon 纠错码，交织后按[二维码模块排列规则](https://www.thonky.com/qr-code-tutorial/module-placement-matrix)放置并比较八种掩码。SVG 保留四个模块的白边，数据超出容量时显示提示。实机仍使用打印机自己的二维码编码器。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
 
 ## 7. 持续集成与公共接口
 
