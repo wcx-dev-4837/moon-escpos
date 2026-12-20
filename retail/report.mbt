@@ -10,6 +10,7 @@ pub(all) struct Amounts {
 }
 
 ///|
+/// Net sold units and undiscounted line revenue for one grouped SKU.
 #derive(Eq, Debug, ToJson)
 pub(all) struct ProductTotal {
   sku : String

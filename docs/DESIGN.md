@@ -114,7 +114,7 @@
 
 ### 单据与打印指令分层
 
-`ApparelOrder`、`ReturnExchangeOrder`、`ShiftSettlementReport` 描述业务事实。CLI 先收集参数，再按模板解码 `--order-json`，因此模板标志放在 JSON 前后都能识别。三个构建函数共享抬头、走纸、切纸与外设处理。`build()` 复制操作数组，继续追加构建器操作不会改写已有票据。
+`ApparelOrder`、`ReturnExchangeOrder`、`ShiftSettlementReport` 描述业务事实。CLI 先收集参数，再按模板解码 `--order-json`，因此模板标志放在 JSON 前后都能识别。三个构建函数共享抬头、走纸、切纸与外设处理。`CliConfig::build_receipt`、`build_return_exchange_receipt`、`build_shift_settlement_receipt` 与 `@retail.Trade::amounts` 校验必填字段及金额边界并抛出 `RetailError` 或 `StoreError`；`build_apparel_receipt` 保留 `0.1.0` 的无异常直接排版签名，供已完成业务校验的调用方复用。`build()` 复制操作数组，继续追加构建器操作不会改写已有票据。
 
 业务 JSON 保留交易明细。输出的票据 JSON 保存纸宽和操作序列，可重复渲染。不同布局可能生成相同文本行，反解析器无法从打印字节恢复原始业务单据。归档或复算需要保留业务数据。
 
@@ -126,7 +126,7 @@
 
 ### 字节边界和设备兼容性
 
-所有文本按 UTF-8 编码。条码添加码集前缀、处理转义后再计算长度。二维码存储长度还包含三个控制参数。光栅位图按行从高位到低位打包，行尾补齐至整字节。读取位图前先把声明行数与剩余字节数除以行宽的结果比较，避免乘法溢出。
+所有文本按 UTF-8 编码。核心包不内置 GB18030 等传统代码页转码表，以保持零外部依赖与紧凑的 Wasm 体积；仅支持传统代码页的物理机型可在宿主发送层转码或切换固件至 UTF-8 模式。条码添加码集前缀、处理转义后再计算长度。二维码存储长度还包含三个控制参数。光栅位图按行从高位到低位打包，行尾补齐至整字节。读取位图前先把声明行数与剩余字节数除以行宽的结果比较，避免乘法溢出。
 
 打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码由 [qr.mbt](../qr.mbt) 生成 Model 2 矩阵。编码器按字节数和纠错级别选择版本，非 ASCII 内容加 UTF-8 ECI，分块计算 Reed-Solomon 纠错码，交织后按[二维码模块排列规则](https://www.thonky.com/qr-code-tutorial/module-placement-matrix)放置并比较八种掩码。SVG 保留四个模块的白边，数据超出容量时显示提示。实机仍使用打印机自己的二维码编码器。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
 
@@ -151,7 +151,7 @@
 
 ## 8. mooncakes.io 发布前检查
 
-模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.2.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.2.1`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
 
 1. 在干净检出目录运行 README 列出的全部检查。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
 2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。

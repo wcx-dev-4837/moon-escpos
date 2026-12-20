@@ -9,6 +9,7 @@ pub(all) struct ShiftSale {
 }
 
 ///|
+/// One return or exchange recorded within a cashier shift.
 #derive(Eq, Debug, @json.ToJson, @json.FromJson)
 pub(all) struct ShiftReturn {
   time : String
@@ -31,6 +32,7 @@ pub(all) struct ShiftSettlementReport {
 }
 
 ///|
+/// Exact cent totals, per-channel net movements and positive net SKU rankings for a shift.
 #derive(Eq, Debug)
 pub(all) struct ShiftTotals {
   shift_start : String

@@ -1,18 +1,30 @@
 # moon-escpos 复现与验收指南
 
-本指南面向需要验证库行为的开发者。项目交付物包括 ESC/POS 协议库、门店计算包、CLI 和[浏览器演示](https://wcx-dev-4837.github.io/moon-escpos/)。可以先验证字节流和业务计算，再连接实体设备。
+本指南面向需要验证库行为与评审交付范围的开发者。项目交付物包括 ESC/POS 协议库、门店计算包、CLI 和[浏览器演示](https://wcx-dev-4837.github.io/moon-escpos/)。可以先验证字节流和业务计算，再连接实体设备。
+
+## 初审申报与终审交付对照
+
+对照[项目申报书](PROJECT_PROPOSAL.md)声明的功能范围与初审通过后（2026-12-11 起）的集中开发记录，交付完成度如下：
+
+| 阶段 | 范围与里程碑 | 终审交付状态 |
+| --- | --- | --- |
+| 初审申报承诺 | M1–M7：`Receipt` / `ReceiptOp` IR、58mm/80mm/自定义纸宽 `ReceiptBuilder`、CJK 双宽折行与三/四列对齐、ESC/POS 核心指令编码与字节反解析器、终端字符画与 SVG 双模预览、JSON 票据编解码、服装销售单 CLI 及 ≥80 项测试 | **100% 完成**（MoonBit 测试扩充至 **350 项**，另含 **80 项** Web 集成测试） |
+| 初审后新增 · 协议与票据 | M8–M9、M15（PR [#16](https://github.com/wcx-dev-4837/moon-escpos/pull/16)、[#17](https://github.com/wcx-dev-4837/moon-escpos/pull/17)、[#24](https://github.com/wcx-dev-4837/moon-escpos/pull/24)）：`ESC p` 钱箱脉冲、`ESC B` 蜂鸣、`GS v 0` 光栅单色位图与 PBM 解析；退换货红字冲销单与交接班 Z-Report 日结单；ISO 一维条码与纯 MoonBit QR Model 2（版本 1–40、ECI UTF-8、Reed-Solomon）可扫码 SVG 渲染 | **已完成** |
+| 初审后新增 · 可复用核算包 | M22–M25（PR [#27](https://github.com/wcx-dev-4837/moon-escpos/pull/27)）：独立子包 `wcx-dev-4837/moon-escpos/retail`，提供无状态商品与会员校验、`BigInt` 防溢出库存变更计划、跨单退货账本校验与营业日/渠道销售报表，附独立示例 [examples/checkout](../examples/checkout/main.mbt) | **已完成** |
+| 初审后新增 · 在线工作台与直打 | M11–M14、M16–M21（PR [#18](https://github.com/wcx-dev-4837/moon-escpos/pull/18)–[#26](https://github.com/wcx-dev-4837/moon-escpos/pull/26)）：GitHub Pages 在线设计器、WebUSB / Web Serial 热敏机直打（直打自动剥离钱箱脉冲）、本地商品库与扫码枪加购、会员与成交扣库、日结 CSV 对账及 Web Locks 多标签页一致性备份恢复 | **已完成** |
+| 初审后新增 · 发布与 CI 验包 | M10、M26–M27（PR [#17](https://github.com/wcx-dev-4837/moon-escpos/pull/17)、[#27](https://github.com/wcx-dev-4837/moon-escpos/pull/27)、[#28](https://github.com/wcx-dev-4837/moon-escpos/pull/28)）：四后端零警告检查、`.mbti` 公共接口门禁、发布包解压与外部消费模块回归测试、Mooncakes 注册表 `0.2.1` 与 GitHub Release 同步对齐 | **已完成** |
 
 ## 从源码运行
 
-安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，用 `moon version --all` 记录版本。浏览器构建另需 Node.js 24。请从仓库根目录执行以下命令。
+安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，用 `moon version --all` 记录版本。核心检查与示例只需 MoonBit 工具链；若运行 `--target all` 跨后端测试或构建浏览器页面，另需 Node.js 24 与原生编译工具链。请从仓库根目录执行以下命令。
 
 ```sh
 moon check --deny-warn --target all
-moon test --target all
-moon run examples/checkout --target js
-moon run cmd/main -- --template sale --paper 58mm --format text
-moon run cmd/main -- --template return --paper 58mm --format text
-moon run cmd/main -- --template zreport --paper 58mm --format text
+moon test
+moon run examples/checkout
+moon run cmd/main -- --template sale --paper 80mm --format text
+moon run cmd/main -- --template return --paper 80mm --format text
+moon run cmd/main -- --template zreport --paper 80mm --format text
 ```
 
 ### 场景一 · 无打印机调试
@@ -25,7 +37,7 @@ moon run cmd/main -- --template zreport --paper 58mm --format text
 
 ### 场景三 · 带库存的销售与恢复
 
-运行 `moon run examples/checkout --target js`，输出应为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。[示例代码](../examples/checkout/main.mbt)用 1200 分的单价销售两件，优惠 200 分。它只计算变更计划，调用方负责持久化。
+运行 `moon run examples/checkout`，输出应为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。[示例代码](../examples/checkout/main.mbt)用 1200 分的单价销售两件，优惠 200 分。它只计算变更计划，调用方负责持久化。
 
 网页验证请用独立浏览器配置文件。在商品库添加编号 TS-M、单价 12 元、库存 5 件的商品，选品两次，在销售单填写 2 元优惠。先保存，确认库存仍为 5。选择会员并确认成交后库存为 3，销售报表净收 22 元。重复入账会被阻止。下载完整备份，在另一个空白浏览器配置文件恢复，核对原会员、库存 3 件和一笔流水。恢复时不会重放扣库。
 
@@ -58,7 +70,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.2.0` 与 `moon test` 的输出。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.2.1` 与 `moon test` 的输出。
 
 ## 实现边界与排错
 
