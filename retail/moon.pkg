@@ -1,0 +1,4 @@
+import {
+  "moonbitlang/core/bigint",
+  "wcx-dev-4837/moon-escpos" @escpos,
+}

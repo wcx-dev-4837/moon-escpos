@@ -1,0 +1,169 @@
+///|
+/// Sales remove stock. A refund can also supply replacement items.
+#derive(Eq, Debug)
+pub(all) enum Trade {
+  Sale(@escpos.ApparelOrder)
+  Refund(@escpos.ReturnExchangeOrder)
+}
+
+///|
+#derive(Eq, Debug, FromJson, ToJson)
+pub(all) struct StockChange {
+  sku : String
+  before : Int32
+  after : Int32
+}
+
+///|
+#derive(Eq, Debug, ToJson)
+pub(all) struct StockPlan {
+  changes : Array[StockChange]
+  skipped : Array[String]
+}
+
+///|
+/// Capture the historical member id, including for a deleted profile.
+/// An empty id identifies a walk-in purchase.
+#derive(Eq, Debug)
+pub(all) struct Posting {
+  trade : Trade
+  member_id : String
+  changes : Array[StockChange]
+}
+
+///|
+fn accumulate(
+  totals : Map[String, @bigint.BigInt],
+  items : Array[@escpos.ApparelItem],
+  sign : @bigint.BigInt,
+  fold : (String) -> String,
+) -> Unit raise StoreError {
+  for item in items {
+    let key = fold(item.sku.trim().to_owned())
+    guard key != "" && item.qty > 0 else {
+      raise InvalidRecord("商品编号或数量无效")
+    }
+    totals[key] = totals.get_or_default(key, 0N) +
+      sign * @bigint.BigInt::from_int(item.qty)
+  }
+}
+
+///|
+fn Trade::deltas(
+  self : Trade,
+  fold : (String) -> String,
+) -> Map[String, @bigint.BigInt] raise StoreError {
+  let result = Map([])
+  match self {
+    Sale(order) => accumulate(result, order.items, -1N, fold)
+    Refund(order) => {
+      accumulate(result, order.returned_items, 1N, fold)
+      accumulate(result, order.exchange_items, -1N, fold)
+    }
+  }
+  result
+}
+
+///|
+/// Compute all changes without mutating the catalog. Combine repeated SKUs
+/// before checking bounds so an exchange is treated as one atomic operation.
+pub fn plan_stock(
+  products : Array[Product],
+  trade : Trade,
+  fold~ : (String) -> String = String::to_lower,
+) -> StockPlan raise StoreError {
+  validate_catalog(products, fold~)
+  let index : Map[String, Product] = Map([])
+  for product in products {
+    index[fold(product.sku)] = product
+  }
+  let changes : Array[StockChange] = []
+  let skipped = []
+  for key, delta in trade.deltas(fold) {
+    guard index.get(key) is Some(p) else {
+      skipped.push(key)
+      continue
+    }
+    guard !is_manual_sku(key) else {
+      raise InvalidRecord(
+        "\{p.sku} 与手工商品编号冲突，请先在商品库中改号",
+      )
+    }
+    guard p.stock is Some(before) else {
+      skipped.push(p.sku)
+      continue
+    }
+    let after = @bigint.BigInt::from_int(before) + delta
+    guard after >= 0N else {
+      raise InvalidRecord("\{p.sku} 库存不足，现有 \{before} 件")
+    }
+    guard after <= 2147483647N else {
+      raise InvalidRecord("\{p.sku} 库存超出上限")
+    }
+    if delta != 0N {
+      changes.push({ sku: p.sku, before, after: after.to_int(), })
+    }
+  }
+  { changes, skipped, }
+}
+
+///|
+/// Check historical deltas against the receipt, not today's catalog. Match
+/// refunds by store and original number regardless of file order or clock skew.
+/// Missing external sales cannot be checked against a local remaining quantity.
+pub fn validate_ledger(
+  rows : Array[Posting],
+  fold~ : (String) -> String = String::to_lower,
+) -> Unit raise StoreError {
+  let sales : Map[(String, String), (String, Map[String, @bigint.BigInt])] = Map([],
+  )
+  let seen : Map[(String, String, Bool), Unit] = Map([])
+  for row in rows {
+    let (store, number) = match row.trade {
+      Sale(s) => (s.store_name, s.order_no)
+      Refund(r) => (r.store_name, r.order_no)
+    }
+    let key = (
+      store.trim().to_owned(),
+      number.trim().to_owned(),
+      row.trade is Sale(_),
+    )
+    guard !seen.contains(key) else {
+      raise InvalidRecord("成交流水单号重复")
+    }
+    seen[key] = ()
+    let delta = row.trade.deltas(fold)
+    for c in row.changes {
+      let sku = fold(c.sku.trim().to_owned())
+      guard c.before >= 0 &&
+        c.after >= 0 &&
+        c.after != c.before &&
+        delta.get(sku) == Some(@bigint.BigInt::from_int(c.after - c.before)) else {
+        raise InvalidRecord("库存变化与成交明细不符")
+      }
+      delta.remove(sku)
+    }
+    if row.trade is Sale(order) {
+      let left = Map([])
+      accumulate(left, order.items, 1N, fold)
+      sales[(key.0, key.1)] = (row.member_id, left)
+    }
+  }
+  for row in rows {
+    guard row.trade is Refund(order) else { continue }
+    let key = (
+      order.store_name.trim().to_owned(),
+      order.original_order_no.trim().to_owned(),
+    )
+    guard sales.get(key) is Some((owner, left)) else { continue }
+    guard owner == row.member_id else {
+      raise InvalidRecord("退货会员与原单不一致")
+    }
+    accumulate(left, order.returned_items, -1N, fold)
+    for item in order.returned_items {
+      guard left[fold(item.sku.trim().to_owned())] >= 0N else {
+        raise InvalidRecord("商品 \{item.sku} 超出原单可退数量")
+      }
+    }
+  }
+}

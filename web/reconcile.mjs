@@ -1,8 +1,9 @@
 import { render } from './bridge.mjs';
+import { amounts, runRetail } from './retail.mjs';
 
 const pad = value => String(value).padStart(2, '0');
 
-function localTime(timestamp) {
+export function localTime(timestamp) {
   const d = new Date(timestamp);
   if (!Number.isFinite(d.getTime())) throw new Error('历史订单保存时间无效');
   return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-') + ' ' +
@@ -24,21 +25,12 @@ export function shifts(records) {
   return [...groups.values()].sort((a, b) => b.day.localeCompare(a.day));
 }
 
-function subtotal(items) {
-  return items.reduce((sum, item) => sum + BigInt(item.unit_price_cents) * BigInt(item.qty), 0n);
-}
-
-export function movement(record) {
+export function movement(record, totals = runRetail('amounts', record)) {
   const data = record.order;
-  const sale = record.template === 'sale';
-  const gross = sale ? subtotal(data.items) : 0n;
-  const discount = sale ? BigInt(data.discount_cents) : 0n;
-  const returned = sale ? 0n : subtotal(data.returned_items);
-  const exchanged = sale ? 0n : subtotal(data.exchange_items);
   return {
-    time: localTime(record.savedAt), sale, number: data.order_no, original: data.original_order_no ?? '',
-    method: data.payment_method, gross, discount, returned, exchanged,
-    net: gross - discount - returned + exchanged,
+    time: localTime(record.savedAt), sale: record.template === 'sale',
+    number: data.order_no, original: data.original_order_no ?? '',
+    method: data.payment_method, ...amounts(totals),
   };
 }
 
