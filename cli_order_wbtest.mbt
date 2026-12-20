@@ -455,3 +455,40 @@ test "sales reject duplicate fields in the order and its items" {
     assert_true(run_cli_args_result(["--order-json", duplicate][:]) is Err(_))
   }
 }
+
+///|
+test "custom sales never inherit unrelated demo credentials" {
+  for
+    args in [
+      ["--order-no", "ORD-999"],
+      ["--item", "A,L,1,10"],
+      ["--store", "分店"],
+    ] {
+    let order = parse_cli_args(args[:]).order
+    assert_eq(order.return_url, "")
+    assert_eq(order.ean13_code, "")
+  }
+  let only_qr = parse_cli_args(["--qr", "https://example.org/r"][:]).order
+  assert_eq(only_qr.return_url, "https://example.org/r")
+  assert_eq(only_qr.ean13_code, "")
+  let only_code = parse_cli_args(["--barcode", "123456789012"][:]).order
+  assert_eq(only_code.return_url, "")
+  assert_eq(only_code.ean13_code, "123456789012")
+}
+
+///|
+test "demo and JSON receipts retain their own credentials" {
+  let demo = default_demo_order()
+  let sample = parse_cli_args(["--format", "svg", "--paper", "58mm"][:]).order
+  assert_eq(sample.ean13_code, demo.ean13_code)
+  assert_eq(sample.return_url, demo.return_url)
+  let source = {
+    ..demo,
+    return_url: "https://example.org/actual",
+    ean13_code: "123456789012",
+  }
+  let raw = order_to_json(source).stringify()
+  let actual = parse_cli_args(["--order-json", raw, "--store", "分店"][:]).order
+  assert_eq(actual.return_url, source.return_url)
+  assert_eq(actual.ean13_code, source.ean13_code)
+}

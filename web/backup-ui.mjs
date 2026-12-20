@@ -85,14 +85,18 @@ export function setupBackup(notify, downloadFile) {
     input.value = '';
     reset();
   };
-  field('download').onclick = () => {
+  field('download').onclick = async () => {
+    const scope = field('scope').value;
+    field('download').disabled = true;
     try {
-      const scope = field('scope').value;
-      const data = exportBackup(localStorage, scope);
+      const data = await exclusive(() => exportBackup(localStorage, scope));
+      if (!dialog.open) return;
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       downloadFile(new Blob([data], { type: 'application/json' }), 'moon-escpos-' + scope + '-' + stamp + '.json');
     } catch (e) {
       error(e.message);
+    } finally {
+      field('download').disabled = false;
     }
   };
 

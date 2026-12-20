@@ -53,6 +53,15 @@ export function settle(records) {
   const channels = new Map();
   const rows = [];
   const seen = new Set();
+  // Use the same Unicode case folding as the catalog, keeping the first
+  // spelling for display. Never rewrite a source receipt or its saved SKU.
+  const labels = new Map();
+  function canonicalLine(line) {
+    const sku = line.sku.trim();
+    const key = sku.toLowerCase();
+    if (!labels.has(key)) labels.set(key, sku);
+    return { ...line, sku: labels.get(key) };
+  }
   let net = 0n;
   for (const record of groups[0].records) {
     const row = movement(record);
@@ -62,9 +71,10 @@ export function settle(records) {
     const entry = { time: row.time, payment_method: row.method };
     const data = record.order;
     if (row.sale) {
-      order.sales.push({ ...entry, items: data.items, discount_cents: data.discount_cents });
+      order.sales.push({ ...entry, items: data.items.map(canonicalLine), discount_cents: data.discount_cents });
     } else {
-      order.returns.push({ ...entry, returned_items: data.returned_items, exchange_items: data.exchange_items });
+      order.returns.push({ ...entry, returned_items: data.returned_items.map(canonicalLine),
+        exchange_items: data.exchange_items.map(canonicalLine) });
     }
     net += row.net;
     channels.set(row.method, (channels.get(row.method) ?? 0n) + row.net);
@@ -74,7 +84,7 @@ export function settle(records) {
   if (JSON.parse(render('zreport', '58mm', JSON.stringify(order))).error) {
     throw new Error('无法生成日结单，请核对所选记录的商品、金额和付款方式');
   }
-  return { order: structuredClone(order), net, channels, rows };
+  return { order, net, channels, rows };
 }
 
 export function money(cents) {

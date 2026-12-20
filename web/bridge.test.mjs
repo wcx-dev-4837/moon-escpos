@@ -55,3 +55,12 @@ test('rejects invalid parameters, JSON, retail data and barcodes', () => {
     assert.equal(result.hex, undefined);
   }
 });
+
+test('custom CLI sale does not send a barcode or return URL from the demo order', () => {
+  const disasm = execFileSync(process.execPath, [
+    '_build/js/release/build/cmd/main/main.js', '--item', 'A,L,1,10', '--order-no', 'ORD-999',
+    '--format', 'disasm',
+  ], { encoding: 'utf8' });
+  assert.match(disasm, /ORD-999/);
+  assert.doesNotMatch(disasm, /QR_STORE|BARCODE Ean13/);
+});

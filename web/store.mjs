@@ -1,5 +1,5 @@
 import { render } from './bridge.mjs';
-import { listProducts, productKey } from './catalog.mjs';
+import { isManualSku, listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { movement, csv } from './reconcile.mjs';
 import { commit } from './storage.mjs';
@@ -100,6 +100,7 @@ export function checkTransactions(rows, imported = false) {
     ids.add(row.id);
     events.add(identity(row));
   }
+  if (imported) validateRefunds(rows);
 }
 
 export function transactions(storage) {
@@ -113,22 +114,53 @@ function quantities(map, items, sign) {
   }
 }
 
-function checkReturn(ledger, order) {
-  const related = ledger.filter(r => r.order.store_name.trim() === order.store_name.trim());
-  const original = order.original_order_no.trim();
-  const sale = related.find(r => r.template === 'sale' && r.order.order_no.trim() === original);
-  if (!sale) return null;
+function saleKey(order, number) {
+  return JSON.stringify([order.store_name.trim(), number.trim()]);
+}
+
+function remaining(sale) {
   const left = new Map();
   quantities(left, sale.order.items, 1);
-  for (const row of related) {
-    if (row.template === 'return' && row.order.original_order_no.trim() === original) {
-      quantities(left, row.order.returned_items, -1);
+  return left;
+}
+
+function deductReturn(left, items) {
+  for (const item of items) {
+    const key = keyFor(item.sku);
+    const qty = (left.get(key) ?? 0) - item.qty;
+    if (qty < 0) throw new Error('商品 ' + item.sku + ' 超出原单可退数量');
+    left.set(key, qty);
+  }
+}
+
+// A backup can arrive in any order. Never infer membership from a phone
+// number or a current profile: deleted members keep their original ledger ID.
+function validateRefunds(rows, candidates = rows) {
+  const sales = new Map();
+  for (const sale of candidates) {
+    if (sale.template !== 'sale') continue;
+    sales.set(saleKey(sale.order, sale.order.order_no), { sale, left: remaining(sale) });
+  }
+  for (const { template, order, memberId } of rows) {
+    if (template !== 'return') continue;
+    const original = sales.get(saleKey(order, order.original_order_no));
+    if (!original) continue; // External sales may have no local receipt.
+    if (memberId !== original.sale.memberId) throw new Error('退货会员与原单不一致');
+    deductReturn(original.left, order.returned_items);
+  }
+}
+
+function checkReturn(ledger, order) {
+  const key = saleKey(order, order.original_order_no);
+  const sale = ledger.find(r => r.template === 'sale' && saleKey(r.order, r.order.order_no) === key);
+  if (!sale) return null;
+  const left = remaining(sale);
+  for (const row of ledger) {
+    if (row.template === 'return' && saleKey(row.order, row.order.original_order_no) === key) {
+      deductReturn(left, row.order.returned_items);
     }
   }
-  quantities(left, order.returned_items, -1);
-  for (const [sku, qty] of left) {
-    if (qty < 0) throw new Error('商品 ' + sku + ' 超出原单可退数量');
-  }
+  deductReturn(left, order.returned_items);
   return sale;
 }
 
@@ -148,6 +180,7 @@ function stockPlan(products, order, sale) {
   const changes = [], skipped = [];
   for (const [key, amount] of delta) {
     const p = index.get(key);
+    if (p && isManualSku(key)) throw new Error(p.sku + ' 与手工商品编号冲突，请先在商品库中改号');
     if (p?.stock == null) {
       skipped.push(p?.sku ?? key);
       continue;
@@ -186,6 +219,8 @@ export function previewCheckout(storage, snapshot) {
     const { entry, nextHistory } = prepareOrder(history, record);
     const event = { ...entry, memberId: original?.memberId ?? memberId, savedAt: time, changes };
     checkTransactions([event]);
+    // A previously unlinked return may now refer to this newly recorded sale.
+    if (sale) validateRefunds(ledger, [event]);
     const writes = [];
     function stage(key, old, after) {
       writes.push({ key, before: old, after, changed: old !== after, delta: (after?.length ?? 0) - (old?.length ?? 0) });

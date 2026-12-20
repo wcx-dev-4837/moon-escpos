@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as api from '../_build/site/store.mjs';
-import { addProduct, saveProduct, listProducts } from '../_build/site/catalog.mjs';
+import { addProduct, saveProduct, listProducts, productKey } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder, deleteOrder } from '../_build/site/history.mjs';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
 import examples from '../_build/site/examples.mjs';
@@ -218,4 +218,84 @@ test('mutating preview fields cannot change the confirmed member or recorded inv
   plan.apply(m.id);
   assert.equal(api.transactions(db)[0].changes[0].after, 4);
   assert.equal(api.transactions(db)[0].memberId, m.id);
+});
+
+test('restore rejects a second return beyond the original sale before writing anything', () => {
+  const { db, sale, refund } = shop();
+  checkout(db, sale);
+  checkout(db, refund);
+  refund.order.order_no = 'RT2';
+  assert.throws(() => checkout(db, refund), /可退/);
+  const file = JSON.parse(exportBackup(db));
+  const second = structuredClone(file.transactions[0]);
+  second.id = 'extra-return';
+  second.order.order_no = 'RT2';
+  second.order.returned_items[0].sku = ' ts-m ';
+  second.changes = [{ sku: 'Ts-M', before: 5, after: 6 }];
+  file.transactions.unshift(second);
+  file.products.find(p => p.sku === 'Ts-M').stock = 6;
+  const before = db.dump();
+  for (const mode of ['replace', 'merge']) {
+    assert.throws(() => previewRestore(mode === 'replace' ? db : memory(), JSON.stringify(file), mode), /可退/);
+  }
+  assert.deepEqual(db.dump(), before);
+});
+
+test('restore refuses a refund reassigned to a different existing member', () => {
+  const { db, sale, refund } = shop();
+  const first = api.saveMember(db, person);
+  const other = api.saveMember(db, { code: '002', name: '乙', phone: '' });
+  checkout(db, sale, first.id);
+  checkout(db, refund);
+  const file = JSON.parse(exportBackup(db));
+  file.transactions[0].memberId = other.id;
+  const dest = memory();
+  assert.throws(() => previewRestore(dest, JSON.stringify(file), 'replace'), /会员/);
+  assert.deepEqual(dest.dump(), {});
+});
+
+test('restore preserves unlinked returns, same-number sales in different stores and deleted members', () => {
+  const { db, sale, refund } = shop();
+  const m = api.saveMember(db, person);
+  checkout(db, sale, m.id);
+  checkout(db, refund, '', day - 1000);
+  api.deleteMember(db, m);
+  sale.order.store_name = '二店';
+  checkout(db, sale);
+  refund.order.original_order_no = 'external';
+  refund.order.order_no = 'external-refund';
+  checkout(db, refund);
+  const dest = memory();
+  previewRestore(dest, exportBackup(db)).apply();
+  assert.deepEqual(api.transactions(dest), api.transactions(db));
+});
+
+test('a legacy catalog using a reserved SKU can be backed up and renamed without a false stock movement', () => {
+  const { db, sale } = shop();
+  const items = listProducts(db);
+  const old = items.find(p => p.sku === form.sku);
+  old.sku = '~MANUAL-0123456789ABCDEF';
+  db.setItem(productKey, JSON.stringify(items));
+  sale.order.items[0].sku = old.sku.toLowerCase();
+  const dest = memory();
+  previewRestore(dest, exportBackup(db)).apply();
+  assert.deepEqual(listProducts(dest), items);
+  assert.throws(() => checkout(dest, sale), /手工/);
+  assert.deepEqual(stocks(dest), [2, 5]);
+  saveProduct(dest, form, old);
+  assert.deepEqual(checkout(dest, sale).changes, []);
+  assert.deepEqual(stocks(dest), [5, 2]);
+});
+
+test('posting a sale after a same-number external return cannot create an unrestorable ledger', () => {
+  const { db, sale, refund } = shop();
+  const m = api.saveMember(db, person);
+  checkout(db, refund, m.id);
+  const before = db.dump();
+  assert.throws(() => checkout(db, sale), /会员/);
+  assert.deepEqual(db.dump(), before);
+  checkout(db, sale, m.id);
+  const dest = memory();
+  previewRestore(dest, exportBackup(db)).apply();
+  assert.deepEqual(api.transactions(dest), api.transactions(db));
 });

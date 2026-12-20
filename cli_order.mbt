@@ -346,6 +346,25 @@ pub fn parse_cli_args(
   } else {
     (base.items, base.discount_cents)
   }
+  // Only an unmodified demo sale should inherit the sample credentials.
+  // Output and printer settings do not change the identity of an order.
+  let keep_codes = raw_order is Some(_) ||
+    (
+      custom_items.is_empty() &&
+      store_name is None &&
+      order_no is None &&
+      cashier is None &&
+      payment_method is None &&
+      discount_cents is None &&
+      discount_label is None &&
+      ean13_code is None &&
+      return_url is None
+    )
+  let (default_barcode, default_url) = if keep_codes {
+    (base.ean13_code, base.return_url)
+  } else {
+    ("", "")
+  }
   let order : ApparelOrder = {
     store_name: store_name.unwrap_or(base.store_name),
     order_no: order_no.unwrap_or(base.order_no),
@@ -354,8 +373,8 @@ pub fn parse_cli_args(
     discount_label: discount_label.unwrap_or(base.discount_label),
     discount_cents: discount_cents.unwrap_or(default_discount),
     payment_method: payment_method.unwrap_or(base.payment_method),
-    ean13_code: ean13_code.unwrap_or(base.ean13_code),
-    return_url: return_url.unwrap_or(base.return_url),
+    ean13_code: ean13_code.unwrap_or(default_barcode),
+    return_url: return_url.unwrap_or(default_url),
   }
   {
     template,

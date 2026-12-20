@@ -128,3 +128,9 @@ test('a barcode shared with another product SKU needs manual selection', () => {
   saveProduct(storage, { ...form, sku: form.barcode, barcode: '' });
   assert.throws(() => scanProduct(storage, form.barcode), /从库选品/);
 });
+
+test('manual receipt identifiers cannot be registered as stocked catalog items', () => {
+  const storage = memory();
+  assert.throws(() => saveProduct(storage, { ...form, sku: '~MANUAL-0123456789abcdef' }), /手工/);
+  assert.equal(saveProduct(storage, { ...form, sku: 'ITEM-1' }).sku, 'ITEM-1');
+});

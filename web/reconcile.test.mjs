@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { report } from '../_build/site/store.mjs';
 import { shifts, settle, csv } from '../_build/site/reconcile.mjs';
 import { render } from '../_build/site/bridge.mjs';
 import examples from '../_build/site/examples.mjs';
@@ -66,4 +67,32 @@ test('CSV quotes commas and double quotes, and neutralizes formula-like fields',
     payment_method: '  +123', cashier: '@test' });
   const output = csv(settle([entry]));
   for (const value of ['"A,""B"""', '"\'=1+2"', '"\'  +123"', '"\'@test"']) assert.ok(output.includes(value), value);
+});
+
+test('a full refund with a differently cased SKU clears both the report and Z-report ranking', () => {
+  const line = { ...examples.sale.items[0], sku: 'TS-M' };
+  const selected = [
+    record('sale', 'sale', { items: [line], discount_cents: 0 }),
+    record('refund', 'return', { returned_items: [{ ...line, sku: 'ts-m' }], exchange_items: [] }),
+  ];
+  assert.equal(report(selected).products[0].units, 0n);
+  const { order, net } = settle(selected);
+  assert.equal(net, 0n);
+  const output = JSON.parse(render('zreport', '58mm', JSON.stringify(order)));
+  assert.match(output.text, /热销 SKU/);
+  assert.doesNotMatch(output.text, /TS-M\s+x1/i);
+});
+
+test('settlement and store agree on trimmed non-ASCII SKU variants', () => {
+  const line = { ...examples.sale.items[0], sku: ' ÉTÉ ' };
+  const selected = [
+    record('sale', 'sale', { items: [line], discount_cents: 0 }),
+    record('refund', 'return', { returned_items: [{ ...line, sku: 'été' }], exchange_items: [] }),
+  ];
+  assert.equal(report(selected).products[0].units, 0n);
+  const { order } = settle(selected);
+  const output = JSON.parse(render('zreport', '58mm', JSON.stringify(order)));
+  assert.match(output.text, /热销 SKU/);
+  assert.doesNotMatch(output.text, /été\s+x1/i);
+  assert.equal(line.sku, ' ÉTÉ ');
 });

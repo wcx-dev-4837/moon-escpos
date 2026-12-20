@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
-import { seedDemoProducts, listProducts, saveProduct } from '../_build/site/catalog.mjs';
+import { previewCheckout, transactions } from '../_build/site/store.mjs';
+import { productKey, seedDemoProducts, listProducts, saveProduct } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
 
@@ -148,4 +149,40 @@ test('restoring to an empty browser preserves the saved order even if its clock 
   const dest = memory();
   previewRestore(dest, exportBackup(source, 'orders')).apply();
   assert.deepEqual(listOrders(dest).map(row => row.id), records.map(row => row.id));
+});
+
+test('a checkout during export cannot mix old inventory with new transactions', () => {
+  const source = memory();
+  seedDemoProducts(source);
+  const line = { ...examples.sale.items[0], sku: 'TS-M-WHT', qty: 1 };
+  const pending = previewCheckout(source, { template: 'sale', paper: '58mm',
+    order: { ...examples.sale, items: [line], discount_cents: 0 } });
+  let posted = false;
+  const concurrent = {
+    getItem(key) {
+      const value = source.getItem(key);
+      if (key === productKey && !posted) {
+        posted = true;
+        pending.apply();
+      }
+      return value;
+    },
+  };
+  const dest = memory();
+  previewRestore(dest, exportBackup(concurrent)).apply();
+  assert.equal(posted, true);
+  assert.equal(transactions(dest).length, 1);
+  assert.equal(listProducts(dest, 'TS-M-WHT')[0].stock, 44);
+  assert.equal(listOrders(dest).length, 1);
+});
+
+test('continuous storage changes abort export instead of publishing a mixed snapshot', () => {
+  let revision = 0;
+  const moving = {
+    getItem(key) {
+      if (key !== productKey) return null;
+      return ++revision % 2 ? '[]' : null;
+    },
+  };
+  assert.throws(() => exportBackup(moving), /变化/);
 });
