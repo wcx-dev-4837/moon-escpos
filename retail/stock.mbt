@@ -7,6 +7,7 @@ pub(all) enum Trade {
 }
 
 ///|
+/// Recorded inventory level before and after a confirmed trade for one tracked SKU.
 #derive(Eq, Debug, FromJson, ToJson)
 pub(all) struct StockChange {
   sku : String
@@ -15,6 +16,7 @@ pub(all) struct StockChange {
 }
 
 ///|
+/// Computed inventory deltas for tracked SKUs alongside unlisted or untracked identifiers.
 #derive(Eq, Debug, ToJson)
 pub(all) struct StockPlan {
   changes : Array[StockChange]

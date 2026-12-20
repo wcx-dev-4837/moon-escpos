@@ -22,19 +22,19 @@
 ```sh
 git clone https://github.com/wcx-dev-4837/moon-escpos.git
 cd moon-escpos
-moon run cmd/main -- --paper 58mm --format text
-moon run examples/checkout --target js
-moon test --target all
+moon run cmd/main -- --paper 80mm --format text
+moon run examples/checkout
+moon test
 ```
 
-第二个示例另需 Node.js。示例门店以每件 12 元销售两件短袖，优惠 2 元。输出为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。
+结账示例无需外部设备或 Node.js，示例门店以每件 12 元销售两件短袖、优惠 2 元，输出为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。若本机已安装 Node.js 与原生编译工具链，可执行 `moon test --target all` 一次覆盖四个后端。
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.2.0 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.2.1 版。
 
 ```sh
-moon add wcx-dev-4837/moon-escpos@0.2.0
+moon add wcx-dev-4837/moon-escpos@0.2.1
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
@@ -503,7 +503,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M23 会员与报表**　校验会员资料，按营业日、付款方式和商品汇总精确金额。
 - [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
 - [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
-- [x] **M26 注册表发布**　[0.2.0](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
+- [x] **M26 注册表发布**　[0.2.1](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
 - [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
 
 ## 6. 开源合规与参考标准

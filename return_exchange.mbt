@@ -13,6 +13,7 @@ pub(all) struct ReturnExchangeOrder {
 }
 
 ///|
+/// Exact cent totals for returned lines, replacements and their signed difference.
 #derive(Eq, Debug)
 pub(all) struct ReturnTotals {
   returned_cents : @bigint.BigInt
@@ -39,6 +40,7 @@ fn return_totals(
 }
 
 ///|
+/// Validate required fields and compute signed cent totals for a return or exchange.
 pub fn ReturnExchangeOrder::totals(
   self : ReturnExchangeOrder,
 ) -> ReturnTotals raise RetailError {
