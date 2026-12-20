@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import { pendingKey } from '../_build/site/storage.mjs';
 import { previewCheckout, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder } from '../_build/site/history.mjs';
@@ -117,7 +118,7 @@ test('second write quota failure rolls back existing or absent first key', () =>
     let writes = 0;
     const write = dest.setItem;
     dest.setItem = (key, value) => {
-      if (++writes === 2) throw new DOMException('full', 'QuotaExceededError');
+      if (key !== pendingKey && ++writes === 2) throw new DOMException('full', 'QuotaExceededError');
       write(key, value);
     };
     assert.throws(() => plan.apply(), /写入/);
@@ -185,4 +186,47 @@ test('continuous storage changes abort export instead of publishing a mixed snap
     },
   };
   assert.throws(() => exportBackup(moving), /变化/);
+});
+
+test('a stable but partially propagated checkout cannot be exported between writes', () => {
+  const source = memory();
+  seedDemoProducts(source);
+  const line = { ...examples.sale.items[0], sku: 'TS-M-WHT', qty: 1 };
+  const pending = previewCheckout(source, { template: 'sale', paper: '58mm',
+    order: { ...examples.sale, items: [line], discount_cents: 0 } });
+  const set = source.setItem;
+  let partial;
+  source.setItem = (key, value) => {
+    set(key, value);
+    if (key === productKey) partial = memory(source.dump());
+  };
+  pending.apply();
+  assert.equal(listProducts(partial, 'TS-M-WHT')[0].stock, 44);
+  assert.equal(transactions(partial).length, 0);
+  assert.throws(() => exportBackup(partial), /写入/);
+  assert.equal(JSON.parse(exportBackup(source)).transactions.length, 1);
+});
+
+test('a failed rollback blocks mixed exports until the remaining collection is restored', () => {
+  const source = sample();
+  const backup = exportBackup(source);
+  const dest = memory();
+  // Both empty collections are already present. Only orders and products differ.
+  dest.setItem('moon-escpos.members.v1', '[]');
+  dest.setItem('moon-escpos.transactions.v1', '[]');
+  const write = dest.setItem;
+  const remove = dest.removeItem;
+  let writes = 0;
+  dest.setItem = (key, value) => {
+    if (key !== pendingKey && ++writes === 2) throw Error('quota');
+    write(key, value);
+  };
+  dest.removeItem = () => { throw Error('rollback failed'); };
+  assert.throws(() => previewRestore(dest, backup, 'replace').apply(), /回滚/);
+  assert.throws(() => exportBackup(dest), /写入/);
+  dest.setItem = write;
+  dest.removeItem = remove;
+  previewRestore(dest, backup, 'replace').apply();
+  assert.deepEqual(JSON.parse(exportBackup(dest)).orders, listOrders(source));
+  assert.deepEqual(listProducts(dest), listProducts(source));
 });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { pendingKey } from '../_build/site/storage.mjs';
 import * as api from '../_build/site/store.mjs';
 import { addProduct, saveProduct, listProducts, productKey } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder, deleteOrder } from '../_build/site/history.mjs';
@@ -91,7 +92,7 @@ test('a changed catalog invalidates preview and failed multi-key commits roll ba
   const before = db.dump();
   const set = db.setItem;
   let n = 0;
-  db.setItem = (key, value) => { if (++n === 3) throw Error('quota'); set(key, value); };
+  db.setItem = (key, value) => { if (key !== pendingKey && ++n === 3) throw Error('quota'); set(key, value); };
   assert.throws(() => checkout(db, sale), /写入/);
   assert.deepEqual(db.dump(), before);
 });

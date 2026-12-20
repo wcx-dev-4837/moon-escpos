@@ -1,5 +1,5 @@
 import { members, transactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit } from './storage.mjs';
+import { commit, pendingKey } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
@@ -32,13 +32,13 @@ function checkCollection(type, rows) {
   }
 }
 
-// Capture values before decoding them. A direct caller without a Web Lock
-// may straddle a checkout: retry a changed read, never return mixed values.
+// Check both the multi-key write marker and changes during the read.
 function snapshot(storage) {
   const fields = Object.values(keys);
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (storage.getItem(pendingKey) != null) throw new Error('本地数据尚未写入完成，请核对入账情况后重试');
     const values = new Map(fields.map(k => [k, storage.getItem(k)]));
-    if (fields.every(k => values.get(k) === storage.getItem(k))) {
+    if (fields.every(k => values.get(k) === storage.getItem(k)) && storage.getItem(pendingKey) == null) {
       return { getItem: key => values.get(key) };
     }
   }

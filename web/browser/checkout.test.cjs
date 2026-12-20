@@ -61,11 +61,20 @@ test('manual items across reloads never decrement ITEM-1 or merge into one produ
   assert.deepEqual(result.names, ['红色短裤', '黑色衬衫']);
 });
 
-test('another tab cannot download a partial checkout while inventory and ledger are being written', async t => {
+test('another tab cannot download a partial checkout while inventory and ledger are being written',
+  t => concurrentDownload(t, true));
+
+test('a reader without Web Locks waits for the remaining storage updates before downloading',
+  t => concurrentDownload(t, false));
+
+async function concurrentDownload(t, useLocks) {
   const writer = await openShop(t);
   const reader = await writer.context().newPage();
   await reader.goto(url);
   await button(reader, '备份与恢复').click();
+  if (!useLocks) {
+    await reader.evaluate(() => { Object.defineProperty(navigator, 'locks', { value: undefined }); });
+  }
 
   // Stage real checkout output, then pause between writes while holding the
   // application's writer lock. This avoids relying on delays or busy waiting.
@@ -76,25 +85,31 @@ test('another tab cannot download a partial checkout while inventory and ledger 
     const { default: examples } = await import('./examples.mjs');
     const items = [];
     addProduct(items, listProducts(localStorage)[0]);
-    const writes = new Map();
-    const staged = { getItem: key => localStorage.getItem(key), setItem: (k, v) => writes.set(k, v) };
+    const writes = [];
+    const staged = {
+      getItem: key => localStorage.getItem(key),
+      setItem: (k, v) => writes.push([k, v]),
+      removeItem: k => writes.push([k, null]),
+    };
     previewCheckout(staged, { template: 'sale', paper: '58mm',
       order: { ...examples.sale, items, discount_cents: 0 } }).apply();
     window.posting = exclusive(async () => {
-      localStorage.setItem(productKey, writes.get(productKey));
-      writes.delete(productKey);
-      await new Promise(resolve => { window.finishPosting = resolve; });
-      for (const [k, v] of writes) localStorage.setItem(k, v);
+      for (const [k, v] of writes) {
+        if (v === null) localStorage.removeItem(k);
+        else localStorage.setItem(k, v);
+        if (k === productKey) await new Promise(resolve => { window.finishPosting = resolve; });
+      }
     });
   });
   await writer.waitForFunction(() => !!window.finishPosting);
   await reader.waitForFunction(() => JSON.parse(localStorage.getItem('moon-escpos.products.v1'))[0].stock === 7);
   const download = reader.waitForEvent('download');
   await button(reader, '下载备份').click();
+  assert.equal(await button(reader, '下载备份').isDisabled(), true);
   await writer.evaluate(() => { window.finishPosting(); return window.posting; });
   const file = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   assert.equal(file.products[0].stock, 7);
   assert.equal(file.transactions.length, 1);
   assert.equal(file.orders.length, 1);
   assert.equal(file.transactions[0].changes[0].after, file.products[0].stock);
-});
+}
