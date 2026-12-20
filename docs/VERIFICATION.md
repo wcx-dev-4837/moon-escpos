@@ -1,0 +1,83 @@
+# moon-escpos 复现与验收指南
+
+本指南面向需要验证库行为的开发者。项目交付物包括 ESC/POS 协议库、门店计算包、CLI 和[浏览器演示](https://wcx-dev-4837.github.io/moon-escpos/)。可以先验证字节流和业务计算，再连接实体设备。
+
+## 从源码运行
+
+安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，用 `moon version --all` 记录版本。浏览器构建另需 Node.js 24。请从仓库根目录执行以下命令。
+
+```sh
+moon check --deny-warn --target all
+moon test --target all
+moon run examples/checkout --target js
+moon run cmd/main -- --template sale --paper 58mm --format text
+moon run cmd/main -- --template return --paper 58mm --format text
+moon run cmd/main -- --template zreport --paper 58mm --format text
+```
+
+### 场景一 · 无打印机调试
+
+将[销售单](../examples/sale.json)导入设计器，选择 58 mm。两件商品合计 228 元，扣减 20 元后应为 208 元。切换 SVG、文本、十六进制和反汇编视图，检查中文对齐与切纸事件。切换至 80 mm 后金额保持不变。CLI 可用 `--format disasm` 检查同一组打印命令。
+
+### 场景二 · 换货与交班
+
+导入[退换单](../examples/return.json)。原商品为 69 元，换入商品为 59.90 元，应退 9.10 元。再导入[独立的日结样例](../examples/zreport.json)，四笔销售和一笔退换合计净收 1322.90 元。日结按换入、退回数量调整热销榜。同一 SKU 的英文大小写变体按一个商品处理。
+
+### 场景三 · 带库存的销售与恢复
+
+运行 `moon run examples/checkout --target js`，输出应为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。[示例代码](../examples/checkout/main.mbt)用 1200 分的单价销售两件，优惠 200 分。它只计算变更计划，调用方负责持久化。
+
+网页验证请用独立浏览器配置文件。在商品库添加编号 TS-M、单价 12 元、库存 5 件的商品，选品两次，在销售单填写 2 元优惠。先保存，确认库存仍为 5。选择会员并确认成交后库存为 3，销售报表净收 22 元。重复入账会被阻止。下载完整备份，在另一个空白浏览器配置文件恢复，核对原会员、库存 3 件和一笔流水。恢复时不会重放扣库。
+
+## 交付物与检查入口
+
+| 能力 | 代码与验证 |
+| --- | --- |
+| 票据排版、编码、反解析 | [公开接口](../pkg.generated.mbti)、[协议测试](../encoder_wbtest.mbt)、[反解析测试](../inspector_wbtest.mbt) |
+| 退换、日结、条码与二维码 | [零售测试](../retail_wbtest.mbt)、[二维码测试](../qr_wbtest.mbt)、[预览图](previews/) |
+| 可移植的库存计划、会员及流水校验、销售汇总 | [retail 接口](../retail/pkg.generated.mbti)、[跨后端测试](../retail/retail_wbtest.mbt) |
+| 浏览器与 MoonBit 互操作 | [桥接层](../web/bridge/retail.mbt)、[金额与 Unicode 测试](../web/retail.test.mjs)、[多标签页回归](../web/browser/checkout.test.cjs) |
+| 开发过程 | [提交](https://github.com/wcx-dev-4837/moon-escpos/commits/main/)、[议题](https://github.com/wcx-dev-4837/moon-escpos/issues?q=is%3Aissue)、[合并请求](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr)、[自动检查](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) |
+
+### 构建与独立引用
+
+```sh
+moon fmt --check
+moon info --target all
+git diff --exit-code HEAD -- '*.mbti'
+moon package
+node web/build.mjs
+node --test web/*.test.mjs
+npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
+node --test web/browser/*.test.cjs
+```
+
+Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依赖 Playwright。在 PowerShell 7 里执行以下命令验证打包结果。
+
+```powershell
+./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
+```
+
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.2.0` 与 `moon test` 的输出。
+
+## 实现边界与排错
+
+- 根包与 `retail` 仅使用 MoonBit 核心库及本模块内的包。前者负责票据，后者使用整数分和任意精度整数计算。浏览器负责表单、时区、本地数据写入、打印设备连接。Web 适配层调用宿主的 Unicode 小写转换，原始 SKU 保留用于显示。
+- [PR #26](https://github.com/wcx-dev-4837/moon-escpos/pull/26) 记录了库存与备份修复。跨标签页加锁后，另一标签页仍有可能先观察到部分写入。多项写入使用进行中标记，导出会等待写入结束并复核读取结果。相关测试在写库存和写流水之间暂停，验证下载的数据来自同一次入账。
+- 入账和备份导入复用同一套退货校验。先索引同店原单，再累计每个 SKU 的退货件数，避免记录顺序影响结果。外部原单的剩余可退量仍需人工核实。会员删除后保留原流水的 ID，不会把旧消费转给新会员。
+- CLI 和网页不代收款。浏览器记录保存在当前站点的本地存储中，没有云端同步。打印机需支持相应指令及字符编码。自动化检查覆盖字节和模拟传输，具体机型需另行实测。
+- 开发过程中使用了 AI 辅助代码实现、测试设计、排错和文档整理。复核时可对照[技术设计](DESIGN.md)、公开接口与上述可运行样例，检查取舍和异常处理。
+
+## 参考与差异
+
+项目按 [Epson ESC/POS 公开命令规范](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/) 实现编码，API 设计也参考了 Rust 项目 [escpos-rs](https://github.com/fabienbellanger/escpos-rs)（[MIT](https://github.com/fabienbellanger/escpos-rs/blob/46a82c3d54c9852b5717d3a2662096f69667391a/Cargo.toml#L6)）。对照该项目的[命令常量](https://github.com/fabienbellanger/escpos-rs/blob/46a82c3d54c9852b5717d3a2662096f69667391a/src/domain/constants.rs)和[协议方法](https://github.com/fabienbellanger/escpos-rs/blob/46a82c3d54c9852b5717d3a2662096f69667391a/src/domain/protocol.rs)，以下是[编码测试](../encoder_wbtest.mbt)覆盖的共同取值。
+
+| 操作 | 十六进制字节 |
+| --- | --- |
+| 初始化 | `1B 40` |
+| 居中 | `1B 61 01` |
+| 启用加粗 | `1B 45 01` |
+| 双下划线 | `1B 2D 02` |
+| 走纸三行 | `1B 64 03` |
+
+切纸命令使用不同形式。本项目生成 `1D 56 00` 或 `1D 56 01`。以上对照只涉及列出的命令，不表示两库的所有输出完全一致。参考实现无需在运行时安装。

@@ -1,0 +1,111 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wcx-dev-4837/moon-escpos/retail"
+
+import {
+  "moonbitlang/core/bigint",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "wcx-dev-4837/moon-escpos",
+}
+
+// Values
+pub fn is_manual_sku(String) -> Bool
+
+pub fn plan_stock(Array[Product], Trade, fold? : (String) -> String) -> StockPlan raise StoreError
+
+pub fn sales_report(Array[(String, Trade)], fold? : (String) -> String) -> SalesReport raise StoreError
+
+pub fn validate_catalog(Array[Product], fold? : (String) -> String) -> Unit raise StoreError
+
+pub fn validate_ledger(Array[Posting], fold? : (String) -> String) -> Unit raise StoreError
+
+pub fn validate_members(Array[Member], fold? : (String) -> String) -> Unit raise StoreError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror StoreError {
+  InvalidRecord(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Amounts {
+  gross : @bigint.BigInt
+  discount : @bigint.BigInt
+  returned : @bigint.BigInt
+  exchanged : @bigint.BigInt
+  net : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Member {
+  id : String
+  name : String
+  code : String
+  phone : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Posting {
+  trade : Trade
+  member_id : String
+  changes : Array[StockChange]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Product {
+  sku : String
+  name : String
+  color : String
+  size : String
+  barcode : String
+  unit_price_cents : Int32
+  stock : Int32?
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ProductTotal {
+  sku : String
+  name : String
+  units : @bigint.BigInt
+  amount : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SalesReport {
+  sales : Int32
+  returns : Int32
+  gross : @bigint.BigInt
+  discount : @bigint.BigInt
+  returned : @bigint.BigInt
+  exchanged : @bigint.BigInt
+  net : @bigint.BigInt
+  days : Array[(String, @bigint.BigInt)]
+  channels : Array[(String, @bigint.BigInt)]
+  products : Array[ProductTotal]
+  amounts : Array[Amounts]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct StockChange {
+  sku : String
+  before : Int32
+  after : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct StockPlan {
+  changes : Array[StockChange]
+  skipped : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Trade {
+  Sale(@moon-escpos.ApparelOrder)
+  Refund(@moon-escpos.ReturnExchangeOrder)
+}
+pub fn Trade::amounts(Self) -> Amounts raise StoreError
+
+// Type aliases
+
+// Traits

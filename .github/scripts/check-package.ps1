@@ -13,7 +13,7 @@ if ($archives.Count -ne 1) {
 Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $package
 Push-Location -LiteralPath $package
 try {
-    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'docs/DESIGN.md') {
+    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'docs/DESIGN.md', 'docs/VERIFICATION.md', 'retail/pkg.generated.mbti', 'examples/checkout/main.mbt', 'examples/checkout/moon.pkg') {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Archive missing $path" }
     }
     foreach ($template in 'sale', 'return', 'zreport') {
@@ -40,6 +40,7 @@ import {
 Set-Content -LiteralPath "$consumer/moon.pkg" -Value @'
 import {
   "wcx-dev-4837/moon-escpos" @escpos,
+  "wcx-dev-4837/moon-escpos/retail",
 } for "test"
 '@
 Set-Content -LiteralPath "$consumer/receipt_test.mbt" -Value @'
@@ -51,8 +52,20 @@ test "external receipt roundtrip" {
   assert_eq(@escpos.receipt_from_json_string(receipt.to_json_string()), receipt)
 }
 '@
+# Run the README example verbatim in the consumer package.
+$readme = Get-Content -LiteralPath "$package/README.md" -Raw -Encoding utf8
+$example = [regex]::Match($readme, '(?s)```moonbit\s+(///\|\s+test "receipt bytes and sale".*?)\s*```')
+if (!$example.Success) { throw 'Missing receipt and sale example in README' }
+Set-Content -LiteralPath "$consumer/quickstart_test.mbt" -Value $example.Groups[1].Value
+# Build the documented checkout as a separate client using only public APIs.
+Copy-Item -LiteralPath "$package/examples/checkout" -Destination "$consumer/checkout" -Recurse
 Push-Location -LiteralPath $consumer
 try {
+    $checkout = moon run checkout --target js
+    if (($checkout -join "`n").Trim() -cne 'TS-M 5 -> 3 | net 2200 cents | 2 units') {
+        throw "Unexpected checkout result: $checkout"
+    }
+    Write-Host "Verified retail example as an external consumer"
     moon check --deny-warn --target all .
     moon test --target all .
 } finally {

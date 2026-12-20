@@ -1,12 +1,12 @@
 import { render } from './bridge.mjs';
-import { isManualSku, listProducts, productKey } from './catalog.mjs';
+import { amounts, runRetail } from './retail.mjs';
+import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
-import { movement, csv } from './reconcile.mjs';
+import { localTime, movement, csv } from './reconcile.mjs';
 import { commit } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
-const keyFor = sku => sku.trim().toLowerCase();
 const text = (s, max) => typeof s === 'string' && s.trim() === s && s.length > 0 &&
   s.length <= max && !/[\x00-\x1f\x7f]/.test(s);
 const only = (obj, fields) => Object.keys(obj).every(k => fields.includes(k));
@@ -25,17 +25,8 @@ function read(storage, key, check) {
 
 export function checkMembers(rows) {
   if (!Array.isArray(rows)) throw new Error('会员列表无效');
-  const ids = new Set(), codes = new Set(), phones = new Set();
-  for (const m of rows) {
-    if (!m || !only(m, ['id', 'name', 'phone', 'code']) || !text(m.id, 80) || ids.has(m.id) ||
-        !text(m.name, 60)) throw new Error('会员资料无效，请检查姓名和记录编号');
-    if (!text(m.code, 40) || codes.has(keyFor(m.code))) throw new Error('会员号无效或重复');
-    if (m.phone !== '' && (typeof m.phone !== 'string' || !/^\+?[0-9]{6,20}$/.test(m.phone) ||
-        phones.has(m.phone))) throw new Error('手机号格式不正确或已登记');
-    ids.add(m.id);
-    codes.add(keyFor(m.code));
-    phones.add(m.phone);
-  }
+  if (rows.some(m => !m || !only(m, ['id', 'name', 'phone', 'code']))) throw new Error('会员资料无效');
+  runRetail('members', rows);
 }
 
 export function members(storage, query = '') {
@@ -87,111 +78,23 @@ export function checkTransactions(rows, imported = false) {
         (imported && JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error)) {
       throw new Error('成交流水格式异常或单号重复');
     }
-    if (imported) {
-      const delta = stockDeltas(row.order, row.template === 'sale');
-      for (const c of row.changes) {
-        const sku = keyFor(c.sku);
-        if (c.after === c.before || delta.get(sku) !== c.after - c.before) {
-          throw new Error('库存变化与成交明细不符');
-        }
-        delta.delete(sku);
-      }
-    }
     ids.add(row.id);
     events.add(identity(row));
   }
-  if (imported) validateRefunds(rows);
+  if (imported) runRetail('ledger', rows);
 }
 
 export function transactions(storage) {
   return read(storage, transactionKey, checkTransactions);
 }
 
-function quantities(map, items, sign) {
-  for (const item of items) {
-    const key = keyFor(item.sku);
-    map.set(key, (map.get(key) ?? 0) + sign * item.qty);
-  }
-}
-
-function saleKey(order, number) {
-  return JSON.stringify([order.store_name.trim(), number.trim()]);
-}
-
-function remaining(sale) {
-  const left = new Map();
-  quantities(left, sale.order.items, 1);
-  return left;
-}
-
-function deductReturn(left, items) {
-  for (const item of items) {
-    const key = keyFor(item.sku);
-    const qty = (left.get(key) ?? 0) - item.qty;
-    if (qty < 0) throw new Error('商品 ' + item.sku + ' 超出原单可退数量');
-    left.set(key, qty);
-  }
-}
-
-// A backup can arrive in any order. Never infer membership from a phone
-// number or a current profile: deleted members keep their original ledger ID.
-function validateRefunds(rows, candidates = rows) {
-  const sales = new Map();
-  for (const sale of candidates) {
-    if (sale.template !== 'sale') continue;
-    sales.set(saleKey(sale.order, sale.order.order_no), { sale, left: remaining(sale) });
-  }
-  for (const { template, order, memberId } of rows) {
-    if (template !== 'return') continue;
-    const original = sales.get(saleKey(order, order.original_order_no));
-    if (!original) continue; // External sales may have no local receipt.
-    if (memberId !== original.sale.memberId) throw new Error('退货会员与原单不一致');
-    deductReturn(original.left, order.returned_items);
-  }
-}
-
-function checkReturn(ledger, order) {
-  const key = saleKey(order, order.original_order_no);
-  const sale = ledger.find(r => r.template === 'sale' && saleKey(r.order, r.order.order_no) === key);
-  if (!sale) return null;
-  const left = remaining(sale);
-  for (const row of ledger) {
-    if (row.template === 'return' && saleKey(row.order, row.order.original_order_no) === key) {
-      deductReturn(left, row.order.returned_items);
-    }
-  }
-  deductReturn(left, order.returned_items);
-  return sale;
-}
-
-function stockDeltas(order, sale) {
-  const delta = new Map();
-  if (sale) quantities(delta, order.items, -1);
-  else {
-    quantities(delta, order.returned_items, 1);
-    quantities(delta, order.exchange_items, -1);
-  }
-  return delta;
-}
-
-function stockPlan(products, order, sale) {
-  const delta = stockDeltas(order, sale);
-  const index = new Map(products.map(p => [keyFor(p.sku), p]));
-  const changes = [], skipped = [];
-  for (const [key, amount] of delta) {
-    const p = index.get(key);
-    if (p && isManualSku(key)) throw new Error(p.sku + ' 与手工商品编号冲突，请先在商品库中改号');
-    if (p?.stock == null) {
-      skipped.push(p?.sku ?? key);
-      continue;
-    }
-    const after = p.stock + amount;
-    if (after < 0) throw new Error(p.sku + ' 库存不足，现有 ' + p.stock + ' 件');
-    if (after > 2147483647) throw new Error(p.sku + ' 库存超出上限');
-    if (amount) changes.push({ sku: p.sku, before: p.stock, after });
-    p.stock = after;
-  }
-  return { changes, skipped };
+// Keep only the relevant store and original receipt for interactive validation.
+// Backup verification passes the entire ledger to the same MoonBit rules.
+function relatedRows(ledger, order, sale) {
+  const number = (sale ? order.order_no : order.original_order_no).trim();
+  return ledger.filter(({ order: data, template }) =>
+    data.store_name.trim() === order.store_name.trim() &&
+    (template === 'sale' ? data.order_no : data.original_order_no).trim() === number);
 }
 
 export function previewCheckout(storage, snapshot) {
@@ -209,8 +112,12 @@ export function previewCheckout(storage, snapshot) {
   const customers = members(source);
   const products = listProducts(source);
   const sale = template === 'sale';
-  const original = sale ? null : checkReturn(ledger, order);
-  const { changes, skipped } = stockPlan(products, order, sale);
+  const related = relatedRows(ledger, order, sale);
+  const original = related.find(row => row.template === 'sale') ?? null;
+  const { changes, skipped } = runRetail('stock', { products, row: record });
+  if (!sale) runRetail('ledger', [...related, { ...record, memberId: original?.memberId ?? '', changes }]);
+  const stock = new Map(changes.map(c => [c.sku, c.after]));
+  for (const p of products) if (stock.has(p.sku)) p.stock = stock.get(p.sku);
   function apply(memberId = '', time = Date.now()) {
     if (original && memberId && memberId !== original.memberId) throw new Error('会员与原单不一致');
     if (memberId && !customers.some(m => m.id === memberId)) throw new Error('找不到该会员');
@@ -220,7 +127,7 @@ export function previewCheckout(storage, snapshot) {
     const event = { ...entry, memberId: original?.memberId ?? memberId, savedAt: time, changes };
     checkTransactions([event]);
     // A previously unlinked return may now refer to this newly recorded sale.
-    if (sale) validateRefunds(ledger, [event]);
+    if (sale && related.length) runRetail('ledger', [...related, event]);
     const writes = [];
     function stage(key, old, after) {
       writes.push({ key, before: old, after, changed: old !== after, delta: (after?.length ?? 0) - (old?.length ?? 0) });
@@ -238,41 +145,24 @@ export function previewCheckout(storage, snapshot) {
 
 export function report(ledger, { from, to, store, cashier, memberId } = {}) {
   if (from && to && from > to) throw new Error('结束日期不能早于开始日期');
-  const result = { sales: 0, returns: 0, gross: 0n, discount: 0n, returned: 0n, exchanged: 0n,
-    net: 0n, days: new Map(), channels: new Map(), rows: [] };
-  const products = new Map();
-  function count(items, sign) {
-    for (const line of items) {
-      const key = keyFor(line.sku);
-      if (!products.has(key)) products.set(key, { sku: line.sku, name: line.name, units: 0n, amount: 0n });
-      const p = products.get(key);
-      const units = sign * BigInt(line.qty);
-      p.units += units;
-      p.amount += units * BigInt(line.unit_price_cents);
-    }
-  }
+  const selected = [];
   for (const record of ledger) {
     const order = record.order;
     if ((store && store !== order.store_name) || (cashier && cashier !== order.cashier) ||
         (memberId && memberId !== record.memberId)) continue;
-    const row = movement(record);
-    const day = row.time.slice(0, 10);
+    const day = localTime(record.savedAt).slice(0, 10);
     if ((from && day < from) || (to && day > to)) continue;
-    for (const key of ['gross', 'discount', 'returned', 'exchanged', 'net']) result[key] += row[key];
-    result.days.set(day, (result.days.get(day) ?? 0n) + row.net);
-    result.channels.set(row.method, (result.channels.get(row.method) ?? 0n) + row.net);
-    result.rows.push({ ...row, store: order.store_name, cashier: order.cashier, changes: record.changes });
-    if (row.sale) {
-      result.sales++;
-      count(order.items, 1n);
-    } else {
-      result.returns++;
-      count(order.returned_items, -1n);
-      count(order.exchange_items, 1n);
-    }
+    selected.push({ ...record, day });
   }
-  result.products = [...products.values()].sort((a, b) => Number(b.units - a.units));
-  return result;
+  const result = runRetail('report', selected);
+  const moneyMap = pairs => new Map(pairs.map(([key, n]) => [key, BigInt(n)]));
+  return {
+    sales: result.sales, returns: result.returns, ...amounts(result),
+    days: moneyMap(result.days), channels: moneyMap(result.channels),
+    products: result.products.map(p => ({ ...p, units: BigInt(p.units), amount: BigInt(p.amount) })),
+    rows: selected.map((r, i) => ({ ...movement(r, result.amounts[i]), store: r.order.store_name,
+      cashier: r.order.cashier, changes: r.changes })),
+  };
 }
 
 export function reportCsv(result) {

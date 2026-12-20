@@ -8,6 +8,8 @@ pub fn render(String, String, String) -> String
 
 pub fn render_with_options(String, String, String, Bool, Bool) -> String
 
+pub fn retail(String, String) -> String
+
 // Errors
 
 // Types and methods

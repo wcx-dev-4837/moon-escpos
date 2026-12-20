@@ -130,20 +130,28 @@
 
 打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码由 [qr.mbt](../qr.mbt) 生成 Model 2 矩阵。编码器按字节数和纠错级别选择版本，非 ASCII 内容加 UTF-8 ECI，分块计算 Reed-Solomon 纠错码，交织后按[二维码模块排列规则](https://www.thonky.com/qr-code-tutorial/module-placement-matrix)放置并比较八种掩码。SVG 保留四个模块的白边，数据超出容量时显示提示。实机仍使用打印机自己的二维码编码器。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
 
+### 门店计算与浏览器边界
+
+`retail` 复用根包的销售单和退换货单类型。库存计划将同一 SKU 的正负数量合并为任意精度整数，核对范围后再转成 32 位库存。计算不修改商品表。网页展示预览，确认时复核原始记录并一起写入库存、历史和流水。入账和整份备份导入共用 `validate_ledger`，只针对有记录的库存变化检查差额，接受没有本地原单的外部退货。
+
+`sales_report` 接收调用方确定的本地营业日，按交易顺序返回分项金额。价款以分计算，跨 JSON 边界时用十进制字符串，网页按 `BigInt` 接收。金额超过 JavaScript 安全整数范围时仍可精确对账。商品排行只计算行金额，整单优惠在净收入里扣减一次。
+
+`web/bridge` 处理 v1 库存空值、Unicode 大小写转换和错误信息。浏览器侧负责筛选、表单、扫码、存储权限、跨标签页锁和失败回滚。根包和 `retail` 都不依赖浏览器环境，也不会主动收款、发起网络请求或写入用户数据。
+
 ## 7. 持续集成与公共接口
 
 [CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 在 push 和 pull_request 时使用最新稳定版 MoonBit 和 Node.js 24。工具链版本写入日志，便于区分编译器变化和项目回归。工作流只读取仓库内容，不需要发布凭据。
 
 1. `moon fmt --check` 检查源文件与包配置。
-2. `moon info --target all` 检查各后端的公开接口。将生成的 `.mbti` 与 HEAD 比较，并检查未纳入 Git 的新签名文件。接口变化时一起审阅 [核心库签名](../pkg.generated.mbti) 与 [CLI 签名](../cmd/main/pkg.generated.mbti)。不要手工改写生成文件。
+2. `moon info --target all` 检查各后端的公开接口。将生成的 `.mbti` 与 HEAD 比较，并检查未纳入 Git 的新签名文件。接口变化时一起审阅 [核心库签名](../pkg.generated.mbti) 、[零售计算签名](../retail/pkg.generated.mbti) 和 [CLI 签名](../cmd/main/pkg.generated.mbti)。不要手工改写生成文件。
 3. `moon check --deny-warn --target all` 将编译警告视为失败。随后 `moon test --target all` 执行四个后端的完整测试。
-4. `moon package` 生成归档。[验包脚本](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/scripts/check-package.ps1) 从解压目录运行 CLI，用归档内三个 JSON 示例生成 SVG，和文档中的图逐行比对。脚本再用临时 `moon.work` 连接解压后的模块和独立消费者，验证外部导入、固定字节与 JSON 往返。
+4. `moon package` 生成归档。[验包脚本](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/scripts/check-package.ps1) 从解压目录运行 CLI，用归档内三个 JSON 示例生成 SVG，和文档中的图逐行比对。脚本再用临时 `moon.work` 连接解压后的模块和独立消费者，验证外部导入、固定字节与 JSON 往返，并通过公开 API 运行库存与报表示例。
 
 <a id="release"></a>
 
 ## 8. mooncakes.io 发布前检查
 
-模块名为 `wcx-dev-4837/moon-escpos`。当前候选版本为 `0.2.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.2.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
 
 1. 在干净检出目录运行 README 列出的全部检查。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
 2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。

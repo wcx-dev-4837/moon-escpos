@@ -1,3 +1,5 @@
+import { runRetail } from './retail.mjs';
+
 const key = 'moon-escpos.products.v1';
 export { key as productKey };
 const maxInt = 2147483647;
@@ -10,42 +12,18 @@ export function cents(value) {
   return amount <= maxInt ? amount : null;
 }
 
-function validText(value, max) {
-  return typeof value === 'string' && value.length > 0 && value.length <= max &&
-    value === value.trim() && !/[\x00-\x1f\x7f]/.test(value);
-}
-
-function validNumber(value) {
-  return Number.isInteger(value) && value >= 0 && value <= maxInt;
-}
-
-export function isManualSku(sku) {
-  return /^~manual-[a-z0-9]{16}$/i.test(sku);
-}
-
-function validate(product) {
-  if (!validText(product.sku, 64)) throw new Error('请填写商品编号，最多 64 个字符');
-  if (!validText(product.name, 100)) throw new Error('请填写商品名称，最多 100 个字符');
-  if (!validText(product.color, 49) || !validText(product.size, 49)) {
-    throw new Error('请填写颜色和尺码，每项最多 49 个字符');
-  }
-  if (!validNumber(product.unit_price_cents)) throw new Error('售价需在 0 至 21474836.47 元之间，最多两位小数');
-  if (product.stock !== null && !validNumber(product.stock)) throw new Error('库存需为 0 至 2147483647 的整数');
-  if (product.barcode !== '' && !validText(product.barcode, 100)) throw new Error('条码格式无效');
+// JSON.stringify would turn non-finite numbers into null, a valid untracked stock.
+function checkNumbers(product) {
+  const valid = value => Number.isInteger(value) && value >= 0 && value <= maxInt;
+  if (!valid(product.unit_price_cents)) throw new Error('售价需在 0 至 21474836.47 元之间，最多两位小数');
+  if (product.stock !== null && !valid(product.stock)) throw new Error('库存需为 0 至 2147483647 的整数');
 }
 
 export function validProducts(products) {
   if (!Array.isArray(products)) return false;
   try {
-    const skus = new Set();
-    const codes = new Set();
-    for (const p of products) {
-      validate(p);
-      const sku = p.sku.toLowerCase();
-      if (skus.has(sku) || (p.barcode && codes.has(p.barcode))) return false;
-      skus.add(sku);
-      if (p.barcode) codes.add(p.barcode);
-    }
+    products.forEach(checkNumbers);
+    runRetail('catalog', products);
     return true;
   } catch {
     return false;
@@ -84,17 +62,10 @@ export function saveProduct(storage, form, original = null) {
     barcode: form.barcode.trim(), unit_price_cents: cents(form.price.trim()),
     stock: stock === '' ? null : /^\d+$/.test(stock) ? Number(stock) : NaN,
   };
-  validate(product);
-  // Older catalogs with a conflicting SKU must still be readable and editable.
-  if (isManualSku(product.sku)) throw new Error('此编号保留给手工录入的商品，请更换商品编号');
+  checkNumbers(product);
   const products = listProducts(storage);
-  const index = original ? currentIndex(products, original) : -1;
-  for (const [i, p] of products.entries()) {
-    if (i === index) continue;
-    if (p.sku.toLowerCase() === product.sku.toLowerCase()) throw new Error('商品编号已存在，请为不同规格使用独立编号');
-    if (product.barcode && p.barcode === product.barcode) throw new Error('条码已被「' + p.name + '」使用');
-  }
-  if (original) products.splice(index, 1);
+  if (original) products.splice(currentIndex(products, original), 1);
+  runRetail('saveProduct', [...products, product]);
   products.unshift(product);
   storage.setItem(key, JSON.stringify(products));
   return product;

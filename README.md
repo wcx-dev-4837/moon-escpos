@@ -9,6 +9,51 @@
 
 ---
 
+[安装与最小示例](#install) · [三种场景与验收步骤](docs/VERIFICATION.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
+
+核心库和 `retail` 包用 MoonBit 实现，支持 Native、Wasm、Wasm GC 和 JavaScript。网页复用这两个包，用 JavaScript 处理界面、浏览器存储和设备连接。可在没有打印机的环境中生成字节流并检查预览。
+
+<a id="install"></a>
+
+## 安装与最小示例
+
+安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，从源码运行以下命令。演示不需要注册表账号。
+
+```sh
+git clone https://github.com/wcx-dev-4837/moon-escpos.git
+cd moon-escpos
+moon run cmd/main -- --paper 58mm --format text
+moon run examples/checkout --target js
+moon test --target all
+```
+
+第二个示例另需 Node.js。示例门店以每件 12 元销售两件短袖，优惠 2 元。输出为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。
+
+### 在其他 MoonBit 项目中引用
+
+[Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 收录版本后，在使用方模块根目录执行 `moon add wcx-dev-4837/moon-escpos@0.2.0`。在需要调用库的包的 `moon.pkg` 中加入以下导入。
+
+```moonbit
+import {
+  "wcx-dev-4837/moon-escpos" @escpos,
+  "wcx-dev-4837/moon-escpos/retail",
+}
+```
+
+在同一个包中保存以下文件为 `receipt_test.mbt`，运行 `moon test`。调用方可以分别使用排版库和门店计算包。完整库存示例见 [examples/checkout](examples/checkout/main.mbt)。
+
+```moonbit
+///|
+test "receipt bytes and sale" {
+  let receipt = @escpos.ReceiptBuilder::new(Mm58).text_line("OK").build()
+  assert_eq(@escpos.bytes_to_hex(receipt.encode_escpos_checked()), "1B 40 4F 4B 0A")
+  let trade : @retail.Trade = Sale(@escpos.default_demo_order())
+  let report = @retail.sales_report([("2026-12-01", trade)])
+  assert_eq(report.sales, 1)
+  assert_eq(report.net, trade.amounts().net)
+}
+```
+
 ## [在线小票设计器 ↗](https://wcx-dev-4837.github.io/moon-escpos/)
 
 选择销售单、退换货单或日结单，修改门店、商品与交易记录，切换 58 mm / 80 mm 纸宽以及门店店标（`GS v 0`）、出单蜂鸣（`ESC B`）外设指令，支持业务订单 JSON 一键导入与导出。实时查看 SVG、终端文本、Hex 和反汇编日志，下载 `.svg` 预览图或 `.bin` ESC/POS 原始字节。订单在浏览器内处理，各模板独立保留当前草稿。刷新页面会恢复示例，已保存的订单可从历史记录中打开。
@@ -236,6 +281,7 @@ moon-escpos/
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
 ├── return_exchange.mbt        # 退换货红字冲销、补退差额与签字栏
 ├── shift_settlement.mbt       # 交接班日结、分渠道净收款与 SKU 排行
+├── retail/                    # 商品与会员校验、库存计划、退换流水核对、销售汇总
 ├── retail_templates.mbt       # 模板选择与退换货、日结演示数据
 ├── examples/                  # 可直接传入 --order-json 的销售、退换货和班次流水
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
@@ -262,7 +308,7 @@ moon test --target all
 moon package
 ```
 
-若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中测试导入。当前版本为 `0.2.0`，发布到 mooncakes.io 前需要维护者完成[注册表预检](docs/DESIGN.md#release)。
+若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中测试导入。[发布检查](docs/DESIGN.md#release)说明如何核对注册表版本与独立安装结果。
 
 ### 运行全量测试与 CLI 出票工具
 
@@ -421,7 +467,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M5：双模虚拟小票渲染器**（终端字符仿真预览 + SVG 纸质仿真小票输出）
 - [x] **M6–M7：JSON 票据模板互转、命令行动态商品明细出票管线与回归测试（162 项测试通过）**
 
-### Phase 2：集中开发期功能深化与生态发布（已完成）
+### Phase 2：集中开发与发布准备（已完成）
 - [x] **M8：商用外设指令与光栅单色位图打印**（收银钱箱弹开脉冲 `ESC p`、蜂鸣提示 `ESC B` 与 `GS v 0` 像素品牌 Logo 位图编解码及预览 —— [Issue #12](https://github.com/wcx-dev-4837/moon-escpos/issues/12)）
 - [x] **M9：服装门店全场景三联票据套件**（退换货红字冲销单 + 收银员交接班日结 Z-Report 对账单与 CLI 模板支持 —— [Issue #13](https://github.com/wcx-dev-4837/moon-escpos/issues/13)）
 - [x] **M10：GitHub Actions 自动化 CI 与发布准备**（格式、公共接口、零警告和全量测试检查，指令矩阵与发布包验证 —— [Issue #14](https://github.com/wcx-dev-4837/moon-escpos/issues/14)）
@@ -445,7 +491,16 @@ let json_str : String = receipt.to_json_string()
 
 ---
 
+### Phase 6　可复用门店计算与验收
+
+- [x] **M22 商品与库存**　按 SKU 合并销售、退货、换入的数量，生成可核对的库存变化。
+- [x] **M23 会员与报表**　校验会员资料，按营业日、付款方式和商品汇总精确金额。
+- [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
+- [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
+- **M26 注册表发布**　以 [Mooncakes 版本信息](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 与独立安装结果为准。
+- [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
+
 ## 6. 开源合规与参考标准
 
 - **开源协议**：本项目基于 [MIT License](./LICENSE) 开源发布。
-- **实现说明**：本项目为纯 MoonBit 原创编写的协议与排版工具库，指令编码参考公开的 **Epson ESC/POS Command Reference** 行业通用打印控制规范。
+- 指令编码参考 [Epson ESC/POS Command Reference](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/)。接口设计参考 Rust 库 [escpos-rs](https://github.com/fabienbellanger/escpos-rs)（MIT）。本项目用 MoonBit 实现票据模型、布局、编码、反解析和预览。详见[参考范围和字节对照](docs/VERIFICATION.md#参考与差异)。
