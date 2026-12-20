@@ -31,13 +31,19 @@ moon test --target all
 
 ### 在其他 MoonBit 项目中引用
 
-[Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 收录版本后，在使用方模块根目录执行 `moon add wcx-dev-4837/moon-escpos@0.2.0`。在需要调用库的包的 `moon.pkg` 中加入以下导入。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.2.0 版。
+
+```sh
+moon add wcx-dev-4837/moon-escpos@0.2.0
+```
+
+以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
 
 ```moonbit
 import {
   "wcx-dev-4837/moon-escpos" @escpos,
   "wcx-dev-4837/moon-escpos/retail",
-}
+} for "test"
 ```
 
 在同一个包中保存以下文件为 `receipt_test.mbt`，运行 `moon test`。调用方可以分别使用排版库和门店计算包。完整库存示例见 [examples/checkout](examples/checkout/main.mbt)。
@@ -497,7 +503,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M23 会员与报表**　校验会员资料，按营业日、付款方式和商品汇总精确金额。
 - [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
 - [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
-- **M26 注册表发布**　以 [Mooncakes 版本信息](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 与独立安装结果为准。
+- [x] **M26 注册表发布**　[0.2.0](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
 - [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
 
 ## 6. 开源合规与参考标准
