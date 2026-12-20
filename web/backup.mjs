@@ -1,5 +1,5 @@
 import { members, transactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit } from './storage.mjs';
+import { commit, pendingKey } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
@@ -32,9 +32,23 @@ function checkCollection(type, rows) {
   }
 }
 
+// Check both the multi-key write marker and changes during the read.
+function snapshot(storage) {
+  const fields = Object.values(keys);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (storage.getItem(pendingKey) != null) throw new Error('本地数据尚未写入完成，请核对入账情况后重试');
+    const values = new Map(fields.map(k => [k, storage.getItem(k)]));
+    if (fields.every(k => values.get(k) === storage.getItem(k)) && storage.getItem(pendingKey) == null) {
+      return { getItem: key => values.get(key) };
+    }
+  }
+  throw new Error('备份期间本地数据持续变化，请稍后重试');
+}
+
 export function exportBackup(storage, scope = 'all') {
   const file = { format, version: scope === 'all' ? 2 : 1, exportedAt: Date.now() };
   if (!['all', 'orders', 'products'].includes(scope)) throw new Error('请选择要备份的数据');
+  if (scope === 'all') storage = snapshot(storage);
   if (scope !== 'orders') file.products = listProducts(storage);
   if (scope !== 'products') file.orders = listOrders(storage);
   if (scope === 'all') {

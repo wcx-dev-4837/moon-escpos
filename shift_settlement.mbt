@@ -93,11 +93,16 @@ fn shift_time(raw : String) -> String raise RetailError {
 ///|
 fn add_units(
   counts : Map[String, @bigint.BigInt],
+  spellings : Map[String, String],
   items : Array[ApparelItem],
   sign : @bigint.BigInt,
 ) -> Unit {
   for item in items {
-    counts[item.sku] = counts.get_or_default(item.sku, 0N) +
+    let sku = item.sku.trim().to_owned()
+    let key = sku.to_lower()
+    let label = spellings.get_or_default(key, sku)
+    spellings[key] = label
+    counts[label] = counts.get_or_default(label, 0N) +
       sign * @bigint.BigInt::from_int(item.qty)
   }
 }
@@ -132,6 +137,8 @@ pub fn ShiftSettlementReport::totals(
     channels[channel] = channels.get_or_default(channel, 0N) + amount
   }
   let units : Map[String, @bigint.BigInt] = Map([])
+  // Group ASCII SKU variants while retaining the first spelling for display and tie-breaking.
+  let spellings : Map[String, String] = Map([])
   let mut gross = 0N
   let mut discounts = 0N
   let mut returned = 0N
@@ -141,15 +148,15 @@ pub fn ShiftSettlementReport::totals(
     gross += amount
     discounts += discount
     record(sale.time, sale.payment_method, amount - discount)
-    add_units(units, sale.items, 1N)
+    add_units(units, spellings, sale.items, 1N)
   }
   for entry in self.returns {
     let totals = return_totals(entry.returned_items, entry.exchange_items)
     returned += totals.returned_cents
     exchanged += totals.exchange_cents
     record(entry.time, entry.payment_method, totals.difference_cents)
-    add_units(units, entry.returned_items, -1N)
-    add_units(units, entry.exchange_items, 1N)
+    add_units(units, spellings, entry.returned_items, -1N)
+    add_units(units, spellings, entry.exchange_items, 1N)
   }
   let start = match self.shift_start {
     Some(s) => shift_time(s)

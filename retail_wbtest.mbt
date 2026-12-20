@@ -484,3 +484,25 @@ test "shift JSON treats null and empty boundaries as omitted" {
   assert_eq(report.shift_start, None)
   assert_eq(report.shift_end, None)
 }
+
+///|
+test "net ranking normalizes SKU case and whitespace and keeps the first spelling" {
+  let base = demo_shift()
+  let sold = parse_item_spec("Ts-M,白衫,M,1,20", 1)
+  let back = { ..sold, sku: "  ts-m  ", }
+  let shift = {
+    ..base,
+    sales: [{ ..base.sales[1], items: [sold], }],
+    returns: [
+      { ..base.returns[0], returned_items: [back], exchange_items: [], },
+    ],
+  }
+  assert_true(shift.totals().best_sellers.is_empty())
+  let exchanged = {
+    ..shift,
+    returns: [
+      { ..shift.returns[0], exchange_items: [{ ..sold, sku: "TS-M", }], },
+    ],
+  }
+  assert_eq(exchanged.totals().best_sellers, [("Ts-M", 1N)])
+}

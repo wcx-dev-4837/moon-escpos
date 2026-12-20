@@ -19,6 +19,10 @@ function validNumber(value) {
   return Number.isInteger(value) && value >= 0 && value <= maxInt;
 }
 
+export function isManualSku(sku) {
+  return /^~manual-[a-z0-9]{16}$/i.test(sku);
+}
+
 function validate(product) {
   if (!validText(product.sku, 64)) throw new Error('请填写商品编号，最多 64 个字符');
   if (!validText(product.name, 100)) throw new Error('请填写商品名称，最多 100 个字符');
@@ -81,6 +85,8 @@ export function saveProduct(storage, form, original = null) {
     stock: stock === '' ? null : /^\d+$/.test(stock) ? Number(stock) : NaN,
   };
   validate(product);
+  // Older catalogs with a conflicting SKU must still be readable and editable.
+  if (isManualSku(product.sku)) throw new Error('此编号保留给手工录入的商品，请更换商品编号');
   const products = listProducts(storage);
   const index = original ? currentIndex(products, original) : -1;
   for (const [i, p] of products.entries()) {

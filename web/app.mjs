@@ -7,7 +7,7 @@ import { setupReconcile } from './reconcile-ui.mjs';
 import { setupBackup } from './backup-ui.mjs';
 import { openCatalog } from './catalog-ui.mjs';
 import { connectUSB, connectSerial, sendJob } from './printer.mjs';
-import { listOrders, saveOrder, deleteOrder, parseImport, sameOrder } from './history.mjs';
+import { createId, listOrders, saveOrder, deleteOrder, parseImport, sameOrder } from './history.mjs';
 
 const $ = selector => document.querySelector(selector);
 const drafts = structuredClone(examples);
@@ -19,7 +19,6 @@ let view = 'svg';
 let zoom = 100;
 let output;
 let bytes;
-let nextItem = 1;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -115,13 +114,9 @@ function fields(parent, data, labels) {
 }
 
 function newSku() {
-  // A restored order may include ITEM-n identifiers from a previous session.
-  const data = drafts[template];
-  const entries = template === 'zreport' ? [...data.sales, ...data.returns] : [data];
-  const used = new Set(entries.flatMap(entry =>
-    entry.items ?? [...entry.returned_items, ...entry.exchange_items]).map(item => item.sku));
-  while (used.has('ITEM-' + nextItem)) nextItem++;
-  return 'ITEM-' + nextItem++;
+  // Keep the identifier on the receipt across saves, reloads and restores.
+  // Its namespace is reserved in the catalog so a manual line is never stocked.
+  return '~manual-' + createId().replaceAll('-', '').slice(-16).padStart(16, '0');
 }
 
 function items(parent, data, key, title, allowEmpty = false) {

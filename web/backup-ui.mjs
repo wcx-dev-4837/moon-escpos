@@ -1,6 +1,6 @@
 import { exportBackup, previewRestore } from './backup.mjs';
 import { members, transactions } from './store.mjs';
-import { exclusive } from './storage.mjs';
+import { exclusive, pendingKey } from './storage.mjs';
 import { listProducts } from './catalog.mjs';
 import { listOrders, orderLimit } from './history.mjs';
 
@@ -39,6 +39,24 @@ function describe(plan) {
   field('apply').classList.toggle('danger', replace);
   field('apply').disabled = !plan.changed;
   field('preview').hidden = false;
+}
+
+// Wait for the end of the writer's storage events, even after acquiring
+// its lock. On timeout, exportBackup still refuses an unfinished snapshot.
+async function waitForWrites() {
+  if (localStorage.getItem(pendingKey) === null) return;
+  await new Promise(resolve => {
+    const timeout = setTimeout(finish, 3000);
+    function finish() {
+      clearTimeout(timeout);
+      window.removeEventListener('storage', changed);
+      resolve();
+    }
+    function changed(event) {
+      if (event.key === pendingKey && event.newValue === null) finish();
+    }
+    window.addEventListener('storage', changed);
+  });
 }
 
 export function setupBackup(notify, downloadFile) {
@@ -85,14 +103,22 @@ export function setupBackup(notify, downloadFile) {
     input.value = '';
     reset();
   };
-  field('download').onclick = () => {
+  field('download').onclick = async () => {
+    const scope = field('scope').value;
+    field('download').disabled = true;
     try {
-      const scope = field('scope').value;
-      const data = exportBackup(localStorage, scope);
+      error();
+      const data = await exclusive(async () => {
+        if (scope === 'all') await waitForWrites();
+        return exportBackup(localStorage, scope);
+      });
+      if (!dialog.open) return;
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       downloadFile(new Blob([data], { type: 'application/json' }), 'moon-escpos-' + scope + '-' + stamp + '.json');
     } catch (e) {
       error(e.message);
+    } finally {
+      field('download').disabled = false;
     }
   };
 
