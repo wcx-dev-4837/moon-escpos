@@ -37,12 +37,11 @@ import {
   "wcx-dev-4837/moon-escpos@0.2.0",
 }
 '@
-Set-Content -LiteralPath "$consumer/moon.pkg" -Value @'
-import {
-  "wcx-dev-4837/moon-escpos" @escpos,
-  "wcx-dev-4837/moon-escpos/retail",
-} for "test"
-'@
+# Validate the documented imports as well as the example that uses them.
+$readme = Get-Content -LiteralPath "$package/README.md" -Raw -Encoding utf8
+$imports = [regex]::Match($readme, '(?s)```moonbit\s+(import\s*\{.*?)\s*```')
+if (!$imports.Success) { throw 'Missing quickstart imports in README' }
+Set-Content -LiteralPath "$consumer/moon.pkg" -Value $imports.Groups[1].Value
 Set-Content -LiteralPath "$consumer/receipt_test.mbt" -Value @'
 ///|
 test "external receipt roundtrip" {
@@ -53,7 +52,6 @@ test "external receipt roundtrip" {
 }
 '@
 # Run the README example verbatim in the consumer package.
-$readme = Get-Content -LiteralPath "$package/README.md" -Raw -Encoding utf8
 $example = [regex]::Match($readme, '(?s)```moonbit\s+(///\|\s+test "receipt bytes and sale".*?)\s*```')
 if (!$example.Success) { throw 'Missing receipt and sale example in README' }
 Set-Content -LiteralPath "$consumer/quickstart_test.mbt" -Value $example.Groups[1].Value
