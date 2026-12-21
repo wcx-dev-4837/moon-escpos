@@ -63,18 +63,50 @@ pub fn MonoBitmap::get_pixel(self : MonoBitmap, x : Int32, y : Int32) -> Bool {
 }
 
 ///|
-/// Build a bitmap from pre-packed MSB-first row bytes; validates dimensions
-/// and that `data` holds exactly `width_bytes * height` bytes.
-pub fn MonoBitmap::from_packed_bytes(
+const MAX_RASTER_WIDTH : Int32 = 4096
+
+///|
+const MAX_RASTER_HEIGHT : Int32 = 16384
+
+///|
+const MAX_RASTER_PIXELS : Int64 = 4194304L
+
+///|
+const MAX_NETPBM_TEXT_UNITS : Int32 = 16777216
+
+///|
+fn validate_raster_dimensions(
   width : Int32,
   height : Int32,
-  data : Bytes,
-) -> MonoBitmap raise RasterError {
+) -> Int64 raise RasterError {
   if width <= 0 || height <= 0 {
     raise RasterError::InvalidBitmap(
       "bitmap dimensions must be positive: \{width}x\{height}",
     )
   }
+  if width > MAX_RASTER_WIDTH || height > MAX_RASTER_HEIGHT {
+    raise RasterError::InvalidBitmap(
+      "bitmap dimensions exceed budget (\{MAX_RASTER_WIDTH}x\{MAX_RASTER_HEIGHT}): \{width}x\{height}",
+    )
+  }
+  let pixels = width.to_int64() * height.to_int64()
+  if pixels > MAX_RASTER_PIXELS {
+    raise RasterError::InvalidBitmap(
+      "bitmap pixel count exceeds budget (\{MAX_RASTER_PIXELS}): \{pixels}",
+    )
+  }
+  pixels
+}
+
+///|
+/// Build a bitmap from pre-packed MSB-first row bytes; validates dimensions,
+/// pixel budgets, and that `data` holds exactly `width_bytes * height` bytes.
+pub fn MonoBitmap::from_packed_bytes(
+  width : Int32,
+  height : Int32,
+  data : Bytes,
+) -> MonoBitmap raise RasterError {
+  ignore(validate_raster_dimensions(width, height))
   let bmp : MonoBitmap = { width, height, data, }
   let expected = bmp.width_bytes().to_int64() * height.to_int64()
   if data.length().to_int64() != expected {
@@ -183,6 +215,9 @@ fn pbm_tokenize(text : String) -> Array[String] {
 /// `#` line comments are stripped; pixel digits may be whitespace-separated
 /// or contiguous.
 pub fn MonoBitmap::from_pbm(pbm_text : String) -> MonoBitmap raise RasterError {
+  if pbm_text.length() > MAX_NETPBM_TEXT_UNITS {
+    raise RasterError::InvalidBitmap("PBM input exceeds size budget")
+  }
   let tokens = pbm_tokenize(pbm_text)
   if tokens.length() < 3 || tokens[0] != "P1" {
     raise RasterError::InvalidBitmap("missing P1 magic header")
@@ -193,7 +228,7 @@ pub fn MonoBitmap::from_pbm(pbm_text : String) -> MonoBitmap raise RasterError {
   guard parse_decimal_digits(tokens[2]) is Some(height) && height > 0 else {
     raise RasterError::InvalidBitmap("invalid PBM height: \{tokens[2]}")
   }
-  let pixels = width.to_int64() * height.to_int64()
+  let pixels = validate_raster_dimensions(width, height)
   let digits = StringBuilder()
   for i in 3..<tokens.length() {
     digits.write_string(tokens[i])
@@ -277,12 +312,7 @@ pub fn MonoBitmap::from_grayscale(
   pixels : Bytes,
   mode~ : DitherMode = Atkinson,
 ) -> MonoBitmap raise RasterError {
-  if width <= 0 || height <= 0 {
-    raise RasterError::InvalidBitmap(
-      "bitmap dimensions must be positive: \{width}x\{height}",
-    )
-  }
-  let expected = width.to_int64() * height.to_int64()
+  let expected = validate_raster_dimensions(width, height)
   if pixels.length().to_int64() != expected {
     raise RasterError::InvalidBitmap(
       "expected \{expected} grayscale bytes for \{width}x\{height}, got \{pixels.length()}",
@@ -337,6 +367,9 @@ pub fn MonoBitmap::from_pgm(
   pgm_text : String,
   mode~ : DitherMode = Atkinson,
 ) -> MonoBitmap raise RasterError {
+  if pgm_text.length() > MAX_NETPBM_TEXT_UNITS {
+    raise RasterError::InvalidBitmap("PGM input exceeds size budget")
+  }
   let tokens = pbm_tokenize(pgm_text)
   if tokens.length() < 4 || tokens[0] != "P2" {
     raise RasterError::InvalidBitmap("missing P2 magic header")
@@ -352,7 +385,7 @@ pub fn MonoBitmap::from_pgm(
     maxval <= 65535 else {
     raise RasterError::InvalidBitmap("invalid PGM maxval: \{tokens[3]}")
   }
-  let pixels = width.to_int64() * height.to_int64()
+  let pixels = validate_raster_dimensions(width, height)
   if (tokens.length() - 4).to_int64() != pixels {
     raise RasterError::InvalidBitmap(
       "expected \{pixels} PGM samples, got \{tokens.length() - 4}",

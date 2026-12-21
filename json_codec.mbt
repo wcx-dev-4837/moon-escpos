@@ -15,6 +15,12 @@ fn paper_to_json(p : PaperWidth) -> Json {
 }
 
 ///|
+const MAX_RECEIPT_JSON_UNITS : Int32 = 4194304
+
+///|
+const MAX_RECEIPT_OPS : Int32 = 10000
+
+///|
 fn paper_from_json(j : Json) -> PaperWidth raise ReceiptJsonError {
   guard j is Object(map) else {
     raise InvalidReceiptJson("paper must be an object")
@@ -22,7 +28,15 @@ fn paper_from_json(j : Json) -> PaperWidth raise ReceiptJsonError {
   match map.get("kind") {
     Some(String("mm58")) => Mm58
     Some(String("mm80")) => Mm80
-    Some(String("custom")) => Custom(field(map, "columns"))
+    Some(String("custom")) => {
+      let cols : Int32 = field(map, "columns")
+      guard cols >= MIN_PAPER_COLUMNS && cols <= MAX_PAPER_COLUMNS else {
+        raise InvalidReceiptJson(
+          "custom paper columns must be between \{MIN_PAPER_COLUMNS} and \{MAX_PAPER_COLUMNS}",
+        )
+      }
+      Custom(cols)
+    }
     _ => raise InvalidReceiptJson("unknown paper kind")
   }
 }
@@ -401,9 +415,18 @@ pub fn receipt_from_json(j : Json) -> Receipt raise ReceiptJsonError {
   guard j is Object(map) else {
     raise InvalidReceiptJson("receipt must be an object")
   }
+  match map.get("version") {
+    None | Some(Number(1.0, ..)) => ()
+    _ => raise InvalidReceiptJson("unsupported receipt JSON version")
+  }
   let paper = paper_from_json(obj_field(map, "paper"))
   guard obj_field(map, "ops") is Array(arr) else {
     raise InvalidReceiptJson("ops must be an array")
+  }
+  guard arr.length() <= MAX_RECEIPT_OPS else {
+    raise InvalidReceiptJson(
+      "receipt operations exceed budget (\{MAX_RECEIPT_OPS})",
+    )
   }
   { paper, ops: arr.map(op_from_json), }
 }
@@ -411,6 +434,11 @@ pub fn receipt_from_json(j : Json) -> Receipt raise ReceiptJsonError {
 ///|
 /// Parse and decode a receipt from a JSON string.
 pub fn receipt_from_json_string(raw : String) -> Receipt raise ReceiptJsonError {
+  guard raw.length() <= MAX_RECEIPT_JSON_UNITS else {
+    raise InvalidReceiptJson(
+      "receipt JSON exceeds size budget (\{MAX_RECEIPT_JSON_UNITS} code units)",
+    )
+  }
   let j = @json.parse(raw, reject_duplicate_keys=true) catch {
     err => raise InvalidReceiptJson(err.to_string())
   }

@@ -186,9 +186,11 @@ fn parse_paper_arg(s : String) -> PaperWidth raise CliParseError {
     "58mm" => Mm58
     "80mm" => Mm80
     _ => {
-      guard parse_decimal_digits(s) is Some(cols) && cols > 0 else {
+      guard parse_decimal_digits(s) is Some(cols) &&
+        cols >= MIN_PAPER_COLUMNS &&
+        cols <= MAX_PAPER_COLUMNS else {
         raise InvalidCliArg(
-          "--paper expects 58mm, 80mm or an integer column count; got \"\{s}\"",
+          "--paper expects 58mm, 80mm or an integer column count in \{MIN_PAPER_COLUMNS}..=\{MAX_PAPER_COLUMNS}; got \"\{s}\"",
         )
       }
       Custom(cols)

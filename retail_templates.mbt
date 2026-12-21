@@ -12,6 +12,11 @@ fn[T : @json.FromJson] decode_template(
   raw : String,
   name : String,
 ) -> T raise CliParseError {
+  guard raw.length() <= MAX_RECEIPT_JSON_UNITS else {
+    raise InvalidCliArg(
+      "\{name} JSON exceeds size budget (\{MAX_RECEIPT_JSON_UNITS} code units)",
+    )
+  }
   let json = @json.parse(raw, reject_duplicate_keys=true) catch {
     err => raise InvalidCliArg("invalid \{name} JSON: \{err}")
   }
