@@ -152,3 +152,111 @@ pub fn sales_report(
     amounts,
   }
 }
+
+///|
+/// One reconciliation or confirmed-sales ledger row ready for RFC-4180 CSV export.
+#derive(Eq, Debug, FromJson, ToJson)
+pub(all) struct CsvRow {
+  time : String
+  store : String
+  cashier : String
+  is_sale : Bool
+  order_no : String
+  original_order_no : String
+  payment_method : String
+  gross : @bigint.BigInt
+  discount : @bigint.BigInt
+  returned : @bigint.BigInt
+  exchanged : @bigint.BigInt
+  net : @bigint.BigInt
+}
+
+///|
+/// Format arbitrary-precision integer cents as a signed two-decimal yuan string.
+pub fn format_yuan_cents(cents : @bigint.BigInt) -> String {
+  let abs = cents.abs()
+  let whole = abs / 100N
+  let frac = (abs % 100N).to_string().pad_start(2, '0')
+  let sign = if cents < 0N { "-" } else { "" }
+  "\{sign}\{whole}.\{frac}"
+}
+
+///|
+fn csv_needs_formula_prefix(value : String) -> Bool {
+  for c in value {
+    let cp = c.to_int()
+    if cp <= 0x20 || c == '\u00A0' || c == '\u3000' || c == '\uFEFF' {
+      continue
+    }
+    return c == '=' ||
+      c == '+' ||
+      c == '@' ||
+      c == '-' ||
+      c == '＝' ||
+      c == '＋' ||
+      c == '＠' ||
+      c == '－'
+  }
+  false
+}
+
+///|
+fn csv_quote_safe(value : String) -> String {
+  let safe = if csv_needs_formula_prefix(value) { "'" + value } else { value }
+  "\"" + safe.replace_all(old="\"", new="\"\"") + "\""
+}
+
+///|
+fn csv_header_cell(value : String) -> String {
+  if csv_needs_formula_prefix(value) || value.contains_any(chars=",\"\r\n") {
+    csv_quote_safe(value)
+  } else {
+    value
+  }
+}
+
+///|
+/// Format reconciliation or confirmed-sales rows as UTF-8 BOM + CRLF CSV,
+/// neutralizing spreadsheet formula triggers (`=`, `+`, `@`, `-` and fullwidth variants).
+pub fn format_reconcile_csv(
+  rows : Array[CsvRow],
+  timestamp_header~ : String = "保存时间（本地）",
+) -> String {
+  let sb = StringBuilder()
+  sb.write_char('\uFEFF')
+  sb.write_string(csv_header_cell(timestamp_header))
+  sb.write_string(
+    ",门店,收银员,类型,单号,原单号,支付方式,销售额（元）,优惠（元）,退回（元）,换入（元）,净额（元）\r\n",
+  )
+  for row in rows {
+    let kind = if row.is_sale { "销售" } else { "退换货" }
+    let text_cols = [
+      csv_quote_safe(row.time),
+      csv_quote_safe(row.store),
+      csv_quote_safe(row.cashier),
+      csv_quote_safe(kind),
+      csv_quote_safe(row.order_no),
+      csv_quote_safe(row.original_order_no),
+      csv_quote_safe(row.payment_method),
+    ]
+    let money_cols = [
+      format_yuan_cents(row.gross),
+      format_yuan_cents(row.discount),
+      format_yuan_cents(row.returned),
+      format_yuan_cents(row.exchanged),
+      format_yuan_cents(row.net),
+    ]
+    for i, col in text_cols {
+      if i > 0 {
+        sb.write_char(',')
+      }
+      sb.write_string(col)
+    }
+    for col in money_cols {
+      sb.write_char(',')
+      sb.write_string(col)
+    }
+    sb.write_string("\r\n")
+  }
+  sb.to_string()
+}

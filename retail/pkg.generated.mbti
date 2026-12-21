@@ -9,11 +9,23 @@ import {
 }
 
 // Values
+pub fn allocate_sale_discount(@moon-escpos.ApparelOrder) -> Array[LineAllocation] raise StoreError
+
+pub fn format_reconcile_csv(Array[CsvRow], timestamp_header? : String) -> String
+
+pub fn format_yuan_cents(@bigint.BigInt) -> String
+
 pub fn is_manual_sku(String) -> Bool
+
+pub fn plan_refundable_cents(@moon-escpos.ApparelOrder, Array[@moon-escpos.ApparelItem], Array[@moon-escpos.ApparelItem], fold? : (String) -> String) -> @bigint.BigInt raise StoreError
 
 pub fn plan_stock(Array[Product], Trade, fold? : (String) -> String) -> StockPlan raise StoreError
 
 pub fn sales_report(Array[(String, Trade)], fold? : (String) -> String) -> SalesReport raise StoreError
+
+pub fn scan_product(Array[Product], String, fold? : (String) -> String) -> ScanMatch
+
+pub fn search_products(Array[Product], String, fold? : (String) -> String) -> Array[Product]
 
 pub fn validate_catalog(Array[Product], fold? : (String) -> String) -> Unit raise StoreError
 
@@ -35,6 +47,36 @@ pub(all) struct Amounts {
   returned : @bigint.BigInt
   exchanged : @bigint.BigInt
   net : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CsvRow {
+  time : String
+  store : String
+  cashier : String
+  is_sale : Bool
+  order_no : String
+  original_order_no : String
+  payment_method : String
+  gross : @bigint.BigInt
+  discount : @bigint.BigInt
+  returned : @bigint.BigInt
+  exchanged : @bigint.BigInt
+  net : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct LineAllocation {
+  sku : String
+  name : String
+  spec : String
+  qty : Int32
+  unit_price_cents : Int32
+  gross_cents : @bigint.BigInt
+  discount_cents : @bigint.BigInt
+  net_cents : @bigint.BigInt
+  unit_net_cents : @bigint.BigInt
+  remainder_units : Int32
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -84,6 +126,13 @@ pub(all) struct SalesReport {
   channels : Array[(String, @bigint.BigInt)]
   products : Array[ProductTotal]
   amounts : Array[Amounts]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ScanMatch {
+  NotFound
+  Ambiguous
+  Matched(Product)
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

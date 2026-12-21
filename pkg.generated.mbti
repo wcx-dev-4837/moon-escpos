@@ -141,6 +141,9 @@ pub(all) struct ApparelOrder {
 #derive(Eq, @debug.Debug)
 pub(all) enum BarcodeSystem {
   Ean13
+  Ean8
+  UpcA
+  Itf
   Code128
   Code39
 }
@@ -187,8 +190,18 @@ pub(all) enum DecodedEvent {
   EvPulseDrawer(DrawerPin, Int32, Int32)
   EvBeep(Int32, Int32)
   EvRasterImage(RasterMode, Int32, Int32, Bytes)
+  EvCodePage(Int32)
+  EvChineseMode(Bool)
   EvUnknown(Array[Int32])
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DitherMode {
+  Threshold(Int32)
+  FloydSteinberg
+  Atkinson
+}
+pub impl Show for DitherMode
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DrawerPin {
@@ -204,9 +217,12 @@ pub(all) struct MonoBitmap {
   data : Bytes
 }
 pub fn MonoBitmap::from_ascii_art(ArrayView[String], scale? : Int32) -> Self
+pub fn MonoBitmap::from_grayscale(Int32, Int32, Bytes, mode? : DitherMode) -> Self raise RasterError
 pub fn MonoBitmap::from_packed_bytes(Int32, Int32, Bytes) -> Self raise RasterError
 pub fn MonoBitmap::from_pbm(String) -> Self raise RasterError
+pub fn MonoBitmap::from_pgm(String, mode? : DitherMode) -> Self raise RasterError
 pub fn MonoBitmap::get_pixel(Self, Int32, Int32) -> Bool
+pub fn MonoBitmap::to_pbm(Self) -> String
 pub fn MonoBitmap::width_bytes(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
@@ -273,6 +289,8 @@ pub fn ReceiptBuilder::beep(Self, count? : Int32, duration_unit? : Int32) -> Sel
 pub fn ReceiptBuilder::bold(Self, Bool) -> Self
 pub fn ReceiptBuilder::build(Self) -> Receipt
 pub fn ReceiptBuilder::center(Self) -> Self
+pub fn ReceiptBuilder::chinese_mode(Self, Bool) -> Self
+pub fn ReceiptBuilder::code_page(Self, Int32) -> Self
 pub fn ReceiptBuilder::cut(Self, CutMode) -> Self
 pub fn ReceiptBuilder::divider(Self, Char) -> Self
 pub fn ReceiptBuilder::empty_line(Self) -> Self
@@ -313,6 +331,8 @@ pub(all) enum ReceiptOp {
   PulseDrawer(DrawerPin, Int32, Int32)
   Beep(Int32, Int32)
   RasterImage(MonoBitmap, RasterMode)
+  SelectCodePage(Int32)
+  SetChineseMode(Bool)
 }
 
 #derive(Eq, @debug.Debug)

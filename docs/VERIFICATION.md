@@ -8,11 +8,11 @@
 
 | 阶段 | 范围与里程碑 | 终审交付状态 |
 | --- | --- | --- |
-| 初审申报承诺 | M1–M7：`Receipt` / `ReceiptOp` IR、58mm/80mm/自定义纸宽 `ReceiptBuilder`、CJK 双宽折行与三/四列对齐、ESC/POS 核心指令编码与字节反解析器、终端字符画与 SVG 双模预览、JSON 票据编解码、服装销售单 CLI 及 ≥80 项测试 | **100% 完成**（MoonBit 测试扩充至 **350 项**，另含 **80 项** Web 集成测试） |
-| 初审后新增 · 协议与票据 | M8–M9、M15（PR [#16](https://github.com/wcx-dev-4837/moon-escpos/pull/16)、[#17](https://github.com/wcx-dev-4837/moon-escpos/pull/17)、[#24](https://github.com/wcx-dev-4837/moon-escpos/pull/24)）：`ESC p` 钱箱脉冲、`ESC B` 蜂鸣、`GS v 0` 光栅单色位图与 PBM 解析；退换货红字冲销单与交接班 Z-Report 日结单；ISO 一维条码与纯 MoonBit QR Model 2（版本 1–40、ECI UTF-8、Reed-Solomon）可扫码 SVG 渲染 | **已完成** |
-| 初审后新增 · 可复用核算包 | M22–M25（PR [#27](https://github.com/wcx-dev-4837/moon-escpos/pull/27)）：独立子包 `wcx-dev-4837/moon-escpos/retail`，提供无状态商品与会员校验、`BigInt` 防溢出库存变更计划、跨单退货账本校验与营业日/渠道销售报表，附独立示例 [examples/checkout](../examples/checkout/main.mbt) | **已完成** |
+| 初审申报承诺 | M1–M7：`Receipt` / `ReceiptOp` IR、58mm/80mm/自定义纸宽 `ReceiptBuilder`、CJK 双宽折行与三/四列对齐、ESC/POS 核心指令编码与字节反解析器、终端字符画与 SVG 双模预览、JSON 票据编解码、服装销售单 CLI 及 ≥80 项测试 | **100% 完成**（MoonBit 测试扩充至 **358+ 项**，另含 **80 项** Web 集成测试） |
+| 初审后新增 · 协议与图形算法 | M8–M9、M15、M28、M30：`ESC p` 钱箱脉冲、`ESC B` 蜂鸣、`ESC t` 代码页与 `FS &` / `FS .` 汉字模式；`GS v 0` 光栅单色位图、Floyd-Steinberg / Atkinson 灰度误差扩散抖动与 PGM `P2` / PBM `P1` 解析；退换货红字冲销单与交接班 Z-Report；六种 ISO 一维条码（`EAN-13` / `EAN-8` / `UPC-A` / `ITF` / `CODE128` / `CODE39`）与纯 MoonBit QR Model 2 可扫码 SVG 渲染 | **已完成** |
+| 初审后新增 · 可复用核算包 | M22–M25、M29、M31：独立子包 `wcx-dev-4837/moon-escpos/retail`，提供商品/会员校验、多关键词检索与扫码精确匹配、最大余数法整单优惠分摊与部分退货核算、`BigInt` 防溢出库存计划、跨单退货账本校验、营业日/渠道销售报表及防公式注入 CSV 导出，附独立示例 [examples/checkout](../examples/checkout/main.mbt) | **已完成** |
 | 初审后新增 · 在线工作台与直打 | M11–M14、M16–M21（PR [#18](https://github.com/wcx-dev-4837/moon-escpos/pull/18)–[#26](https://github.com/wcx-dev-4837/moon-escpos/pull/26)）：GitHub Pages 在线设计器、WebUSB / Web Serial 热敏机直打（直打自动剥离钱箱脉冲）、本地商品库与扫码枪加购、会员与成交扣库、日结 CSV 对账及 Web Locks 多标签页一致性备份恢复 | **已完成** |
-| 初审后新增 · 发布与 CI 验包 | M10、M26–M27（PR [#17](https://github.com/wcx-dev-4837/moon-escpos/pull/17)、[#27](https://github.com/wcx-dev-4837/moon-escpos/pull/27)、[#28](https://github.com/wcx-dev-4837/moon-escpos/pull/28)）：四后端零警告检查、`.mbti` 公共接口门禁、发布包解压与外部消费模块回归测试、Mooncakes 注册表 `0.2.1` 与 GitHub Release 同步对齐 | **已完成** |
+| 初审后新增 · 发布与 CI 验包 | M10、M26–M27：四后端零警告检查、`.mbti` 公共接口门禁、发布包解压与外部消费模块回归测试、Mooncakes 注册表 `0.3.0` 与 GitHub Release 同步对齐 | **已完成** |
 
 ## 从源码运行
 
@@ -70,7 +70,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.2.1` 与 `moon test` 的输出。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.3.0` 与 `moon test` 的输出。
 
 ## 实现边界与排错
 

@@ -86,6 +86,9 @@ fn cut_from_json(j : Json) -> CutMode raise ReceiptJsonError {
 fn barcode_system_to_json(s : BarcodeSystem) -> Json {
   match s {
     Ean13 => "ean13"
+    Ean8 => "ean8"
+    UpcA => "upca"
+    Itf => "itf"
     Code128 => "code128"
     Code39 => "code39"
   }
@@ -95,6 +98,9 @@ fn barcode_system_to_json(s : BarcodeSystem) -> Json {
 fn barcode_system_from_json(j : Json) -> BarcodeSystem raise ReceiptJsonError {
   match j {
     String("ean13") => Ean13
+    String("ean8") => Ean8
+    String("upca") => UpcA
+    String("itf") => Itf
     String("code128") => Code128
     String("code39") => Code39
     _ => raise InvalidReceiptJson("invalid barcode system")
@@ -265,6 +271,9 @@ fn op_to_json(op : ReceiptOp) -> Json {
         "height": @json.to_json(bmp.height),
         "data_hex": Json::string(bytes_to_hex(bmp.data)),
       }
+    SelectCodePage(page) =>
+      { "op": "select_code_page", "page": @json.to_json(page) }
+    SetChineseMode(on) => { "op": "set_chinese_mode", "on": Json::boolean(on) }
   }
 }
 
@@ -352,6 +361,8 @@ fn op_from_json(j : Json) -> ReceiptOp raise ReceiptJsonError {
       }
       RasterImage(bmp, mode)
     }
+    "select_code_page" => SelectCodePage(field(map, "page"))
+    "set_chinese_mode" => SetChineseMode(field(map, "on"))
     _ => raise InvalidReceiptJson("unknown operation tag")
   }
 }

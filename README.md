@@ -31,10 +31,10 @@ moon test
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.2.1 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.3.0 版。
 
 ```sh
-moon add wcx-dev-4837/moon-escpos@0.2.1
+moon add wcx-dev-4837/moon-escpos@0.3.0
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
@@ -199,8 +199,8 @@ console.log(result.svg, result.text, result.hex, result.disasm)
   - 支持 58mm（32 字符宽）与 80mm（48 字符宽）标准纸张规格配置；
   - 支持文本对齐（居左 / 居中 / 居右）、加粗、下划线、反白显色、1x–2x 倍宽倍高放大；
   - 支持多列自适应表格与键值行（内置东亚 CJK 字符显示宽度计算，自动折行与列对齐）；
-  - 支持分隔线、走纸控制、蜂鸣提示、全切纸 / 半切纸（Partial / Full Cut）指令；
-  - 支持一维商品条形码（EAN-13 / CODE39 / CODE128）、二维码、光栅位图和钱箱脉冲。
+  - 支持分隔线、走纸控制、蜂鸣提示、全切纸 / 半切纸（Partial / Full Cut）、代码页选择（`ESC t`）与汉字模式开关（`FS &` / `FS .`）指令；
+  - 支持六种一维商品与物流条形码（EAN-13 / EAN-8 / UPC-A / ITF / CODE39 / CODE128）、二维码、光栅位图（含 Floyd-Steinberg / Atkinson 灰度误差扩散抖动与 PGM `P2` / PBM `P1` 解析）和钱箱脉冲。
 - **ESC/POS 二进制编码与指令反解析（Codec & Inspector）**
   - 将 `Receipt` 文档确定性地序列化为符合 ESC/POS 规范的 `Bytes` 字节序列；
   - 内置轻量级指令流反解析器（Command Disassembler），将二进制指令还原为结构化指令事件列表，支持在无物理打印机环境下进行 100% 确定性的协议合规单元测试。
@@ -247,8 +247,11 @@ done
 | `Row3` / `row3` | 排版文本 + LF | `EvTextLine` | 品名、数量、金额三列对齐，窄纸自动换行 |
 | `Row4` / `row4` | 排版文本 + LF | `EvTextLine` | 品名、单价、数量、金额四列对齐，窄纸自动分层 |
 | `Barcode` 高度 | GS h · `1D 68 h` | `EvBarcodeHeight` | 1–255 点，默认 64 |
+| `barcode(UpcA, …)` | GS k · `1D 6B 41 n data` | `EvBarcode` | 11 或 12 位数字，SVG 按 ISO 模块渲染 |
 | `barcode(Ean13, …)` | GS k · `1D 6B 43 n data` | `EvBarcode` | 12 或 13 位数字，未校验校验位 |
+| `barcode(Ean8, …)` | GS k · `1D 6B 44 n data` | `EvBarcode` | 7 或 8 位数字，7 位时 SVG 自动补算校验位 |
 | `barcode(Code39, …)` | GS k · `1D 6B 45 n data` | `EvBarcode` | 1–255 字节，大写字母、数字、空格和 `$%+-./`，`*` 仅允许用作首尾标记 |
+| `barcode(Itf, …)` | GS k · `1D 6B 46 n data` | `EvBarcode` | 2–254 位偶数长度纯数字（交叉二五码） |
 | `barcode(Code128, …)` | GS k · `1D 6B 49 n data` | `EvBarcode` | 默认使用码集 B。显式 `{A`、`{B`、`{C` 按打印机格式解析，含前缀最多 255 字节 |
 | `QrCode` / `qrcode` 选型 | GS ( k · `1D 28 6B 04 00 31 41 32 00` | `EvQrModel` | 编码固定 Model 2 |
 | 二维码尺寸 | `1D 28 6B 03 00 31 43 n` | `EvQrSize` | 1–8 点，默认 6 |
@@ -260,6 +263,8 @@ done
 | `PulseDrawer` / `pulse_drawer` | ESC p · `1B 70 m t1 t2` | `EvPulseDrawer` | 0 为引脚 2，1 为引脚 5。通断时间各 2–510 ms，向下取整为 2 ms 单位 |
 | `Beep` / `beep` | ESC B · `1B 42 n t` | `EvBeep` | 次数和时长单位各 1–9，依赖机型的蜂鸣扩展 |
 | `RasterImage` / `raster_image` | GS v 0 · `1D 76 30 m xL xH yL yH data` | `EvRasterImage` | x 为每行字节数，y 为行数。模式 0–3 对应原尺寸、倍宽、倍高、双倍宽高 |
+| `SelectCodePage` / `code_page` | ESC t · `1B 74 n` | `EvCodePage` | 选择单字节字符代码页 `0..=255` |
+| `SetChineseMode` / `chinese_mode` | FS & · `1C 26` / FS . · `1C 2E` | `EvChineseMode` | 开启或退出打印机多字节汉字模式 |
 
 反解析只能还原字节流中的事件。例如表格和分隔线已经变成文本行，未知或截断指令会产生 `EvUnknown`。终端预览用等宽文字模拟排版，SVG 呈现更多字形效果，一维条码和二维码均可扫码验证。实机需支持对应指令和 UTF-8 文本。详见 [技术设计](docs/DESIGN.md) 和 [公共接口](pkg.generated.mbti)。
 
@@ -281,13 +286,13 @@ moon-escpos/
 ├── inspector.mbt              # ESC/POS 字节流反解析校验器 (Disassembler)
 ├── preview_text.mbt           # 终端 ASCII/Unicode 虚拟小票预览渲染器
 ├── preview_svg.mbt            # 矢量 SVG 仿真纸质热敏小票渲染器
-├── barcode_svg.mbt            # ISO 标准一维条码（EAN-13 / CODE128 / CODE39）模块编码器
-├── raster.mbt                 # 单色点阵位图模型（ASCII 字符画缩放、PBM P1 解析、MSB 行字节打包与品牌店标）
+├── barcode_svg.mbt            # ISO 标准一维条码（EAN-13 / EAN-8 / UPC-A / ITF / CODE128 / CODE39）模块编码器
+├── raster.mbt                 # 单色点阵位图与灰度抖动引擎（Floyd-Steinberg / Atkinson、PGM P2 / PBM P1 解析与店标）
 ├── json_codec.mbt             # 小票结构化 JSON 导入与导出编解码器
 ├── apparel_pos.mbt            # 服装门店收银订单精确计价（分）与票据模板
 ├── return_exchange.mbt        # 退换货红字冲销、补退差额与签字栏
 ├── shift_settlement.mbt       # 交接班日结、分渠道净收款与 SKU 排行
-├── retail/                    # 商品与会员校验、库存计划、退换流水核对、销售汇总
+├── retail/                    # 商品检索/扫码、优惠精确分摊与部分退货、库存计划、流水核对、销售报表与防注入 CSV 导出
 ├── retail_templates.mbt       # 模板选择与退换货、日结演示数据
 ├── examples/                  # 可直接传入 --order-json 的销售、退换货和班次流水
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
@@ -503,8 +508,9 @@ let json_str : String = receipt.to_json_string()
 - [x] **M23 会员与报表**　校验会员资料，按营业日、付款方式和商品汇总精确金额。
 - [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
 - [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
-- [x] **M26 注册表发布**　[0.2.1](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
+- [x] **M26 注册表发布**　[0.3.0](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
 - [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
+- [x] **M28–M31 纯 MoonBit 核心深度扩展**　灰度图像 Floyd-Steinberg / Atkinson 抖动与 PGM 解析、整单优惠最大余数法精确分摊与防套利部分退货核算、EAN-8 / UPC-A / ITF 条码与 `ESC t` / `FS &` 指令闭环、多关键词商品检索/扫码与防公式注入 CSV 导出下沉至 `retail` 包。
 
 ## 6. 开源合规与参考标准
 

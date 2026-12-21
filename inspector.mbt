@@ -21,6 +21,8 @@ pub(all) enum DecodedEvent {
   EvPulseDrawer(DrawerPin, Int32, Int32) // (pin, on_ms, off_ms)
   EvBeep(Int32, Int32) // (count, duration_unit)
   EvRasterImage(RasterMode, Int32, Int32, Bytes) // (mode, width_bytes, height, raw)
+  EvCodePage(Int32)
+  EvChineseMode(Bool)
   EvUnknown(Array[Int32])
 }
 
@@ -36,8 +38,11 @@ fn decode_unknown(data : Bytes, start : Int32, end_ : Int32) -> DecodedEvent {
 ///|
 fn barcode_system_of(m : Int32) -> BarcodeSystem? {
   match m {
+    65 => Some(UpcA)
     67 => Some(Ean13)
+    68 => Some(Ean8)
     69 => Some(Code39)
+    70 => Some(Itf)
     73 => Some(Code128)
     _ => None
   }
@@ -159,6 +164,9 @@ fn decode_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
     }
     [0x1B, 0x45, arg, ..] => (EvBold((arg.to_int() & 1) != 0), i + 3)
     [0x1B, 0x64, arg, ..] => (EvFeed(arg.to_int()), i + 3)
+    [0x1B, 0x74, page, ..] => (EvCodePage(page.to_int()), i + 3)
+    [0x1C, 0x26, ..] => (EvChineseMode(true), i + 2)
+    [0x1C, 0x2E, ..] => (EvChineseMode(false), i + 2)
     [0x1D, 0x76, 0x30, ..] => decode_raster_image(data, i)
     [0x1D, 0x28, 0x6B, ..] => decode_qr_command(data, i)
     [0x1D, 0x6B, m, len, .. payload] => {
@@ -200,7 +208,7 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
   let n = data.length()
   let mut i = 0
   while i < n {
-    if data[i] == b'\x1B' || data[i] == b'\x1D' {
+    if data[i] == b'\x1B' || data[i] == b'\x1C' || data[i] == b'\x1D' {
       let (event, next) = decode_command(data, i)
       events.push(event)
       i = next
@@ -210,6 +218,7 @@ pub fn inspect_escpos(data : Bytes) -> Array[DecodedEvent] {
     while i < n &&
           data[i] != b'\x0A' &&
           data[i] != b'\x1B' &&
+          data[i] != b'\x1C' &&
           data[i] != b'\x1D' {
       i += 1
     }
@@ -250,6 +259,8 @@ pub fn disassemble_escpos(data : Bytes) -> String {
         sb.write_string("BEEP count=\{count} duration=\{dur}")
       EvRasterImage(mode, wb, h, raw) =>
         sb.write_string("RASTER \{mode} \{wb * 8}x\{h} (\{raw.length()} bytes)")
+      EvCodePage(page) => sb.write_string("CODE_PAGE \{page}")
+      EvChineseMode(on) => sb.write_string("CHINESE_MODE \{on}")
       EvUnknown(bytes) => {
         let buf = Buffer()
         for v in bytes {

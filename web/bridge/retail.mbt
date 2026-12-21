@@ -29,6 +29,36 @@ priv struct StockRequest {
 }
 
 ///|
+#derive(FromJson)
+priv struct SearchRequest {
+  products : Json
+  query : String
+}
+
+///|
+#derive(FromJson)
+priv struct ScanRequest {
+  products : Json
+  code : String
+}
+
+///|
+#derive(FromJson)
+priv struct CsvRequest {
+  timestamp : String
+  rows : Array[@retail.CsvRow]
+}
+
+///|
+fn encode_browser_product(product : @retail.Product) -> Json {
+  let j = @json.ToJson::to_json(product)
+  if j is Object(fields) && !fields.contains("stock") {
+    fields["stock"] = Json::null()
+  }
+  j
+}
+
+///|
 fn BrowserRow::trade(self : BrowserRow) -> @retail.Trade raise {
   match self.template {
     "sale" => Sale(@json.from_json(self.order))
@@ -108,6 +138,40 @@ fn retail_request(operation : String, input : Json) -> Json raise {
     "amounts" => {
       let row : BrowserRow = @json.from_json(input)
       @json.ToJson::to_json(row.trade().amounts())
+    }
+    "search" => {
+      let req : SearchRequest = @json.from_json(input)
+      let found = @retail.search_products(
+        decode_catalog(req.products),
+        req.query,
+        fold=browser_lower,
+      )
+      Json::array(found.map(encode_browser_product))
+    }
+    "scan" => {
+      let req : ScanRequest = @json.from_json(input)
+      match
+        @retail.scan_product(
+          decode_catalog(req.products),
+          req.code,
+          fold=browser_lower,
+        ) {
+        NotFound =>
+          raise @retail.InvalidRecord(
+            "未找到该条码或编号，请核对商品库",
+          )
+        Ambiguous =>
+          raise @retail.InvalidRecord(
+            "条码和编号对应不同商品，请使用「从库选品」",
+          )
+        Matched(p) => encode_browser_product(p)
+      }
+    }
+    "csv" => {
+      let req : CsvRequest = @json.from_json(input)
+      Json::string(
+        @retail.format_reconcile_csv(req.rows, timestamp_header=req.timestamp),
+      )
     }
     _ => raise @retail.InvalidRecord("不支持的门店操作")
   }

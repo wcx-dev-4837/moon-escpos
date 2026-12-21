@@ -83,6 +83,9 @@ pub impl Show for CutMode with fn output(self, logger) {
 #derive(Eq, Debug)
 pub(all) enum BarcodeSystem {
   Ean13
+  Ean8
+  UpcA
+  Itf
   Code128
   Code39
 }
@@ -92,6 +95,9 @@ pub impl Show for BarcodeSystem with fn output(self, logger) {
   logger.write_string(
     match self {
       Ean13 => "Ean13"
+      Ean8 => "Ean8"
+      UpcA => "UpcA"
+      Itf => "Itf"
       Code128 => "Code128"
       Code39 => "Code39"
     },
@@ -192,6 +198,8 @@ pub(all) enum ReceiptOp {
   PulseDrawer(DrawerPin, Int32, Int32) // (pin, on_ms, off_ms)
   Beep(Int32, Int32) // (count, duration_unit)
   RasterImage(MonoBitmap, RasterMode)
+  SelectCodePage(Int32) // ESC t n (0..=255)
+  SetChineseMode(Bool) // FS & (true) / FS . (false)
 }
 
 ///|
