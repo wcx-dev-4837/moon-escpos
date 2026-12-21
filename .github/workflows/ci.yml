@@ -19,17 +19,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
 
-      - name: Install latest stable MoonBit
+      - name: Install and attest pinned MoonBit toolchain
         run: |
-          curl --retry 3 -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          curl --retry 3 -fsSL https://cli.moonbitlang.com/install/unix.sh -o /tmp/install-moonbit.sh
+          bash /tmp/install-moonbit.sh '1.0.0-rc2+ca74ebe6d'
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-          "$HOME/.moon/bin/moon" version --all
+          export PATH="$HOME/.moon/bin:$PATH"
+          versions="$(moon version --all)"
+          compiler="$(moonc -v)"
+          printf '%s\n%s\n' "$versions" "$compiler"
+          grep -Eq '^moon 0\.1\.20261207 \(454d7df ' <<<"$versions"
+          grep -Eq '^moonrun 0\.1\.20261207 \(454d7df ' <<<"$versions"
+          grep -Fq 'v1.0.0-rc2+ca74ebe6d' <<<"$compiler"
+          {
+            echo '### Validated MoonBit toolchain'
+            echo '```text'
+            printf '%s\n%s\n' "$versions" "$compiler"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check formatting
         run: moon fmt --check
@@ -48,11 +62,30 @@ jobs:
       - name: Reject compiler warnings
         run: moon check --deny-warn --target all
 
-      - name: Test all backends
-        run: moon test --target all
+      - name: Test all backends without warnings
+        run: moon test --deny-warn --target all
+
+      - name: Verify downstream workflows on all four backends
+        run: |
+          for target in wasm-gc wasm js native; do
+            moon run examples/checkout --deny-warn --target "$target"
+            moon run examples/gateway --deny-warn --target "$target"
+            moon run examples/refund_audit --deny-warn --target "$target"
+          done
+
+      - name: Independent differential oracles, CLI contracts and source audit
+        run: |
+          python3 -m venv "$RUNNER_TEMP/oracle-venv"
+          "$RUNNER_TEMP/oracle-venv/bin/python" -m pip install --quiet python-escpos==3.1 qrcode==8.2 python-barcode==0.15.1
+          "$RUNNER_TEMP/oracle-venv/bin/python" scripts/differential.py
+          "$RUNNER_TEMP/oracle-venv/bin/python" scripts/cli_smoke.py
+          "$RUNNER_TEMP/oracle-venv/bin/python" scripts/test_audit.py
+          "$RUNNER_TEMP/oracle-venv/bin/python" scripts/audit.py
 
       - name: Build release archive
-        run: moon package
+        run: |
+          moon clean
+          moon package
 
       - name: Verify archive, receipt previews and external import
         shell: pwsh
