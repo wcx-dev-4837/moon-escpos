@@ -134,12 +134,18 @@ pub(all) enum ScanMatch {
 }
 
 ///|
+// Pasted text can include a BOM, which browsers also treat as whitespace.
+fn is_input_whitespace(c : Char) -> Bool {
+  c.is_whitespace() || c == '\uFEFF'
+}
+
+///|
 fn split_search_terms(query : String) -> Array[String] {
   let terms : Array[String] = []
   let cur = StringBuilder()
   let mut has_chars = false
   for c in query {
-    if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u3000' {
+    if is_input_whitespace(c) {
       if has_chars {
         terms.push(cur.to_string())
         cur.reset()

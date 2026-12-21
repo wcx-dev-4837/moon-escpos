@@ -3,7 +3,7 @@ import test from 'node:test';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
 import { previewCheckout, transactions } from '../_build/site/store.mjs';
-import { productKey, seedDemoProducts, listProducts, saveProduct } from '../_build/site/catalog.mjs';
+import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
 
@@ -38,6 +38,33 @@ test('full backup round trips six products and all three templates without touch
   assert.deepEqual(listOrders(dest), listOrders(source));
   assert.equal(dest.getItem('other'), 'keep');
   assert.equal(previewRestore(dest, raw).changed, false);
+});
+
+function restoredCatalog() {
+  const source = memory();
+  saveProduct(source, product);
+  const file = JSON.parse(exportBackup(source, 'products'));
+  // Reordering JSON fields must not make a search hit look like a stale record.
+  file.products[0] = Object.fromEntries(Object.entries(file.products[0]).reverse());
+  const dest = memory();
+  previewRestore(dest, JSON.stringify(file), 'replace').apply();
+  return dest;
+}
+
+test('a restored search hit can be edited once but stale stock still blocks writes', () => {
+  const storage = restoredCatalog();
+  const [hit] = listProducts(storage, product.sku);
+  saveProduct(storage, { ...product, stock: '3' }, hit);
+  assert.throws(() => saveProduct(storage, product, hit), /已被修改/);
+  assert.throws(() => deleteProduct(storage, hit), /已被修改/);
+  assert.equal(listProducts(storage)[0].stock, 3);
+});
+
+test('a restored search hit can be deleted regardless of JSON field order', () => {
+  const storage = restoredCatalog();
+  const [hit] = listProducts(storage, product.barcode);
+  deleteProduct(storage, hit);
+  assert.deepEqual(listProducts(storage), []);
 });
 
 test('merge keeps local SKU and barcode conflicts and deduplicates receipts independently of id', () => {

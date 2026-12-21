@@ -1,3 +1,4 @@
+import { sameOrder } from './history.mjs';
 import { runRetail } from './retail.mjs';
 
 const key = 'moon-escpos.products.v1';
@@ -45,7 +46,7 @@ export function listProducts(storage, query = '') {
 
 function currentIndex(products, original) {
   const index = products.findIndex(p => p.sku === original.sku);
-  if (index < 0 || JSON.stringify(products[index]) !== JSON.stringify(original)) {
+  if (index < 0 || !sameOrder(products[index], original)) {
     throw new Error('商品已被修改或删除，请重新打开商品库');
   }
   return index;
