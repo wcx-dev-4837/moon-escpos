@@ -59,6 +59,15 @@ test('search matches variants, SKU, exact leading-zero barcode and multiple term
   assert.equal(listProducts(storage, '没有').length, 0);
 });
 
+test('pasted Unicode spaces separate search terms without losing the color filter', () => {
+  const storage = memory();
+  const expected = saveProduct(storage, form);
+  saveProduct(storage, { ...form, sku: 'JK-8', color: '浅蓝', barcode: '' });
+  for (const space of ['\u00a0', '\u2009', '\u202f', '\u3000', '\ufeff']) {
+    assert.deepEqual(listProducts(storage, '牛仔' + space + '深蓝'), [expected]);
+  }
+});
+
 test('picking merges identical items but preserves old prices, history schema and totals', () => {
   const storage = memory();
   const old = saveProduct(storage, form);

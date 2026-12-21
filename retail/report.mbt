@@ -184,8 +184,7 @@ pub fn format_yuan_cents(cents : @bigint.BigInt) -> String {
 ///|
 fn csv_needs_formula_prefix(value : String) -> Bool {
   for c in value {
-    let cp = c.to_int()
-    if cp <= 0x20 || c == '\u00A0' || c == '\u3000' || c == '\uFEFF' {
+    if c < ' ' || is_input_whitespace(c) {
       continue
     }
     return c == '=' ||

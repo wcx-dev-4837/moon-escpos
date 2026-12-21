@@ -239,6 +239,25 @@ test "plan_refundable_cents prevents penny arbitrage across partial returns and 
 }
 
 ///|
+test "search_products splits mixed Unicode whitespace and BOM between terms" {
+  let product = shirt()
+  let other = { ..product, sku: "TS-L", color: "白", }
+  assert_eq(
+    search_products([product, other], "短袖\u00A0\u2009蓝\uFEFFts-m"),
+    [product],
+  )
+}
+
+///|
+test "CSV header protects formulas after mixed controls and Unicode spaces" {
+  let csv = format_reconcile_csv(
+    [],
+    timestamp_header="\u0001\uFEFF\u202F\u2009+1",
+  )
+  assert_true(csv.has_prefix("\uFEFF\"'\u0001\uFEFF\u202F\u2009+1\",门店,"))
+}
+
+///|
 test "search_products, scan_product and format_reconcile_csv run in portable MoonBit" {
   let a = shirt()
   let b : Product = {

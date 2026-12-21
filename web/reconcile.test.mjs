@@ -69,6 +69,15 @@ test('CSV quotes commas and double quotes, and neutralizes formula-like fields',
   for (const value of ['"A,""B"""', '"\'=1+2"', '"\'  +123"', '"\'@test"']) assert.ok(output.includes(value), value);
 });
 
+test('CSV protects formula-like text after Unicode spaces and preserves ordinary fields', () => {
+  const entry = record('spaces', 'sale', { order_no: '\u2009=1+2', cashier: '\u202f＠test',
+    payment_method: '\u2009现金' });
+  const output = csv(settle([entry]));
+  assert.ok(output.includes('"\'\u2009=1+2"'));
+  assert.ok(output.includes('"\'\u202f＠test"'));
+  assert.ok(output.includes('"\u2009现金"'));
+});
+
 test('a full refund with a differently cased SKU clears both the report and Z-report ranking', () => {
   const line = { ...examples.sale.items[0], sku: 'TS-M' };
   const selected = [

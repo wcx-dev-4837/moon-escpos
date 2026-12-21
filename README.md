@@ -31,10 +31,10 @@ moon test
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.3.0 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.3.1 版。
 
 ```sh
-moon add wcx-dev-4837/moon-escpos@0.3.0
+moon add wcx-dev-4837/moon-escpos@0.3.1
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
@@ -508,7 +508,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M23 会员与报表**　校验会员资料，按营业日、付款方式和商品汇总精确金额。
 - [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
 - [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
-- [x] **M26 注册表发布**　[0.3.0](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
+- [x] **M26 注册表发布**　[0.3.1](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
 - [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
 - [x] **M28–M31 纯 MoonBit 核心深度扩展**　灰度图像 Floyd-Steinberg / Atkinson 抖动与 PGM 解析、整单优惠最大余数法精确分摊与防套利部分退货核算、EAN-8 / UPC-A / ITF 条码与 `ESC t` / `FS &` 指令闭环、多关键词商品检索/扫码与防公式注入 CSV 导出下沉至 `retail` 包。
 
