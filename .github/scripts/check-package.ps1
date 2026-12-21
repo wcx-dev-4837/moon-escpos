@@ -13,7 +13,7 @@ if ($archives.Count -ne 1) {
 Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $package
 Push-Location -LiteralPath $package
 try {
-    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'docs/DESIGN.md', 'docs/VERIFICATION.md', 'retail/pkg.generated.mbti', 'examples/checkout/main.mbt', 'examples/checkout/moon.pkg', 'examples/gateway/main.mbt', 'examples/gateway/moon.pkg', 'examples/refund_audit/main.mbt', 'examples/refund_audit/moon.pkg') {
+    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'AI_USE.md', 'THIRD_PARTY.md', 'CHANGELOG.md', 'docs/DESIGN.md', 'docs/VERIFICATION.md', 'docs/protocol-coverage.md', 'docs/competition/duplicate-check.md', 'retail/pkg.generated.mbti', 'examples/checkout/main.mbt', 'examples/checkout/moon.pkg', 'examples/gateway/main.mbt', 'examples/gateway/moon.pkg', 'examples/refund_audit/main.mbt', 'examples/refund_audit/moon.pkg') {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Archive missing $path" }
     }
     foreach ($template in 'sale', 'return', 'zreport') {
