@@ -84,19 +84,22 @@ export function money(cents) {
   return (cents < 0n ? '-' : '') + amount / 100n + '.' + pad(amount % 100n);
 }
 
-function quote(value) {
-  // Spreadsheet programs can evaluate formulas even inside quoted CSV fields.
-  const safe = /^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(value) ? "'" + value : value;
-  return '"' + safe.replaceAll('"', '""') + '"';
-}
-
 export function csv({ order, rows }, timestamp = '保存时间（本地）') {
-  const lines = [timestamp + ',门店,收银员,类型,单号,原单号,支付方式,销售额（元）,优惠（元）,退回（元）,换入（元）,净额（元）'];
-  for (const row of rows) {
-    const text = [row.time, row.store ?? order.store_name, row.cashier ?? order.cashier, row.sale ? '销售' : '退换货',
-      row.number, row.original, row.method];
-    const amounts = [row.gross, row.discount, row.returned, row.exchanged, row.net];
-    lines.push([...text.map(quote), ...amounts.map(money)].join(','));
-  }
-  return '\ufeff' + lines.join('\r\n') + '\r\n';
+  return runRetail('csv', {
+    timestamp,
+    rows: rows.map(row => ({
+      time: row.time,
+      store: row.store ?? order.store_name,
+      cashier: row.cashier ?? order.cashier,
+      is_sale: Boolean(row.sale),
+      order_no: row.number,
+      original_order_no: row.original,
+      payment_method: row.method,
+      gross: String(row.gross),
+      discount: String(row.discount),
+      returned: String(row.returned),
+      exchanged: String(row.exchanged),
+      net: String(row.net),
+    })),
+  });
 }

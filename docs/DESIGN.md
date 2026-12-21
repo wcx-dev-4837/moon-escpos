@@ -42,7 +42,7 @@
 - **`Align`**：`Left`（`0`）、`Center`（`1`）、`Right`（`2`）。
 - **`UnderlineMode`**：`NoUnderline`（`0`）、`Single`（`1`）、`Double`（`2`）。
 - **`CutMode`**：`Full`（全切）、`Partial`（半切，留一点连接防止小票散落，零售门店最常用）。
-- **`BarcodeSystem`**：`Ean13`、`Code128`、`Code39`。
+- **`BarcodeSystem`**：`Ean13`、`Ean8`、`UpcA`、`Itf`、`Code128`、`Code39`。
 - **`QrEcLevel`**：二维码纠错等级 `L`（7%）、`M`（15%）、`Q`（25%）、`H`（30%）。
 
 ### 3.2 小票操作节点 AST（`ReceiptOp`）
@@ -107,6 +107,8 @@
 | `PulseDrawer(pin, on_ms, off_ms)` | `1B 70 m t1 t2` | 毫秒数转成 2 ms 单位 |
 | `Beep(count, duration)` | `1B 42 n t` | 依赖机型的蜂鸣扩展 |
 | `RasterImage(bitmap, mode)` | `1D 76 30 m xL xH yL yH data` | 每行的字节数与行数用小端序编码 |
+| `SelectCodePage(page)` | `1B 74 n` | 选择单字节代码页 `0..=255` |
+| `SetChineseMode(true / false)` | `1C 26` / `1C 2E` | 开启或取消打印机汉字模式 |
 
 反解析器根据参数最低位判断[加粗](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_ce.html)和[反白](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cb.html)状态。它兼容[对齐](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_la.html)、[下划线](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_minus.html)、[钱箱](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/esc_lp.html)和[光栅位图](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lv_0.html)的数字与 ASCII 模式值。带走纸距离的[切纸指令](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_cv.html)会读取完整的四个字节，`EvCut` 只记录切纸方式。无法识别的指令返回 `EvUnknown`，能确定长度时从下一条指令继续解析。
 
@@ -120,7 +122,7 @@
 
 ### 金额、退款和班次
 
-单价、数量和折扣使用有范围检查的 `Int32`。相乘前先扩展成 `BigInt`，避免先溢出再转换。所有计算以分为单位，只在展示时插入小数点。原销售单的优惠分摊由调用方完成，退回明细使用实际可退单价，避免重复扣除折扣。
+单价、数量和折扣使用有范围检查的 `Int32`。相乘前先扩展成 `BigInt`，避免先溢出再转换。所有计算以分为单位，只在展示时插入小数点。`retail` 包提供 `allocate_sale_discount`（最大余数法按行精确分摊整单优惠）与 `plan_refundable_cents`（按低单价桶优先出队计算部分退货可退分值，消除舍入套利并保证全退累计严格等于实付净额）；退回明细填写实际可退单价，避免重复扣除折扣。
 
 差额等于换新金额减去退回金额。负值退回原渠道，正值收取补款。日结把该差额和折后销售额计入各渠道，渠道合计应等于净实收。净销量相同的 SKU 按字典序排列。流水时间统一到秒，按门店本地时间比较。空班次须显式提供起止时刻。
 
@@ -151,7 +153,7 @@
 
 ## 8. mooncakes.io 发布前检查
 
-模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.2.1`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.3.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
 
 1. 在干净检出目录运行 README 列出的全部检查。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
 2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。

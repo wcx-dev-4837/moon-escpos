@@ -123,3 +123,85 @@ pub fn validate_members(
     }
   }
 }
+
+///|
+/// Result of matching a barcode scanner token against barcodes and case-folded SKUs.
+#derive(Eq, Debug, ToJson)
+pub(all) enum ScanMatch {
+  NotFound
+  Ambiguous
+  Matched(Product)
+}
+
+///|
+fn split_search_terms(query : String) -> Array[String] {
+  let terms : Array[String] = []
+  let cur = StringBuilder()
+  let mut has_chars = false
+  for c in query {
+    if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\u3000' {
+      if has_chars {
+        terms.push(cur.to_string())
+        cur.reset()
+        has_chars = false
+      }
+    } else {
+      cur.write_char(c)
+      has_chars = true
+    }
+  }
+  if has_chars {
+    terms.push(cur.to_string())
+  }
+  terms
+}
+
+///|
+/// Filter products by multi-keyword conjunctive search across SKU, name, color,
+/// size and barcode using `fold` for case-insensitive matching.
+pub fn search_products(
+  products : Array[Product],
+  query : String,
+  fold~ : (String) -> String = String::to_lower,
+) -> Array[Product] {
+  let terms = split_search_terms(fold(query))
+  if terms.is_empty() {
+    return products.copy()
+  }
+  let out : Array[Product] = []
+  for p in products {
+    let haystack = fold("\{p.sku} \{p.name} \{p.color} \{p.size} \{p.barcode}")
+    if terms.iter().all(term => haystack.contains(term)) {
+      out.push(p)
+    }
+  }
+  out
+}
+
+///|
+/// Resolve a complete barcode or case-insensitive SKU from a keyboard-wedge
+/// scanner. Returns `Ambiguous` if a barcode on one item equals another item's SKU.
+pub fn scan_product(
+  products : Array[Product],
+  code : String,
+  fold~ : (String) -> String = String::to_lower,
+) -> ScanMatch {
+  let token = code.trim().to_owned()
+  if token == "" {
+    return NotFound
+  }
+  let target_sku = fold(token)
+  let matches : Array[Product] = []
+  for p in products {
+    if p.barcode == token || fold(p.sku) == target_sku {
+      matches.push(p)
+    }
+  }
+  if matches.is_empty() {
+    NotFound
+  } else if matches.length() > 1 {
+    Ambiguous
+  } else {
+    Matched(matches[0])
+  }
+}

@@ -99,6 +99,7 @@ pub fn render_svg(receipt : Receipt) -> String {
       SetBold(on) => bold = on
       SetUnderline(mode) => underline = mode
       SetInvert(on) => invert = on
+      SelectCodePage(_) | SetChineseMode(_) => ()
       SetScale(w, h) => {
         scale_w = w.clamp(min=1, max=8)
         scale_h = h.clamp(min=1, max=8)

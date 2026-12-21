@@ -1415,3 +1415,81 @@ test "run_cli_args --beep alone does not open drawer" {
   assert_true(hex.contains("1B 42 02 02"))
   assert_true(!hex.contains("1B 70"))
 }
+
+///|
+test "DitherMode Show and MonoBitmap::to_pbm roundtrip" {
+  assert_eq("\{DitherMode::Threshold(128)}", "Threshold(128)")
+  assert_eq("\{DitherMode::FloydSteinberg}", "FloydSteinberg")
+  assert_eq("\{DitherMode::Atkinson}", "Atkinson")
+  let logo = apparel_brand_logo(scale=1)
+  let pbm = logo.to_pbm()
+  assert_true(pbm.has_prefix("P1\n16 12\n"))
+  assert_eq(MonoBitmap::from_pbm(pbm), logo)
+}
+
+///|
+test "MonoBitmap::from_grayscale halftones mid-gray gradients across dither modes" {
+  // Uniform mid-gray (128) becomes all white under Threshold(128), but error
+  // diffusion preserves tonal density with mixed black and white dots.
+  let uniform = Bytes::make(64, b'\x80')
+  let thresh = MonoBitmap::from_grayscale(8, 8, uniform, mode=Threshold(128))
+  let fs = MonoBitmap::from_grayscale(8, 8, uniform, mode=FloydSteinberg)
+  let atk = MonoBitmap::from_grayscale(8, 8, uniform, mode=Atkinson)
+  let count_black = (bmp : MonoBitmap) => {
+    let mut n = 0
+    for y in 0..<bmp.height {
+      for x in 0..<bmp.width {
+        if bmp.get_pixel(x, y) {
+          n += 1
+        }
+      }
+    }
+    n
+  }
+  assert_eq(count_black(thresh), 0)
+  assert_eq(
+    count_black(MonoBitmap::from_grayscale(8, 8, uniform, mode=Threshold(256))),
+    64,
+  )
+  assert_true(count_black(fs) >= 24 && count_black(fs) <= 40)
+  assert_true(count_black(atk) >= 16 && count_black(atk) <= 40)
+  // Verify dithered bitmap encodes and disassembles cleanly via GS v 0.
+  let bytes = ReceiptBuilder::new(Mm58)
+    .raster_image(atk)
+    .build()
+    .encode_escpos_checked()
+  assert_eq(inspect_escpos(bytes)[1], EvRasterImage(Normal, 1, 8, atk.data))
+}
+
+///|
+test "MonoBitmap::from_pgm scales P2 samples and rejects malformed headers or samples" {
+  let pgm =
+    #|P2
+    #|# 4x2 gradient with maxval 15
+    #|4 2
+    #|15
+    #|0 5 10 15
+    #|15 10 5 0
+  let bmp = MonoBitmap::from_pgm(pgm, mode=Threshold(128))
+  assert_eq(bmp.width, 4)
+  assert_eq(bmp.height, 2)
+  assert_true(bmp.get_pixel(0, 0))
+  assert_true(bmp.get_pixel(1, 0))
+  assert_false(bmp.get_pixel(2, 0))
+  assert_false(bmp.get_pixel(3, 0))
+  assert_true(bmp.get_pixel(3, 1))
+  for
+    bad in [
+      "P1 2 2 15 0 0 0 0", "P2 0 2 255", "P2 2 2 0 0 0 0 0", "P2 2 2 70000 0 0 0 0",
+      "P2 2 2 10 0 5 11 0", "P2 2 2 10 0 5 10",
+    ] {
+    assert_true((Some(MonoBitmap::from_pgm(bad)) catch { _ => None }) is None)
+  }
+  assert_true(
+    (Some(MonoBitmap::from_grayscale(0, 4, b"")) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(MonoBitmap::from_grayscale(3, 2, b"\x00\xFF")) catch { _ => None })
+    is None,
+  )
+}

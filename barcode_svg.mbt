@@ -183,11 +183,88 @@ fn encode_code128_modules(data : String) -> Array[Bool]? {
 }
 
 ///|
+fn encode_ean8_modules(data : String) -> Array[Bool]? {
+  guard data.length() == 7 || data.length() == 8 else { return None }
+  let digits : Array[Int32] = []
+  for c in data {
+    guard c >= '0' && c <= '9' else { return None }
+    digits.push(c.to_int() - '0'.to_int())
+  }
+  if digits.length() == 7 {
+    let mut sum = 0
+    for i in 0..<7 {
+      sum += digits[i] * (if i % 2 == 0 { 3 } else { 1 })
+    }
+    digits.push((10 - sum % 10) % 10)
+  }
+  let out : Array[Bool] = []
+  push_bits(out, "101")
+  for i in 0..<4 {
+    push_bits(out, ean13_l_codes[digits[i]])
+  }
+  push_bits(out, "01010")
+  for i in 4..<8 {
+    for b in ean13_l_codes[digits[i]] {
+      out.push(b == '0')
+    }
+  }
+  push_bits(out, "101")
+  Some(out)
+}
+
+///|
+fn encode_upca_modules(data : String) -> Array[Bool]? {
+  guard data.length() == 11 || data.length() == 12 else { return None }
+  encode_ean13_modules("0" + data)
+}
+
+///|
+let itf_widths : FixedArray[String] = [
+  "00110", "10001", "01001", "11000", "00101", "10100", "01100", "00011", "10010",
+  "01010",
+]
+
+///|
+fn encode_itf_modules(data : String) -> Array[Bool]? {
+  guard data.length() >= 2 && data.length() <= 254 && data.length() % 2 == 0 else {
+    return None
+  }
+  let digits : Array[Int32] = []
+  for c in data {
+    guard c >= '0' && c <= '9' else { return None }
+    digits.push(c.to_int() - '0'.to_int())
+  }
+  let out : Array[Bool] = []
+  push_bits(out, "1010")
+  let mut i = 0
+  while i < digits.length() {
+    let bars = itf_widths[digits[i]].to_array()
+    let spaces = itf_widths[digits[i + 1]].to_array()
+    for k in 0..<5 {
+      let bw = if bars[k] == '1' { 3 } else { 1 }
+      for _ in 0..<bw {
+        out.push(true)
+      }
+      let sw = if spaces[k] == '1' { 3 } else { 1 }
+      for _ in 0..<sw {
+        out.push(false)
+      }
+    }
+    i += 2
+  }
+  push_bits(out, "11101")
+  Some(out)
+}
+
+///|
 /// Encode a valid 1D barcode into exact dark/light module bits (ISO/IEC 15420,
-/// 16388, 15417), or `None` when the payload violates the symbology rules.
+/// 16390, 16388, 15417), or `None` when the payload violates the symbology rules.
 fn barcode_modules(system : BarcodeSystem, data : String) -> Array[Bool]? {
   match system {
     Ean13 => encode_ean13_modules(data)
+    Ean8 => encode_ean8_modules(data)
+    UpcA => encode_upca_modules(data)
+    Itf => encode_itf_modules(data)
     Code39 => encode_code39_modules(data)
     Code128 => encode_code128_modules(data)
   }

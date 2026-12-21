@@ -19,7 +19,11 @@ pub fn render_text(receipt : Receipt) -> String {
   let mut ends_with_cut = false
   for op in receipt.operations() {
     match op {
-      SetBold(_) | SetUnderline(_) | SetInvert(_) => continue
+      SetBold(_)
+      | SetUnderline(_)
+      | SetInvert(_)
+      | SelectCodePage(_)
+      | SetChineseMode(_) => continue
       PulseDrawer(pin, on_ms, off_ms) =>
         caption("[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]")
       Beep(count, dur) => caption("[BEEP: \{count}x (unit \{dur})]")

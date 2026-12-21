@@ -6,6 +6,30 @@ pub(all) suberror RasterError {
 }
 
 ///|
+/// Halftoning strategies for turning 8-bit grayscale samples into 1-bit dots.
+#derive(Eq, Debug)
+pub(all) enum DitherMode {
+  /// Fixed cutoff: a pixel is black when its luminance is below
+  /// `cutoff.clamp(min=0, max=256)` (grayscale 0 = black, 255 = white).
+  Threshold(Int32)
+  /// Floyd-Steinberg error diffusion to 4 neighbors (7/16, 3/16, 5/16, 1/16).
+  FloydSteinberg
+  /// Atkinson error diffusion to 6 neighbors (1/8 each, discarding 2/8).
+  Atkinson
+}
+
+///|
+pub impl Show for DitherMode with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Threshold(cutoff) => "Threshold(\{cutoff})"
+      FloydSteinberg => "FloydSteinberg"
+      Atkinson => "Atkinson"
+    },
+  )
+}
+
+///|
 fn RasterMode::multipliers(self : RasterMode) -> (Int32, Int32) {
   match self {
     Normal => (1, 1)
@@ -203,6 +227,164 @@ pub fn MonoBitmap::from_pbm(pbm_text : String) -> MonoBitmap raise RasterError {
     }
   }
   { width, height, data: buf.to_bytes(), }
+}
+
+///|
+fn diffuse_error(
+  work : Array[Int32],
+  width : Int32,
+  height : Int32,
+  x : Int32,
+  y : Int32,
+  err : Int32,
+  mode : DitherMode,
+) -> Unit {
+  let add = fn(dx : Int32, dy : Int32, share : Int32) {
+    let nx = x + dx
+    let ny = y + dy
+    guard nx >= 0 && nx < width && ny >= 0 && ny < height else { return }
+    let idx = ny * width + nx
+    work[idx] = work[idx] + share
+  }
+  match mode {
+    Threshold(_) => ()
+    FloydSteinberg => {
+      add(1, 0, err * 7 / 16)
+      add(-1, 1, err * 3 / 16)
+      add(0, 1, err * 5 / 16)
+      add(1, 1, err * 1 / 16)
+    }
+    Atkinson => {
+      let share = err / 8
+      add(1, 0, share)
+      add(2, 0, share)
+      add(-1, 1, share)
+      add(0, 1, share)
+      add(1, 1, share)
+      add(0, 2, share)
+    }
+  }
+}
+
+///|
+/// Halftone 8-bit grayscale `pixels` (one byte per dot, row-major) into a
+/// monochrome bitmap. `mode` selects the halftoning strategy (default Atkinson).
+/// Raises `RasterError` unless dimensions are positive and `pixels` holds
+/// exactly `width * height` bytes.
+pub fn MonoBitmap::from_grayscale(
+  width : Int32,
+  height : Int32,
+  pixels : Bytes,
+  mode~ : DitherMode = Atkinson,
+) -> MonoBitmap raise RasterError {
+  if width <= 0 || height <= 0 {
+    raise RasterError::InvalidBitmap(
+      "bitmap dimensions must be positive: \{width}x\{height}",
+    )
+  }
+  let expected = width.to_int64() * height.to_int64()
+  if pixels.length().to_int64() != expected {
+    raise RasterError::InvalidBitmap(
+      "expected \{expected} grayscale bytes for \{width}x\{height}, got \{pixels.length()}",
+    )
+  }
+  let work : Array[Int32] = Array::make(expected.to_int(), 0)
+  for i in 0..<work.length() {
+    work[i] = pixels[i].to_int()
+  }
+  let buf = Buffer()
+  let mut acc = 0
+  let mut nbits = 0
+  for y in 0..<height {
+    for x in 0..<width {
+      let idx = y * width + x
+      let old = work[idx]
+      let black = match mode {
+        Threshold(cutoff) => old < cutoff.clamp(min=0, max=256)
+        _ => old < 128
+      }
+      if black {
+        work[idx] = 0
+      } else {
+        work[idx] = 255
+      }
+      match mode {
+        Threshold(_) => ()
+        _ => diffuse_error(work, width, height, x, y, old - work[idx], mode)
+      }
+      acc = (acc << 1) | (if black { 1 } else { 0 })
+      nbits += 1
+      if nbits == 8 {
+        buf.write_byte(acc.to_byte())
+        acc = 0
+        nbits = 0
+      }
+    }
+    if nbits > 0 {
+      buf.write_byte((acc << (8 - nbits)).to_byte())
+      acc = 0
+      nbits = 0
+    }
+  }
+  { width, height, data: buf.to_bytes(), }
+}
+
+///|
+/// Parse Netpbm Plain PGM (`P2`) ASCII text and halftone it into a monochrome
+/// bitmap. Samples are scaled from `0..=maxval` to `0..=255` before dithering
+/// with `mode` (default Atkinson). `#` line comments are stripped.
+pub fn MonoBitmap::from_pgm(
+  pgm_text : String,
+  mode~ : DitherMode = Atkinson,
+) -> MonoBitmap raise RasterError {
+  let tokens = pbm_tokenize(pgm_text)
+  if tokens.length() < 4 || tokens[0] != "P2" {
+    raise RasterError::InvalidBitmap("missing P2 magic header")
+  }
+  guard parse_decimal_digits(tokens[1]) is Some(width) && width > 0 else {
+    raise RasterError::InvalidBitmap("invalid PGM width: \{tokens[1]}")
+  }
+  guard parse_decimal_digits(tokens[2]) is Some(height) && height > 0 else {
+    raise RasterError::InvalidBitmap("invalid PGM height: \{tokens[2]}")
+  }
+  guard parse_decimal_digits(tokens[3]) is Some(maxval) &&
+    maxval >= 1 &&
+    maxval <= 65535 else {
+    raise RasterError::InvalidBitmap("invalid PGM maxval: \{tokens[3]}")
+  }
+  let pixels = width.to_int64() * height.to_int64()
+  if (tokens.length() - 4).to_int64() != pixels {
+    raise RasterError::InvalidBitmap(
+      "expected \{pixels} PGM samples, got \{tokens.length() - 4}",
+    )
+  }
+  let buf = Buffer()
+  for i in 0..<pixels.to_int() {
+    let token = tokens[i + 4]
+    guard parse_decimal_digits(token) is Some(sample) && sample <= maxval else {
+      raise RasterError::InvalidBitmap("invalid PGM sample: \{token}")
+    }
+    let scaled = ((sample.to_int64() * 255L + (maxval / 2).to_int64()) /
+    maxval.to_int64()).to_int()
+    buf.write_byte(scaled.to_byte())
+  }
+  MonoBitmap::from_grayscale(width, height, buf.to_bytes(), mode~)
+}
+
+///|
+/// Serialize a bitmap to Netpbm Plain PBM (`P1`) ASCII text: a `P1` header,
+/// the width and height, then one row of contiguous `1`/`0` digits per line.
+/// `MonoBitmap::from_pbm(bmp.to_pbm())` reconstructs `bmp`.
+pub fn MonoBitmap::to_pbm(self : MonoBitmap) -> String {
+  let sb = StringBuilder()
+  sb.write_string("P1\n\{self.width} \{self.height}\n")
+  for y in 0..<self.height {
+    for x in 0..<self.width {
+      sb.write_char(if self.get_pixel(x, y) { '1' } else { '0' })
+    }
+    sb.write_char('\n')
+  }
+  sb.to_string()
 }
 
 ///|

@@ -39,12 +39,8 @@ export function listProducts(storage, query = '') {
   } catch {
     throw new Error('商品库数据异常，已停止写入以保留原始数据');
   }
-  const terms = query.trim().toLowerCase().split(/\s+/);
-  if (!terms[0]) return products;
-  return products.filter(p => {
-    const search = [p.sku, p.name, p.color, p.size, p.barcode].join(' ').toLowerCase();
-    return terms.every(term => search.includes(term));
-  });
+  if (!query.trim()) return products;
+  return runRetail('search', { products, query });
 }
 
 function currentIndex(products, original) {
@@ -98,11 +94,7 @@ export function seedDemoProducts(storage) {
 export function scanProduct(storage, value) {
   const code = value.trim();
   if (!code) throw new Error('请扫描商品条码或输入编号');
-  const sku = code.toLowerCase();
-  const matches = listProducts(storage).filter(p => p.barcode === code || p.sku.toLowerCase() === sku);
-  if (!matches.length) throw new Error('未找到该条码或编号，请核对商品库');
-  if (matches.length > 1) throw new Error('条码和编号对应不同商品，请使用「从库选品」');
-  return matches[0];
+  return runRetail('scan', { products: listProducts(storage), code });
 }
 
 // Copy only receipt fields. A later price change must not reprice existing lines.

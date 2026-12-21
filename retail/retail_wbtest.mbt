@@ -168,3 +168,118 @@ test "sales totals use net units, exchange differences and local payment days" {
   assert_eq(summary.products[0].amount, 1300N)
   assert_eq(summary.products[1].amount, 1500N)
 }
+
+///|
+test "allocate_sale_discount conserves exact cents and splits unit remainders" {
+  let demo = @escpos.default_demo_order()
+  // 3 identical 10.00 items + 1 7.00 item = 37.00 gross, 5.00 (500c) discount -> 3200c net.
+  let order : @escpos.ApparelOrder = {
+    ..demo,
+    discount_cents: 500,
+    items: [
+      { sku: "A", name: "T恤", spec: "白/M", qty: 3, unit_price_cents: 1000, },
+      {
+        sku: "B",
+        name: "袜子",
+        spec: "均码",
+        qty: 1,
+        unit_price_cents: 700,
+      },
+    ],
+  }
+  let lines = allocate_sale_discount(order)
+  assert_eq(lines.length(), 2)
+  // 3000 * 500 / 3700 = 405 rem 1500; 700 * 500 / 3700 = 94 rem 2200 -> B gets +1c (95c).
+  assert_eq(lines[0].discount_cents, 405N)
+  assert_eq(lines[0].net_cents, 2595N)
+  assert_eq(lines[0].unit_net_cents, 865N)
+  assert_eq(lines[0].remainder_units, 0)
+  assert_eq(lines[1].discount_cents, 95N)
+  assert_eq(lines[1].net_cents, 605N)
+  assert_eq(lines[0].net_cents + lines[1].net_cents, 3200N)
+}
+
+///|
+test "plan_refundable_cents prevents penny arbitrage across partial returns and sums to exact net" {
+  let demo = @escpos.default_demo_order()
+  // 3 units at 1000c = 3000c gross, 100c discount -> 2900c net (966c + 967c + 967c).
+  let item : @escpos.ApparelItem = {
+    sku: "TS-M",
+    name: "短袖",
+    spec: "白/M",
+    qty: 3,
+    unit_price_cents: 1000,
+  }
+  let order : @escpos.ApparelOrder = {
+    ..demo,
+    discount_cents: 100,
+    items: [item],
+  }
+  let one = { ..item, qty: 1, }
+  let r1 = plan_refundable_cents(order, [], [one])
+  let r2 = plan_refundable_cents(order, [one], [one])
+  let r3 = plan_refundable_cents(order, [{ ..item, qty: 2, }], [one])
+  assert_eq(r1, 966N)
+  assert_eq(r2, 967N)
+  assert_eq(r3, 967N)
+  assert_eq(r1 + r2 + r3, 2900N)
+  // Over-returning or returning an unknown SKU is rejected.
+  assert_true(
+    (Some(plan_refundable_cents(order, [{ ..item, qty: 3, }], [one])) catch {
+      _ => None
+    })
+    is None,
+  )
+  assert_true(
+    (Some(plan_refundable_cents(order, [], [{ ..one, sku: "UNKNOWN", }])) catch {
+      _ => None
+    })
+    is None,
+  )
+}
+
+///|
+test "search_products, scan_product and format_reconcile_csv run in portable MoonBit" {
+  let a = shirt()
+  let b : Product = {
+    sku: "0123456",
+    name: "牛仔外套",
+    color: "深蓝",
+    size: "XL",
+    barcode: "6900001",
+    unit_price_cents: 25900,
+    stock: None,
+  }
+  assert_eq(search_products([a, b], "牛仔 xl"), [b])
+  assert_eq(search_products([a, b], "  "), [a, b])
+  assert_eq(scan_product([a, b], "6900001"), Matched(b))
+  assert_eq(scan_product([a, b], "ts-m"), Matched(a))
+  // "0123456" matches `a.barcode` AND `b.sku` -> Ambiguous!
+  assert_eq(scan_product([a, b], "0123456"), Ambiguous)
+  assert_eq(scan_product([a, b], "NONE"), NotFound)
+  assert_eq(scan_product([a, b], "   "), NotFound)
+  let csv = format_reconcile_csv([
+    {
+      time: "2026-12-09 10:00:00",
+      store: "A,\"B\"",
+      cashier: "@月",
+      is_sale: true,
+      order_no: "=1+2",
+      original_order_no: "",
+      payment_method: "  +现金",
+      gross: 4611686014132420609N,
+      discount: 0N,
+      returned: 0N,
+      exchanged: 0N,
+      net: -910N,
+    },
+  ])
+  assert_true(csv.has_prefix("\uFEFF保存时间（本地）,"))
+  assert_true(csv.contains("\"A,\"\"B\"\"\""))
+  assert_true(csv.contains("\"'@月\""))
+  assert_true(csv.contains("\"'=1+2\""))
+  assert_true(csv.contains("\"'  +现金\""))
+  assert_true(csv.contains(",46116860141324206.09,0.00,0.00,0.00,-9.10\r\n"))
+  let guarded_header = format_reconcile_csv([], timestamp_header="=CMD,1")
+  assert_true(guarded_header.has_prefix("\uFEFF\"'=CMD,1\",门店,"))
+}

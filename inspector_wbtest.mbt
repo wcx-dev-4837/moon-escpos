@@ -361,3 +361,70 @@ test "text run stops before embedded escape prefix" {
     [EvTextLine("ab"), EvInit, EvTextLine("cd")],
   )
 }
+
+///|
+test "EAN-8, UPC-A, ITF, code_page and chinese_mode roundtrip across bytes, JSON and SVG" {
+  let receipt = ReceiptBuilder::new(Mm80)
+    .code_page(16)
+    .chinese_mode(true)
+    .barcode(Ean8, "9638507", height=48)
+    .barcode(UpcA, "03600029145", height=52)
+    .barcode(Itf, "12345670", height=56)
+    .chinese_mode(false)
+    .build()
+  assert_eq(receipt_from_json_string(receipt.to_json_string()), receipt)
+  let bytes = receipt.encode_escpos_checked()
+  assert_eq(inspect_escpos(bytes), [
+    EvInit,
+    EvCodePage(16),
+    EvChineseMode(true),
+    EvBarcodeHeight(48),
+    EvBarcode(Ean8, "9638507"),
+    EvBarcodeHeight(52),
+    EvBarcode(UpcA, "03600029145"),
+    EvBarcodeHeight(56),
+    EvBarcode(Itf, "12345670"),
+    EvChineseMode(false),
+  ])
+  let disasm = disassemble_escpos(bytes)
+  assert_true(disasm.contains("CODE_PAGE 16\n"))
+  assert_true(disasm.contains("CHINESE_MODE true\n"))
+  assert_true(disasm.contains("BARCODE Ean8 \"9638507\"\n"))
+  assert_true(disasm.contains("BARCODE UpcA \"03600029145\"\n"))
+  assert_true(disasm.contains("BARCODE Itf \"12345670\"\n"))
+  assert_true(disasm.contains("CHINESE_MODE false\n"))
+  // Verify exact ISO module counts (EAN-8 = 67, UPC-A = 95, ITF 8 digits = 4 + 4*18 + 5 = 81).
+  assert_eq(barcode_modules(Ean8, "9638507").map(m => m.length()), Some(67))
+  assert_eq(barcode_modules(Ean8, "9638507"), barcode_modules(Ean8, "96385074"))
+  assert_eq(barcode_modules(UpcA, "03600029145").map(m => m.length()), Some(95))
+  assert_eq(
+    barcode_modules(UpcA, "03600029145"),
+    barcode_modules(UpcA, "036000291452"),
+  )
+  assert_eq(barcode_modules(Itf, "12345670").map(m => m.length()), Some(81))
+  let svg = receipt.render_svg()
+  assert_false(svg.contains("[INVALID BARCODE]"))
+  assert_true(svg.contains("[BARCODE Ean8: 9638507]"))
+  assert_true(svg.contains("[BARCODE UpcA: 03600029145]"))
+  assert_true(svg.contains("[BARCODE Itf: 12345670]"))
+  let text = receipt.render_text()
+  assert_true(text.contains("[BARCODE Itf: 12345670]"))
+}
+
+///|
+test "invalid EAN-8, UPC-A, ITF payloads and out-of-range code pages fail checked encoding" {
+  for
+    bad_op in [
+      Barcode(Ean8, "123456", 40),
+      Barcode(Ean8, "1234567a", 40),
+      Barcode(UpcA, "1234567890", 40),
+      Barcode(UpcA, "12345678901x", 40),
+      Barcode(Itf, "123", 40),
+      Barcode(Itf, "12ab", 40),
+      SelectCodePage(-1),
+      SelectCodePage(256),
+    ] {
+    let r : Receipt = { paper: Mm58, ops: [Init, bad_op], }
+    assert_true((Some(r.encode_escpos_checked()) catch { _ => None }) is None)
+  }
+}

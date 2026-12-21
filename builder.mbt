@@ -222,6 +222,24 @@ pub fn ReceiptBuilder::raster_image(
 }
 
 ///|
+/// Select a single-byte printer character code table (`ESC t n`, clamped to 0..=255).
+pub fn ReceiptBuilder::code_page(
+  self : ReceiptBuilder,
+  page : Int32,
+) -> ReceiptBuilder {
+  self.push(SelectCodePage(page.clamp(min=0, max=255)))
+}
+
+///|
+/// Enable (`FS &`) or cancel (`FS .`) the printer's multibyte Chinese character mode.
+pub fn ReceiptBuilder::chinese_mode(
+  self : ReceiptBuilder,
+  enabled : Bool,
+) -> ReceiptBuilder {
+  self.push(SetChineseMode(enabled))
+}
+
+///|
 /// Finalize into an immutable `Receipt` document (clones operation buffer).
 pub fn ReceiptBuilder::build(self : ReceiptBuilder) -> Receipt {
   { paper: self.paper, ops: self.ops.copy(), }

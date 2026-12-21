@@ -152,6 +152,36 @@ fn barcode_payload(
         }
       }
     }
+    Ean8 => {
+      guard data.length() == 7 || data.length() == 8 else {
+        raise InvalidEscposData("EAN-8 requires 7 or 8 digits")
+      }
+      for c in data {
+        guard c >= '0' && c <= '9' else {
+          raise InvalidEscposData("EAN-8 requires 7 or 8 digits")
+        }
+      }
+    }
+    UpcA => {
+      guard data.length() == 11 || data.length() == 12 else {
+        raise InvalidEscposData("UPC-A requires 11 or 12 digits")
+      }
+      for c in data {
+        guard c >= '0' && c <= '9' else {
+          raise InvalidEscposData("UPC-A requires 11 or 12 digits")
+        }
+      }
+    }
+    Itf => {
+      guard data.length() >= 2 && data.length() % 2 == 0 else {
+        raise InvalidEscposData("ITF requires an even number of digits")
+      }
+      for c in data {
+        guard c >= '0' && c <= '9' else {
+          raise InvalidEscposData("ITF requires digits 0-9")
+        }
+      }
+    }
     Code39 => {
       guard code39_body(data) is Some(_) else {
         raise InvalidEscposData("invalid CODE39 data or misplaced '*'")
@@ -251,8 +281,11 @@ pub fn Receipt::encode_escpos_checked(
         buf.write_bytesview(b"\x1D\x68")
         buf.write_byte(height.to_byte())
         let m = match sys {
+          UpcA => 65
           Ean13 => 67
+          Ean8 => 68
           Code39 => 69
+          Itf => 70
           Code128 => 73
         }
         buf.write_bytesview(b"\x1D\x6B")
@@ -347,6 +380,15 @@ pub fn Receipt::encode_escpos_checked(
         buf.write_uint16_le(y.to_uint16())
         buf.write_bytesview(bmp.data)
       }
+      SelectCodePage(page) => {
+        guard page >= 0 && page <= 255 else {
+          raise InvalidEscposData("code page must be between 0 and 255")
+        }
+        buf.write_bytesview(b"\x1B\x74")
+        buf.write_byte(page.to_byte())
+      }
+      SetChineseMode(on) =>
+        buf.write_bytesview(if on { b"\x1C\x26" } else { b"\x1C\x2E" })
     }
   }
   buf.to_bytes()
