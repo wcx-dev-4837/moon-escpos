@@ -47,8 +47,10 @@ moon run cmd/main -- --template zreport --paper 80mm --format text
 | --- | --- |
 | 票据排版、编码、反解析 | [公开接口](../pkg.generated.mbti)、[协议测试](../encoder_wbtest.mbt)、[反解析测试](../inspector_wbtest.mbt) |
 | 退换、日结、条码与二维码 | [零售测试](../retail_wbtest.mbt)、[二维码测试](../qr_wbtest.mbt)、[预览图](previews/) |
-| 可移植的库存计划、会员及流水校验、销售汇总 | [retail 接口](../retail/pkg.generated.mbti)、[跨后端测试](../retail/retail_wbtest.mbt) |
+| 可移植的库存计划、会员及流水校验、销售汇总 | [retail 接口](../retail/pkg.generated.mbti)、[跨后端测试](../retail/retail_wbtest.mbt)、[三个下游示例](../examples/) |
+| 恶意字节对抗与跨语言独立预言机差分 | [全前缀截断与预算测试](../hostile_wbtest.mbt)、[104 场景双向差分](../scripts/differential.py)、[CLI 契约测试](../scripts/cli_smoke.py)、[仓库自审](../scripts/audit.py) |
 | 浏览器与 MoonBit 互操作 | [桥接层](../web/bridge/retail.mbt)、[金额与 Unicode 测试](../web/retail.test.mjs)、[多标签页回归](../web/browser/checkout.test.cjs) |
+| 协议覆盖、查重与合规边界 | [协议覆盖矩阵](protocol-coverage.md)、[选题与语义查重](competition/duplicate-check.md)、[第三方许可](../THIRD_PARTY.md)、[AI 披露](../AI_USE.md) |
 | 开发过程 | [提交](https://github.com/wcx-dev-4837/moon-escpos/commits/main/)、[议题](https://github.com/wcx-dev-4837/moon-escpos/issues?q=is%3Aissue)、[合并请求](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr)、[自动检查](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) |
 
 ### 构建与独立引用
@@ -78,7 +80,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 - [PR #26](https://github.com/wcx-dev-4837/moon-escpos/pull/26) 记录了库存与备份修复。跨标签页加锁后，另一标签页仍有可能先观察到部分写入。多项写入使用进行中标记，导出会等待写入结束并复核读取结果。相关测试在写库存和写流水之间暂停，验证下载的数据来自同一次入账。
 - 入账和备份导入复用同一套退货校验。先索引同店原单，再累计每个 SKU 的退货件数，避免记录顺序影响结果。外部原单的剩余可退量仍需人工核实。会员删除后保留原流水的 ID，不会把旧消费转给新会员。
 - CLI 和网页不代收款。浏览器记录保存在当前站点的本地存储中，没有云端同步。打印机需支持相应指令及字符编码。自动化检查覆盖字节和模拟传输，具体机型需另行实测。
-- 开发过程中使用了 AI 辅助代码实现、测试设计、排错和文档整理。复核时可对照[技术设计](DESIGN.md)、公开接口与上述可运行样例，检查取舍和异常处理。
+- 开发过程中使用了 AI 辅助代码实现、测试设计、排错和文档整理，完整披露见 [AI_USE.md](../AI_USE.md)。复核时可对照[技术设计](DESIGN.md)、[协议覆盖矩阵](protocol-coverage.md)、公开接口与上述可运行样例，检查取舍和异常处理。
 
 ## 参考与差异
 

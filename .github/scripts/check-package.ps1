@@ -13,7 +13,7 @@ if ($archives.Count -ne 1) {
 Expand-Archive -LiteralPath $archives[0].FullName -DestinationPath $package
 Push-Location -LiteralPath $package
 try {
-    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'docs/DESIGN.md', 'docs/VERIFICATION.md', 'retail/pkg.generated.mbti', 'examples/checkout/main.mbt', 'examples/checkout/moon.pkg') {
+    foreach ($path in 'moon.mod', 'moon.pkg', 'pkg.generated.mbti', 'README.md', 'LICENSE', 'AI_USE.md', 'THIRD_PARTY.md', 'CHANGELOG.md', 'docs/DESIGN.md', 'docs/VERIFICATION.md', 'docs/protocol-coverage.md', 'docs/competition/duplicate-check.md', 'retail/pkg.generated.mbti', 'examples/checkout/main.mbt', 'examples/checkout/moon.pkg', 'examples/gateway/main.mbt', 'examples/gateway/moon.pkg', 'examples/refund_audit/main.mbt', 'examples/refund_audit/moon.pkg') {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Archive missing $path" }
     }
     foreach ($template in 'sale', 'return', 'zreport') {
@@ -31,12 +31,19 @@ try {
 
 New-Item -ItemType Directory -Path $consumer | Out-Null
 Set-Content -LiteralPath "$root/moon.work" -Value 'members = ["library", "consumer"]'
-Set-Content -LiteralPath "$consumer/moon.mod" -Value @'
+$modRaw = Get-Content -LiteralPath "$package/moon.mod" -Raw -Encoding utf8
+$nameMatch = [regex]::Match($modRaw, '(?m)^name\s*=\s*"([^"]+)"')
+$versionMatch = [regex]::Match($modRaw, '(?m)^version\s*=\s*"([^"]+)"')
+if (!$nameMatch.Success -or !$versionMatch.Success) {
+    throw 'Could not parse module name and version from moon.mod'
+}
+$moduleSpec = "$($nameMatch.Groups[1].Value)@$($versionMatch.Groups[1].Value)"
+Set-Content -LiteralPath "$consumer/moon.mod" -Value @"
 name = "example/receipt-consumer"
 import {
-  "wcx-dev-4837/moon-escpos@0.3.1",
+  "$moduleSpec",
 }
-'@
+"@
 # Validate the documented imports as well as the example that uses them.
 $readme = Get-Content -LiteralPath "$package/README.md" -Raw -Encoding utf8
 $imports = [regex]::Match($readme, '(?s)```moonbit\s+(import\s*\{.*?)\s*```')
@@ -55,17 +62,27 @@ test "external receipt roundtrip" {
 $example = [regex]::Match($readme, '(?s)```moonbit\s+(///\|\s+test "receipt bytes and sale".*?)\s*```')
 if (!$example.Success) { throw 'Missing receipt and sale example in README' }
 Set-Content -LiteralPath "$consumer/quickstart_test.mbt" -Value $example.Groups[1].Value
-# Build the documented checkout as a separate client using only public APIs.
-Copy-Item -LiteralPath "$package/examples/checkout" -Destination "$consumer/checkout" -Recurse
+# Build the documented downstream workflows as separate clients using only public APIs.
+foreach ($wf in 'checkout', 'gateway', 'refund_audit') {
+    Copy-Item -LiteralPath "$package/examples/$wf" -Destination "$consumer/$wf" -Recurse
+}
 Push-Location -LiteralPath $consumer
 try {
     $checkout = moon run checkout --target js
     if (($checkout -join "`n").Trim() -cne 'TS-M 5 -> 3 | net 2200 cents | 2 units') {
         throw "Unexpected checkout result: $checkout"
     }
-    Write-Host "Verified retail example as an external consumer"
+    $gateway = moon run gateway --target js
+    if (($gateway -join "`n").Trim() -notlike 'gateway: full * events -> reprint * events*') {
+        throw "Unexpected gateway result: $gateway"
+    }
+    $refund = moon run refund_audit --target js
+    if (($refund -join "`n").Trim() -notlike 'refund_audit: splits * == * net*') {
+        throw "Unexpected refund_audit result: $refund"
+    }
+    Write-Host "Verified 3 downstream workflow examples as an external consumer"
     moon check --deny-warn --target all .
-    moon test --target all .
+    moon test --deny-warn --target all .
 } finally {
     Pop-Location
 }

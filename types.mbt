@@ -11,12 +11,20 @@ pub(all) enum PaperWidth {
 }
 
 ///|
+const MIN_PAPER_COLUMNS : Int32 = 16
+
+///|
+const MAX_PAPER_COLUMNS : Int32 = 512
+
+///|
 /// Return the printable single-width ASCII column capacity for a paper preset.
+/// Custom column widths are bounded to `16..=512` to prevent degenerate wrapping
+/// or unbounded line-padding allocations.
 pub fn PaperWidth::columns(self : PaperWidth) -> Int32 {
   match self {
     Mm58 => 32
     Mm80 => 48
-    Custom(cols) => cols.max(16)
+    Custom(cols) => cols.clamp(min=MIN_PAPER_COLUMNS, max=MAX_PAPER_COLUMNS)
   }
 }
 

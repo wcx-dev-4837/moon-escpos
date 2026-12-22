@@ -9,7 +9,7 @@
 
 ---
 
-[安装与最小示例](#install) · [三种场景与验收步骤](docs/VERIFICATION.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
+[安装与最小示例](#install) · [三种场景与验收步骤](docs/VERIFICATION.md) · [协议覆盖矩阵](docs/protocol-coverage.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
 
 核心库和 `retail` 包用 MoonBit 实现，支持 Native、Wasm、Wasm GC 和 JavaScript。网页复用这两个包，用 JavaScript 处理界面、浏览器存储和设备连接。可在没有打印机的环境中生成字节流并检查预览。
 
@@ -294,9 +294,10 @@ moon-escpos/
 ├── shift_settlement.mbt       # 交接班日结、分渠道净收款与 SKU 排行
 ├── retail/                    # 商品检索/扫码、优惠精确分摊与部分退货、库存计划、流水核对、销售报表与防注入 CSV 导出
 ├── retail_templates.mbt       # 模板选择与退换货、日结演示数据
-├── examples/                  # 可直接传入 --order-json 的销售、退换货和班次流水
+├── examples/                  # 销售/退换/日结订单 JSON 及 checkout、gateway、refund_audit 三个纯公开 API 工作流
+├── scripts/                   # 跨语言独立预言机差分测试 (differential.py)、CLI 契约测试与仓库自审脚本 (audit.py)
 ├── cli_order.mbt              # 命令行商品明细/JSON 解析与多格式输出管线
-├── *_wbtest.mbt / *_test.mbt  # 单元、协议闭环、位图光栅、JSON 往返、CLI 参数与快照测试
+├── *_wbtest.mbt / *_test.mbt  # 单元、协议闭环、全前缀截断对抗 (hostile_wbtest.mbt)、JSON 往返与快照测试
 ├── cmd/main/                  # 可运行 CLI 入口：支持动态商品明细生成可打印字节流与虚拟预览
 └── web/                       # 在线小票设计器（MoonBit JS 桥接、商品库选品、历史订单与 WebUSB/串口直打）
 ```
@@ -315,11 +316,19 @@ moon info --target all
 git diff --exit-code HEAD -- '*.mbti'
 test -z "$(git ls-files --others --exclude-standard -- '*.mbti')"
 moon check --deny-warn --target all
-moon test --target all
+moon test --deny-warn --target all
+moon run examples/checkout --deny-warn --target js
+moon run examples/gateway --deny-warn --target js
+moon run examples/refund_audit --deny-warn --target js
 moon package
+python -m pip install python-escpos==3.1 qrcode==8.2 python-barcode==0.15.1
+python scripts/differential.py
+python scripts/cli_smoke.py
+python scripts/test_audit.py
+python scripts/audit.py
 ```
 
-若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中测试导入。[发布检查](docs/DESIGN.md#release)说明如何核对注册表版本与独立安装结果。
+若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中验证三个纯公开接口下游工作流（`examples/checkout`、`examples/gateway`、`examples/refund_audit`）。[发布检查](docs/DESIGN.md#release)说明如何核对注册表版本与独立安装结果。
 
 ### 运行全量测试与 CLI 出票工具
 
@@ -514,5 +523,6 @@ let json_str : String = receipt.to_json_string()
 
 ## 6. 开源合规与参考标准
 
-- **开源协议**：本项目基于 [MIT License](./LICENSE) 开源发布。
-- 指令编码参考 [Epson ESC/POS Command Reference](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/)。接口设计参考 Rust 库 [escpos-rs](https://github.com/fabienbellanger/escpos-rs)（MIT）。本项目用 MoonBit 实现票据模型、布局、编码、反解析和预览。详见[参考范围和字节对照](docs/VERIFICATION.md#参考与差异)。
+- **开源协议**：本项目基于 [MIT License](./LICENSE) 开源发布，版本变更见 [CHANGELOG.md](./CHANGELOG.md)。
+- **参考规范与许可隔离**：指令编码参考 [Epson ESC/POS Command Reference](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/)，接口设计参考 Rust 库 [escpos-rs](https://github.com/fabienbellanger/escpos-rs)（MIT）。`python-escpos`、`python-qrcode` 与 `python-barcode` 仅用于外部开发期差分验证，未移植或复制第三方代码与 fixture，详见 [THIRD_PARTY.md](./THIRD_PARTY.md) 与 [参考字节对照](docs/VERIFICATION.md#参考与差异)。
+- **协议覆盖、查重与 AI 披露**：完整标准终点、当前已验证子集与资源预算上限见 [docs/protocol-coverage.md](docs/protocol-coverage.md)；公开检索与邻近项目语义边界见 [docs/competition/duplicate-check.md](docs/competition/duplicate-check.md)；AI 辅助开发与验证披露见 [AI_USE.md](./AI_USE.md)。

@@ -1,0 +1,6 @@
+import {
+  "wcx-dev-4837/moon-escpos" @escpos,
+  "wcx-dev-4837/moon-escpos/retail",
+}
+
+pkgtype(kind: "executable")
