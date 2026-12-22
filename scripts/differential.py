@@ -34,9 +34,6 @@ def find_node() -> str:
     node = shutil.which('node')
     if node:
         return node
-    fallback = Path(r'C:\Users\Lenovo\AppData\Local\Programs\kimi-desktop\resources\resources\runtime\node.exe')
-    if fallback.is_file():
-        return str(fallback)
     raise RuntimeError('node executable not found on PATH')
 
 

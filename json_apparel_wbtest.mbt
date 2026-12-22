@@ -110,6 +110,16 @@ test "json roundtrip all PaperWidth presets" {
 }
 
 ///|
+test "receipt JSON preserves the effective width of clamped custom paper" {
+  for (input, expected) in [(15, 16), (513, 512)] {
+    let receipt = ReceiptBuilder::new(Custom(input)).divider('-').build()
+    let restored = receipt_from_json_string(receipt.to_json_string())
+    assert_eq(restored.paper_width(), Custom(expected))
+    assert_eq(restored.render_text(), receipt.render_text())
+  }
+}
+
+///|
 test "json string is pretty printed with indent 2" {
   let s = Receipt::new(Mm58).to_json_string()
   assert_true(s.contains("\n"))

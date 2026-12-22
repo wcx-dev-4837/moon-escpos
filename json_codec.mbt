@@ -10,7 +10,7 @@ fn paper_to_json(p : PaperWidth) -> Json {
   match p {
     Mm58 => { "kind": "mm58" }
     Mm80 => { "kind": "mm80" }
-    Custom(cols) => { "kind": "custom", "columns": @json.to_json(cols) }
+    Custom(_) => { "kind": "custom", "columns": @json.to_json(p.columns()) }
   }
 }
 
