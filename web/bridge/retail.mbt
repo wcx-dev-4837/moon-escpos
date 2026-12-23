@@ -110,7 +110,17 @@ fn retail_request(operation : String, input : Json) -> Json raise {
         ),
       )
     }
-    "ledger" => {
+    "priceReturn" => {
+      let (sale, prior, items) : (
+        @escpos.ApparelOrder,
+        Array[@escpos.ApparelItem],
+        Array[@escpos.ApparelItem],
+      ) = @json.from_json(input)
+      @json.ToJson::to_json(
+        @retail.plan_refund_items(sale, prior, items, fold=browser_lower),
+      )
+    }
+    "ledger" | "refundAudit" => {
       let rows : Array[BrowserRow] = @json.from_json(input)
       let events : Array[@retail.Posting] = []
       for row in rows {
@@ -120,6 +130,11 @@ fn retail_request(operation : String, input : Json) -> Json raise {
           )
         }
         events.push({ trade: row.trade(), member_id, changes, })
+      }
+      if operation == "refundAudit" {
+        return @json.ToJson::to_json(
+          @retail.audit_refunds(events, fold=browser_lower),
+        )
       }
       @retail.validate_ledger(events, fold=browser_lower)
       Json::null()
@@ -181,7 +196,7 @@ fn retail_request(operation : String, input : Json) -> Json raise {
 /// JSON boundary for the static site. Domain failures are safe to show in the UI.
 #export_name("retail")
 pub fn retail(operation : String, raw : String) -> String {
-  retail_request(operation, @json.parse(raw, reject_duplicate_keys=true)).stringify() catch {
+  retail_request(operation, @escpos.parse_integer_json(raw)).stringify() catch {
     @retail.InvalidRecord(message) => failure(message)
     _ =>
       failure(

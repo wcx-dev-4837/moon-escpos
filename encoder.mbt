@@ -141,6 +141,19 @@ fn barcode_payload(
     raise InvalidEscposData("barcode data must not be empty")
   }
   let payload = if system == Code128 { code128_payload(data) } else { data }
+  validate_barcode_payload(system, payload)
+  encode_utf8(payload)
+}
+
+///|
+/// Check the actual GS k bytes. Every supported code set uses ASCII bytes.
+fn validate_barcode_payload(
+  system : BarcodeSystem,
+  data : String,
+) -> Unit raise EscposEncodeError {
+  guard data.length() <= 255 else {
+    raise InvalidEscposData("barcode exceeds 255 bytes including the code set")
+  }
   match system {
     Ean13 => {
       guard data.length() == 12 || data.length() == 13 else {
@@ -188,18 +201,13 @@ fn barcode_payload(
       }
     }
     Code128 => {
-      guard code128_symbols(payload) is Some(_) else {
+      guard code128_symbols(data) is Some(_) else {
         raise InvalidEscposData(
           "invalid CODE128 data for the selected code set",
         )
       }
     }
   }
-  let bytes = encode_utf8(payload)
-  guard bytes.length() <= 255 else {
-    raise InvalidEscposData("barcode exceeds 255 bytes including the code set")
-  }
-  bytes
 }
 
 ///|

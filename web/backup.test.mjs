@@ -257,3 +257,10 @@ test('a failed rollback blocks mixed exports until the remaining collection is r
   assert.deepEqual(JSON.parse(exportBackup(dest)).orders, listOrders(source));
   assert.deepEqual(listProducts(dest), listProducts(source));
 });
+
+test('backup import rejects a fractional cent even when JS rounds it to zero', () => {
+  const raw = exportBackup(sample()).replace(/"unit_price_cents":\d+/, '"unit_price_cents":1e-500');
+  const dest = memory();
+  assert.throws(() => previewRestore(dest, raw));
+  assert.deepEqual(dest.dump(), {});
+});

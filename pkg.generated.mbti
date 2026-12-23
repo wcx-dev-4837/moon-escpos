@@ -54,6 +54,8 @@ pub fn pad_text(String, Int32, Align) -> String
 
 pub fn parse_cli_args(ArrayView[String]) -> CliConfig raise CliParseError
 
+pub fn parse_integer_json(String) -> @json.Json raise ReceiptJsonError
+
 pub fn parse_item_spec(String, Int32) -> ApparelItem raise CliParseError
 
 pub fn parse_price_to_cents(String) -> Int32 raise CliParseError

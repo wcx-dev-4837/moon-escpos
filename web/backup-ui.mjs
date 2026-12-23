@@ -1,4 +1,5 @@
-import { exportBackup, previewRestore } from './backup.mjs';
+import { money } from './reconcile.mjs';
+import { captureLedger, reviewCapturedLedger, reviewBackupRefunds, exportBackup, previewRestore } from './backup.mjs';
 import { members, transactions } from './store.mjs';
 import { exclusive, pendingKey } from './storage.mjs';
 import { listProducts } from './catalog.mjs';
@@ -62,7 +63,80 @@ async function waitForWrites() {
 export function setupBackup(notify, downloadFile) {
   const dialog = field('dialog');
   const input = field('file');
-  let raw, plan;
+  let raw, plan, review;
+  let revision = 0;
+
+  function clearReview() {
+    revision++;
+    review = null;
+    field('audit-result').replaceChildren();
+    field('audit-download').hidden = true;
+    field('audit-local').disabled = false;
+  }
+
+  function showReview(data, source) {
+    const result = field('audit-result');
+    function line(text, warning = false) {
+      const p = document.createElement('p');
+      if (warning) p.className = 'warning';
+      p.textContent = text;
+      result.append(p);
+    }
+    line(source + ' · 超额 ' + data.excess.length + ' 项，未匹配原单 ' + data.unmatched.length + ' 笔');
+    const yuan = cents => '¥' + money(BigInt(cents));
+    for (const row of data.excess) {
+      line(row.store + ' · 原单 ' + row.original_no + ' · ' + row.sku +
+        ' · 退货单 ' + row.refund_nos.join('、') + ' · 已退 ' + yuan(row.refunded_cents) +
+        '，可退 ' + yuan(row.limit_cents) + '，超额 ' + yuan(row.excess_cents), true);
+    }
+    for (const row of data.unmatched) {
+      line(row.store + ' · 退货单 ' + row.refund_no + ' · 未找到原单 ' + row.original_no + '，请人工核对', true);
+    }
+    review = data;
+    field('audit-download').hidden = false;
+    field('audit-download').scrollIntoView({ block: 'nearest' });
+  }
+
+  // A preview authorizes a particular restore only while it is visible.
+  function beginReview() {
+    clearReview();
+    error();
+    plan = null;
+    field('preview').hidden = true;
+    field('apply').disabled = true;
+    for (const button of field('mode').children) button.setAttribute('aria-pressed', 'false');
+  }
+
+  field('audit-local').onclick = async () => {
+    beginReview();
+    const request = revision;
+    field('audit-local').disabled = true;
+    try {
+      const captured = await exclusive(async () => {
+        await waitForWrites();
+        return captureLedger(localStorage);
+      });
+      if (request === revision && dialog.open) showReview(reviewCapturedLedger(captured), '本机流水');
+    } catch (e) {
+      if (request === revision) error(e.message);
+    } finally {
+      if (request === revision) field('audit-local').disabled = false;
+    }
+  };
+  field('audit-file').onclick = () => {
+    beginReview();
+    if (!raw) return;
+    try {
+      showReview(reviewBackupRefunds(raw), input.files[0].name);
+    } catch (e) {
+      error(e.message);
+    }
+  };
+  field('audit-download').onclick = () => {
+    if (!review) return;
+    const data = new Blob([JSON.stringify(review, null, 2)], { type: 'application/json' });
+    downloadFile(data, 'moon-escpos-refund-audit-' + review.source + '-' + review.exportedAt + '.json');
+  };
 
   function error(message = '') {
     field('error').textContent = message;
@@ -70,6 +144,8 @@ export function setupBackup(notify, downloadFile) {
   }
 
   function reset() {
+    clearReview();
+    field('audit-file').hidden = true;
     raw = plan = null;
     error();
     field('mode').hidden = field('preview').hidden = true;
@@ -77,6 +153,7 @@ export function setupBackup(notify, downloadFile) {
   }
 
   function preview(mode) {
+    clearReview();
     error();
     plan = null;
     field('preview').hidden = true;
@@ -88,7 +165,7 @@ export function setupBackup(notify, downloadFile) {
       field('name').textContent = input.files[0].name + ' · ' + new Date(plan.exportedAt).toLocaleString('zh-CN');
       describe(plan);
     } catch (e) {
-      error(e.message);
+      error('无法恢复。' + e.message);
     }
   }
 
@@ -136,6 +213,7 @@ export function setupBackup(notify, downloadFile) {
       const text = await file.text();
       if (!dialog.open || input.files[0] !== file) return;
       raw = text;
+      field('audit-file').hidden = false;
       field('name').textContent = file.name;
       field('mode').hidden = false;
       preview('merge');

@@ -428,3 +428,41 @@ test "invalid EAN-8, UPC-A, ITF payloads and out-of-range code pages fail checke
     assert_true((Some(r.encode_escpos_checked()) catch { _ => None }) is None)
   }
 }
+
+///|
+test "invalid GS k data stays within its frame and preserves the next command" {
+  assert_eq(inspect_escpos(b"\x1D\x6B\x43\x01X\x1B@"), [
+    EvUnknown([29, 107, 67, 1, 88]),
+    EvInit,
+  ])
+  assert_eq(inspect_escpos(b"\x1D\x6B\x46\x03123"), [
+    EvUnknown([29, 107, 70, 3, 49, 50, 51]),
+  ])
+  assert_eq(inspect_escpos(b"\x1D\x6B\x49\x01A"), [
+    EvUnknown([29, 107, 73, 1, 65]),
+  ])
+  assert_eq(inspect_escpos(b"\x1D\x6B\x43\x0C690123456789"), [
+    EvBarcode(Ean13, "690123456789"),
+  ])
+}
+
+///|
+test "barcode preview respects byte length after CODE128 prefix and escaping" {
+  assert_true(barcode_modules(Code39, String::make(256, 'A')) is None)
+  assert_true(barcode_modules(Code128, String::make(254, 'A')) is None)
+  assert_true(barcode_modules(Code128, String::make(127, '{')) is None)
+  assert_true(barcode_modules(Code128, String::make(253, 'A')) is Some(_))
+  assert_true(barcode_modules(Itf, String::make(256, '1')) is None)
+}
+
+///|
+test "invalid bytes and empty CODE128 set preserve command synchronization" {
+  assert_eq(inspect_escpos(b"\x1D\x6B\x45\x02A\xFF\x1B@"), [
+    EvUnknown([29, 107, 69, 2, 65, 255]),
+    EvInit,
+  ])
+  assert_eq(inspect_escpos(b"\x1D\x6B\x49\x02{B\x1B@"), [
+    EvUnknown([29, 107, 73, 2, 123, 66]),
+    EvInit,
+  ])
+}

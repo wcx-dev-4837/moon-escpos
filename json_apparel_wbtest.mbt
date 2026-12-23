@@ -300,3 +300,21 @@ test "receipt JSON rejects ambiguous operation tags" {
     },
   )
 }
+
+///|
+test "receipt version must be exact before conversion to Double" {
+  let bad =
+    #|{"version":1.0000000000000001,"paper":{"kind":"mm58"},"ops":[]}
+  assert_true((Some(receipt_from_json_string(bad)) catch { _ => None }) is None)
+}
+
+///|
+test "JSON code page must fit a single ESC t byte" {
+  for page in [-1, 256] {
+    let raw =
+      $|{"paper":{"kind":"mm58"},"ops":[{"op":"select_code_page","page":\{page}}]}
+    assert_true(
+      (Some(receipt_from_json_string(raw)) catch { _ => None }) is None,
+    )
+  }
+}

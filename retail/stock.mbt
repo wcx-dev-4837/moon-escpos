@@ -112,13 +112,63 @@ pub fn plan_stock(
 ///|
 /// Check historical deltas against the receipt, not today's catalog. Match
 /// refunds by store and original number regardless of file order or clock skew.
-/// Missing external sales cannot be checked against a local remaining quantity.
+/// Cap cumulative returned cents per SKU at the prorated net for that quantity.
+/// External sales without a local match require manual quantity and price checks.
 pub fn validate_ledger(
   rows : Array[Posting],
   fold~ : (String) -> String = String::to_lower,
 ) -> Unit raise StoreError {
-  let sales : Map[(String, String), (String, Map[String, @bigint.BigInt])] = Map([],
-  )
+  let result = audit_refunds(rows, fold~)
+  if result.excess is [issue, ..] {
+    raise InvalidRecord(
+      "商品 \{issue.sku} 超出原单可退金额，请按原单实付计算",
+    )
+  }
+}
+
+///|
+/// A cumulative over-refund on one SKU. References identify all contributing
+/// returns, not an inference about which cashier made an error.
+#derive(Eq, Debug, ToJson)
+pub(all) struct RefundExcess {
+  store : String
+  original_no : String
+  sku : String
+  refund_nos : Array[String]
+  limit_cents : @bigint.BigInt
+  refunded_cents : @bigint.BigInt
+  excess_cents : @bigint.BigInt
+}
+
+///|
+/// No matching sale in this store. Manual verification is required.
+#derive(Eq, Debug, ToJson)
+pub(all) struct UnmatchedRefund {
+  store : String
+  original_no : String
+  refund_no : String
+}
+
+///|
+/// Read-only diagnostics, never an authorization to post or restore.
+#derive(Eq, Debug, ToJson)
+pub(all) struct RefundAudit {
+  excess : Array[RefundExcess]
+  unmatched : Array[UnmatchedRefund]
+}
+
+///|
+/// Report all monetary excesses in a structurally valid ledger. Duplicate
+/// identities, invalid movements, member or quantity errors still raise.
+pub fn audit_refunds(
+  rows : Array[Posting],
+  fold~ : (String) -> String = String::to_lower,
+) -> RefundAudit raise StoreError {
+  let result : RefundAudit = { excess: [], unmatched: [], }
+  let sales : Map[
+    (String, String),
+    (String, @escpos.ApparelOrder, Array[@escpos.ReturnExchangeOrder]),
+  ] = Map([])
   let seen : Map[(String, String, Bool), Unit] = Map([])
   for row in rows {
     let (store, number) = match row.trade {
@@ -146,9 +196,7 @@ pub fn validate_ledger(
       delta.remove(sku)
     }
     if row.trade is Sale(order) {
-      let left = Map([])
-      accumulate(left, order.items, 1N, fold)
-      sales[(key.0, key.1)] = (row.member_id, left)
+      sales[(key.0, key.1)] = (row.member_id, order, [])
     }
   }
   for row in rows {
@@ -157,15 +205,77 @@ pub fn validate_ledger(
       order.store_name.trim().to_owned(),
       order.original_order_no.trim().to_owned(),
     )
-    guard sales.get(key) is Some((owner, left)) else { continue }
+    guard sales.get(key) is Some((owner, _, returns)) else {
+      result.unmatched.push({
+        store: key.0,
+        original_no: key.1,
+        refund_no: order.order_no.trim().to_owned(),
+      })
+      continue
+    }
     guard owner == row.member_id else {
       raise InvalidRecord("退货会员与原单不一致")
     }
-    accumulate(left, order.returned_items, -1N, fold)
-    for item in order.returned_items {
-      guard left[fold(item.sku.trim().to_owned())] >= 0N else {
-        raise InvalidRecord("商品 \{item.sku} 超出原单可退数量")
+    returns.push(order)
+  }
+  // Compare cumulative gross returns per SKU, independent of the import order.
+  // Replacement purchases must never mask an over-refund.
+  for identity, (_, sale, returns) in sales {
+    if returns.is_empty() {
+      continue
+    }
+    let returned = []
+    let references : Map[String, Array[String]] = Map([])
+    let amounts : Map[String, @bigint.BigInt] = Map([])
+    for order in returns {
+      let number = order.order_no.trim().to_owned()
+      for item in order.returned_items {
+        guard item.unit_price_cents >= 0 else {
+          raise InvalidRecord("退货单价不能为负")
+        }
+        returned.push(item)
+        let key = fold(item.sku.trim().to_owned())
+        let ids = references.get_or_default(key, [])
+        if ids.last() != Some(number) {
+          ids.push(number)
+        }
+        references[key] = ids
+        amounts[key] = amounts.get_or_default(key, 0N) +
+          @bigint.BigInt::from_int(item.qty) *
+          @bigint.BigInt::from_int(item.unit_price_cents)
+      }
+    }
+    let limits : Map[String, @bigint.BigInt] = Map([])
+    for item in plan_refund_items(sale, [], returned, fold~) {
+      let key = fold(item.sku.trim().to_owned())
+      limits[key] = limits.get_or_default(key, 0N) +
+        @bigint.BigInt::from_int(item.qty) *
+        @bigint.BigInt::from_int(item.unit_price_cents)
+    }
+    for sku, amount in amounts {
+      let limit = limits[sku]
+      if amount > limit {
+        let ids = references[sku]
+        ids.sort()
+        result.excess.push({
+          store: identity.0,
+          original_no: identity.1,
+          sku,
+          refund_nos: ids,
+          limit_cents: limit,
+          refunded_cents: amount,
+          excess_cents: amount - limit,
+        })
       }
     }
   }
+  result.excess.sort_by((a, b) => {
+    (a.store, a.original_no, a.sku).compare((b.store, b.original_no, b.sku))
+  })
+  result.unmatched.sort_by((a, b) => {
+    (a.store, a.original_no, a.refund_no).compare(
+      (b.store, b.original_no, b.refund_no),
+    )
+  })
+  result
 }

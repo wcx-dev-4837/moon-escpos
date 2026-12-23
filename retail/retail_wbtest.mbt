@@ -128,7 +128,15 @@ test "ledger matches original order independent of position and tracks total ref
     member_id: "1",
     changes: [{ sku: "TS-M", before: 3, after: 2, }],
   }
-  let b : Posting = { trade: exchange("R1"), member_id: "1", changes: [], }
+  guard exchange("R1") is Refund(r) else { fail("missing return") }
+  let b : Posting = {
+    trade: Refund({
+      ..r,
+      returned_items: [{ ..r.returned_items[0], unit_price_cents: 1000, }],
+    }),
+    member_id: "1",
+    changes: [],
+  }
   validate_ledger([b])
   validate_ledger([b, a])
   assert_true(
@@ -301,4 +309,92 @@ test "search_products, scan_product and format_reconcile_csv run in portable Moo
   assert_true(csv.contains(",46116860141324206.09,0.00,0.00,0.00,-9.10\r\n"))
   let guarded_header = format_reconcile_csv([], timestamp_header="=CMD,1")
   assert_true(guarded_header.has_prefix("\uFEFF\"'=CMD,1\",门店,"))
+}
+
+///|
+test "linked ledger caps refund by SKU even if replacement costs more" {
+  let sale : Posting = { trade: purchase(1), member_id: "", changes: [], }
+  let refund : Posting = { trade: exchange("R"), member_id: "", changes: [], }
+  assert_true(
+    (Some(validate_ledger([refund, sale])) catch { _ => None }) is None,
+  )
+}
+
+///|
+test "audit groups two returns by store and SKU with cent-precise references" {
+  guard purchase(2) is Sale(s) && exchange("R1") is Refund(r) else {
+    fail("fixtures")
+  }
+  let item = { ..s.items[0], qty: 1, unit_price_cents: 500, }
+  let a : Posting = {
+    trade: Sale({ ..s, items: [item, item], }),
+    member_id: "",
+    changes: [],
+  }
+  let refund = { ..r, returned_items: [{ ..item, sku: "TS-M", }], }
+  let b : Posting = { ..a, trade: Refund(refund), }
+  let c = { ..b, trade: Refund({ ..refund, order_no: "R2", }), }
+  let other = { ..b, trade: Refund({ ..refund, store_name: "二店", }), }
+  let audit = audit_refunds([c, other, a, b])
+  assert_eq(audit.unmatched.length(), 1)
+  assert_eq(audit.unmatched[0].store, "二店")
+  assert_eq(audit.excess.length(), 1)
+  let issue = audit.excess[0]
+  assert_eq(issue.refund_nos, ["R1", "R2"])
+  assert_eq(issue.sku, "ts-m")
+  assert_eq(issue.limit_cents, 800N)
+  assert_eq(issue.refunded_cents, 1000N)
+  assert_eq(issue.excess_cents, 200N)
+  assert_true(
+    (Some(validate_ledger([c, other, a, b])) catch { _ => None }) is None,
+  )
+}
+
+///|
+test "audit does not offset excess across SKUs or duplicate a refund reference" {
+  guard purchase(1) is Sale(s) && exchange("R1") is Refund(r) else {
+    fail("fixtures")
+  }
+  let item = { ..s.items[0], qty: 2, unit_price_cents: 200, }
+  let second = { ..item, sku: "XL", unit_price_cents: 400, }
+  let a : Posting = {
+    trade: Sale({ ..s, items: [item, second], discount_cents: 0, }),
+    member_id: "",
+    changes: [],
+  }
+  let line = { ..item, qty: 1, unit_price_cents: 250, }
+  let b = {
+    ..a,
+    trade: Refund({
+      ..r,
+      returned_items: [line, line, { ..second, unit_price_cents: 350, }],
+    }),
+  }
+  let report = audit_refunds([a, b])
+  assert_eq(report.excess.length(), 1)
+  assert_eq(report.excess[0].excess_cents, 100N)
+  assert_eq(report.excess[0].refund_nos, ["R1"])
+  assert_true(audit_refunds([a]).excess.is_empty())
+}
+
+///|
+test "refund audit order is stable across file order, stores and external references" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let a : Posting = {
+    trade: Sale({ ..s, store_name: "A", }),
+    member_id: "",
+    changes: [],
+  }
+  let b = { ..a, trade: Sale({ ..s, store_name: "B", }), }
+  let ar = { ..a, trade: Refund({ ..r, store_name: "A", }), }
+  let br = { ..a, trade: Refund({ ..r, store_name: "B", }), }
+  let x = { ..a, trade: Refund({ ..r, order_no: "X", }), }
+  let y = { ..a, trade: Refund({ ..r, order_no: "Y", }), }
+  let left = audit_refunds([a, ar, b, br, x, y])
+  let right = audit_refunds([y, x, br, b, ar, a])
+  assert_eq(left, right)
+  assert_eq(right.excess[0].store, "A")
+  assert_eq(right.unmatched[0].refund_no, "X")
 }

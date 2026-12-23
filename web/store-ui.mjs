@@ -55,8 +55,8 @@ function setupCheckout(snapshot, notify) {
       const notes = [];
       if (plan.skipped.length) notes.push('未建档或未登记库存，跳过 ' + plan.skipped.join('、') + '。');
       if (record.template === 'return') {
-        notes.push(plan.original ? '已关联原单 ' + order.original_order_no + '，请核对折后退款金额。'
-          : '未找到原销售流水，无法校验可退数量。请人工核对原单和退款金额。');
+        notes.push(plan.original ? '已关联原单 ' + order.original_order_no + '，已校验退回数量和折后退款上限。'
+          : '未找到原销售流水，无法校验可退数量和金额。请人工核对原单和退款金额。');
       }
       $('checkout-warning').textContent = notes.join(' ');
       $('checkout-warning').hidden = !notes.length;

@@ -1,0 +1,111 @@
+{
+  "format": "moon-escpos.backup",
+  "version": 2,
+  "exportedAt": 1798014572356,
+  "products": [],
+  "orders": [
+    {
+      "template": "return",
+      "paper": "58mm",
+      "order": {
+        "store_name": "月光服饰",
+        "order_no": "RT-20261210-003",
+        "original_order_no": "POS-20261209-018",
+        "cashier": "小月",
+        "payment_method": "微信支付",
+        "returned_items": [
+          {
+            "sku": "TS-M-WHT",
+            "name": "纯棉T恤",
+            "spec": "白色/M",
+            "qty": 1,
+            "unit_price_cents": 1000
+          }
+        ],
+        "exchange_items": []
+      },
+      "id": "1ef2d86a-0ec9-4ee3-885d-f74e230188c4",
+      "savedAt": 1798014572355
+    },
+    {
+      "template": "sale",
+      "paper": "58mm",
+      "order": {
+        "store_name": "月光服饰",
+        "order_no": "POS-20261209-018",
+        "cashier": "小月",
+        "items": [
+          {
+            "sku": "TS-M-WHT",
+            "name": "纯棉T恤",
+            "spec": "白色/M",
+            "qty": 1,
+            "unit_price_cents": 1000
+          }
+        ],
+        "discount_label": "整单优惠",
+        "discount_cents": 200,
+        "payment_method": "微信支付",
+        "return_url": "",
+        "ean13_code": "6901234567892"
+      },
+      "id": "7c03fe78-7725-4ec6-965c-96923d126c09",
+      "savedAt": 1798014572353
+    }
+  ],
+  "members": [],
+  "transactions": [
+    {
+      "template": "return",
+      "paper": "58mm",
+      "order": {
+        "store_name": "月光服饰",
+        "order_no": "RT-20261210-003",
+        "original_order_no": "POS-20261209-018",
+        "cashier": "小月",
+        "payment_method": "微信支付",
+        "returned_items": [
+          {
+            "sku": "TS-M-WHT",
+            "name": "纯棉T恤",
+            "spec": "白色/M",
+            "qty": 1,
+            "unit_price_cents": 1000
+          }
+        ],
+        "exchange_items": []
+      },
+      "id": "1ef2d86a-0ec9-4ee3-885d-f74e230188c4",
+      "savedAt": 1798014572355,
+      "memberId": "",
+      "changes": []
+    },
+    {
+      "template": "sale",
+      "paper": "58mm",
+      "order": {
+        "store_name": "月光服饰",
+        "order_no": "POS-20261209-018",
+        "cashier": "小月",
+        "items": [
+          {
+            "sku": "TS-M-WHT",
+            "name": "纯棉T恤",
+            "spec": "白色/M",
+            "qty": 1,
+            "unit_price_cents": 1000
+          }
+        ],
+        "discount_label": "整单优惠",
+        "discount_cents": 200,
+        "payment_method": "微信支付",
+        "return_url": "",
+        "ean13_code": "6901234567892"
+      },
+      "id": "7c03fe78-7725-4ec6-965c-96923d126c09",
+      "savedAt": 1798014572353,
+      "memberId": "",
+      "changes": []
+    }
+  ]
+}

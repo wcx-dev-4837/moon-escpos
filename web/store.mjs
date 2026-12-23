@@ -64,7 +64,7 @@ function identity({ template, order }) {
   return JSON.stringify([order.store_name.trim(), template, order.order_no.trim()]);
 }
 
-export function checkTransactions(rows, imported = false) {
+function checkRows(rows, imported) {
   if (!Array.isArray(rows)) throw new Error('成交流水无效');
   const ids = new Set(), events = new Set();
   for (const row of rows) {
@@ -81,6 +81,15 @@ export function checkTransactions(rows, imported = false) {
     ids.add(row.id);
     events.add(identity(row));
   }
+}
+
+export function reviewTransactions(rows) {
+  checkRows(rows, true);
+  return runRetail('refundAudit', rows);
+}
+
+export function checkTransactions(rows, imported = false) {
+  checkRows(rows, imported);
   if (imported) runRetail('ledger', rows);
 }
 
@@ -95,6 +104,14 @@ function relatedRows(ledger, order, sale) {
   return ledger.filter(({ order: data, template }) =>
     data.store_name.trim() === order.store_name.trim() &&
     (template === 'sale' ? data.order_no : data.original_order_no).trim() === number);
+}
+
+export function priceReturn(storage, order) {
+  const related = relatedRows(transactions(storage), order, false);
+  const sale = related.find(r => r.template === 'sale');
+  if (!sale) throw new Error('未找到同店原销售流水，请核对原订单编号');
+  const prior = related.filter(r => r.template === 'return').flatMap(r => r.order.returned_items);
+  return runRetail('priceReturn', [sale.order, prior, order.returned_items]);
 }
 
 export function previewCheckout(storage, snapshot) {

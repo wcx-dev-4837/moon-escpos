@@ -314,6 +314,11 @@ h2 .box { color: var(--accent); font-weight: 600 }
 #backup-preview th { color: var(--muted); font-size: 13px; font-weight: 500 }
 #backup-preview td:last-child { color: var(--accent); font-weight: 650 }
 #backup-dialog .warning, #backup-dialog #backup-error { color: #a53928 }
+.refund-review { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px }
+.refund-review .backup-row { flex-wrap: wrap; justify-content: flex-start }
+#backup-audit-result { max-height: 180px; overflow: auto; font-variant-numeric: tabular-nums }
+#backup-audit-result .warning { padding: 8px 10px; border-left: 3px solid currentColor; background: #fff5ef }
+#backup-audit-download { margin-top: 6px }
 #backup-apply { width: 100%; margin-top: 12px }
 #backup-apply.danger { background: #b33928; border-color: #b33928 }
 
