@@ -120,7 +120,7 @@ fn retail_request(operation : String, input : Json) -> Json raise {
         @retail.plan_refund_items(sale, prior, items, fold=browser_lower),
       )
     }
-    "ledger" => {
+    "ledger" | "refundAudit" => {
       let rows : Array[BrowserRow] = @json.from_json(input)
       let events : Array[@retail.Posting] = []
       for row in rows {
@@ -130,6 +130,11 @@ fn retail_request(operation : String, input : Json) -> Json raise {
           )
         }
         events.push({ trade: row.trade(), member_id, changes, })
+      }
+      if operation == "refundAudit" {
+        return @json.ToJson::to_json(
+          @retail.audit_refunds(events, fold=browser_lower),
+        )
       }
       @retail.validate_ledger(events, fold=browser_lower)
       Json::null()

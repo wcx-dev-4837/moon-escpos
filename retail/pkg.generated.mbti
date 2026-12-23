@@ -11,6 +11,8 @@ import {
 // Values
 pub fn allocate_sale_discount(@moon-escpos.ApparelOrder) -> Array[LineAllocation] raise StoreError
 
+pub fn audit_refunds(Array[Posting], fold? : (String) -> String) -> RefundAudit raise StoreError
+
 pub fn format_reconcile_csv(Array[CsvRow], timestamp_header? : String) -> String
 
 pub fn format_yuan_cents(@bigint.BigInt) -> String
@@ -116,6 +118,23 @@ pub(all) struct ProductTotal {
 }
 
 #derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RefundAudit {
+  excess : Array[RefundExcess]
+  unmatched : Array[UnmatchedRefund]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct RefundExcess {
+  store : String
+  original_no : String
+  sku : String
+  refund_nos : Array[String]
+  limit_cents : @bigint.BigInt
+  refunded_cents : @bigint.BigInt
+  excess_cents : @bigint.BigInt
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct SalesReport {
   sales : Int32
   returns : Int32
@@ -156,6 +175,13 @@ pub(all) enum Trade {
   Refund(@moon-escpos.ReturnExchangeOrder)
 }
 pub fn Trade::amounts(Self) -> Amounts raise StoreError
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct UnmatchedRefund {
+  store : String
+  original_no : String
+  refund_no : String
+}
 
 // Type aliases
 

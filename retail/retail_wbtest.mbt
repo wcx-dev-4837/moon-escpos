@@ -319,3 +319,60 @@ test "linked ledger caps refund by SKU even if replacement costs more" {
     (Some(validate_ledger([refund, sale])) catch { _ => None }) is None,
   )
 }
+
+///|
+test "audit groups two returns by store and SKU with cent-precise references" {
+  guard purchase(2) is Sale(s) && exchange("R1") is Refund(r) else {
+    fail("fixtures")
+  }
+  let item = { ..s.items[0], qty: 1, unit_price_cents: 500, }
+  let a : Posting = {
+    trade: Sale({ ..s, items: [item, item], }),
+    member_id: "",
+    changes: [],
+  }
+  let refund = { ..r, returned_items: [{ ..item, sku: "TS-M", }], }
+  let b : Posting = { ..a, trade: Refund(refund), }
+  let c = { ..b, trade: Refund({ ..refund, order_no: "R2", }), }
+  let other = { ..b, trade: Refund({ ..refund, store_name: "二店", }), }
+  let audit = audit_refunds([c, other, a, b])
+  assert_eq(audit.unmatched.length(), 1)
+  assert_eq(audit.unmatched[0].store, "二店")
+  assert_eq(audit.excess.length(), 1)
+  let issue = audit.excess[0]
+  assert_eq(issue.refund_nos, ["R1", "R2"])
+  assert_eq(issue.sku, "ts-m")
+  assert_eq(issue.limit_cents, 800N)
+  assert_eq(issue.refunded_cents, 1000N)
+  assert_eq(issue.excess_cents, 200N)
+  assert_true(
+    (Some(validate_ledger([c, other, a, b])) catch { _ => None }) is None,
+  )
+}
+
+///|
+test "audit does not offset excess across SKUs or duplicate a refund reference" {
+  guard purchase(1) is Sale(s) && exchange("R1") is Refund(r) else {
+    fail("fixtures")
+  }
+  let item = { ..s.items[0], qty: 2, unit_price_cents: 200, }
+  let second = { ..item, sku: "XL", unit_price_cents: 400, }
+  let a : Posting = {
+    trade: Sale({ ..s, items: [item, second], discount_cents: 0, }),
+    member_id: "",
+    changes: [],
+  }
+  let line = { ..item, qty: 1, unit_price_cents: 250, }
+  let b = {
+    ..a,
+    trade: Refund({
+      ..r,
+      returned_items: [line, line, { ..second, unit_price_cents: 350, }],
+    }),
+  }
+  let report = audit_refunds([a, b])
+  assert_eq(report.excess.length(), 1)
+  assert_eq(report.excess[0].excess_cents, 100N)
+  assert_eq(report.excess[0].refund_nos, ["R1"])
+  assert_true(audit_refunds([a]).excess.is_empty())
+}
