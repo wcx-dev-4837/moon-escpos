@@ -269,5 +269,13 @@ pub fn audit_refunds(
       }
     }
   }
+  result.excess.sort_by((a, b) => {
+    (a.store, a.original_no, a.sku).compare((b.store, b.original_no, b.sku))
+  })
+  result.unmatched.sort_by((a, b) => {
+    (a.store, a.original_no, a.refund_no).compare(
+      (b.store, b.original_no, b.refund_no),
+    )
+  })
   result
 }

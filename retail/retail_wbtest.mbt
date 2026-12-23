@@ -376,3 +376,25 @@ test "audit does not offset excess across SKUs or duplicate a refund reference" 
   assert_eq(report.excess[0].refund_nos, ["R1"])
   assert_true(audit_refunds([a]).excess.is_empty())
 }
+
+///|
+test "refund audit order is stable across file order, stores and external references" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let a : Posting = {
+    trade: Sale({ ..s, store_name: "A", }),
+    member_id: "",
+    changes: [],
+  }
+  let b = { ..a, trade: Sale({ ..s, store_name: "B", }), }
+  let ar = { ..a, trade: Refund({ ..r, store_name: "A", }), }
+  let br = { ..a, trade: Refund({ ..r, store_name: "B", }), }
+  let x = { ..a, trade: Refund({ ..r, order_no: "X", }), }
+  let y = { ..a, trade: Refund({ ..r, order_no: "Y", }), }
+  let left = audit_refunds([a, ar, b, br, x, y])
+  let right = audit_refunds([y, x, br, b, ar, a])
+  assert_eq(left, right)
+  assert_eq(right.excess[0].store, "A")
+  assert_eq(right.unmatched[0].refund_no, "X")
+}
