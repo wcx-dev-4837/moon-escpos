@@ -128,7 +128,15 @@ test "ledger matches original order independent of position and tracks total ref
     member_id: "1",
     changes: [{ sku: "TS-M", before: 3, after: 2, }],
   }
-  let b : Posting = { trade: exchange("R1"), member_id: "1", changes: [], }
+  guard exchange("R1") is Refund(r) else { fail("missing return") }
+  let b : Posting = {
+    trade: Refund({
+      ..r,
+      returned_items: [{ ..r.returned_items[0], unit_price_cents: 1000, }],
+    }),
+    member_id: "1",
+    changes: [],
+  }
   validate_ledger([b])
   validate_ledger([b, a])
   assert_true(
@@ -301,4 +309,13 @@ test "search_products, scan_product and format_reconcile_csv run in portable Moo
   assert_true(csv.contains(",46116860141324206.09,0.00,0.00,0.00,-9.10\r\n"))
   let guarded_header = format_reconcile_csv([], timestamp_header="=CMD,1")
   assert_true(guarded_header.has_prefix("\uFEFF\"'=CMD,1\",门店,"))
+}
+
+///|
+test "linked ledger caps refund by SKU even if replacement costs more" {
+  let sale : Posting = { trade: purchase(1), member_id: "", changes: [], }
+  let refund : Posting = { trade: exchange("R"), member_id: "", changes: [], }
+  assert_true(
+    (Some(validate_ledger([refund, sale])) catch { _ => None }) is None,
+  )
 }

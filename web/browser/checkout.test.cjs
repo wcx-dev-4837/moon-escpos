@@ -113,3 +113,26 @@ async function concurrentDownload(t, useLocks) {
   assert.equal(file.orders.length, 1);
   assert.equal(file.transactions[0].changes[0].after, file.products[0].stock);
 }
+
+test('cashier can reprice a return against the original net amount without changing exchange items', async t => {
+  const page = await openShop(t);
+  await page.getByLabel('优惠金额 (¥)', { exact: true }).fill('22.80');
+  await button(page, '确认成交').click();
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  await page.locator('[data-value="return"]').click();
+  const prices = page.getByLabel('单价 (¥)', { exact: true });
+  assert.equal(await prices.first().inputValue(), '69.00');
+  await button(page, '确认成交').click();
+  assert.match(await page.locator('#checkout-error').textContent(), /可退金额/);
+  assert.equal(await page.locator('#checkout-apply').isDisabled(), true);
+  await page.keyboard.press('Escape');
+  await button(page, '按原单实付计算').click();
+  assert.equal(await prices.first().inputValue(), '62.10');
+  assert.equal(await prices.last().inputValue(), '59.90');
+  await button(page, '确认成交').click();
+  assert.equal(await page.locator('#checkout-net').textContent(), '¥2.20');
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('moon-escpos.transactions.v1'))[0].order.returned_items[0].unit_price_cents), 6210);
+});

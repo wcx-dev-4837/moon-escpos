@@ -26,7 +26,7 @@ function shop() {
     ...examples.sale, items, discount_cents: 100, order_no: 'S1',
   } };
   const refund = { template: 'return', paper: '80mm', order: { ...examples.return,
-    original_order_no: 'S1', returned_items: structuredClone(items), exchange_items: [],
+    original_order_no: 'S1', returned_items: [{ ...items[0], unit_price_cents: 1134 }], exchange_items: [],
   } };
   return { db, sale, refund };
 }
@@ -120,7 +120,7 @@ test('linked returns inherit membership and deletion keeps anonymous turnover wi
   checkout(db, sale, m.id);
   assert.throws(() => checkout(db, refund, second.id), /会员/);
   checkout(db, refund);
-  assert.equal(api.report(api.transactions(db), { memberId: m.id }).net, -100n);
+  assert.equal(api.report(api.transactions(db), { memberId: m.id }).net, 0n);
   api.deleteMember(db, m);
   const another = api.saveMember(db, person);
   assert.equal(api.report(api.transactions(db), { memberId: another.id }).net, 0n);
@@ -140,15 +140,15 @@ test('sales report filters by inclusive local day, store and cashier, nets disco
   const result = api.report(rows);
   assert.equal(result.gross, 2468n);
   assert.equal(result.discount, 200n);
-  assert.equal(result.returned, 1234n);
-  assert.equal(result.net, 1034n);
+  assert.equal(result.returned, 1134n);
+  assert.equal(result.net, 1134n);
   assert.equal(result.sales, 2);
   assert.equal(result.returns, 1);
-  assert.equal(result.channels.get('微信支付'), 1034n);
+  assert.equal(result.channels.get('微信支付'), 1134n);
   assert.equal(result.days.get('2026-06-02'), 2268n);
   assert.equal(result.products[0].units, 1n);
   assert.equal(api.report(rows, { from: '2026-06-02', to: '2026-06-02' }).net, 2268n);
-  assert.equal(api.report(rows, { store: '月光服饰' }).net, -100n);
+  assert.equal(api.report(rows, { store: '月光服饰' }).net, 0n);
   assert.equal(api.report(rows, { cashier: '乙' }).net, 1134n);
   assert.throws(() => api.report(rows, { from: '2026-06-03', to: '2026-06-01' }));
   assert.equal(api.reportCsv(result).trimEnd().split('\r\n').length, 4);
@@ -299,4 +299,70 @@ test('posting a sale after a same-number external return cannot create an unrest
   const dest = memory();
   previewRestore(dest, exportBackup(db)).apply();
   assert.deepEqual(api.transactions(dest), api.transactions(db));
+});
+
+test('linked return cannot refund list price after discount, including backup and late sale', () => {
+  const { db, sale, refund } = shop();
+  sale.order.items[0].unit_price_cents = 1000;
+  sale.order.discount_cents = 200;
+  refund.order.returned_items[0].unit_price_cents = 1000;
+  checkout(db, sale);
+  const before = db.dump();
+  assert.throws(() => checkout(db, refund), /可退金额/);
+  assert.deepEqual(db.dump(), before);
+  const external = memory();
+  checkout(external, refund);
+  assert.throws(() => checkout(external, sale), /可退金额/);
+  refund.order.returned_items[0].unit_price_cents = 800;
+  checkout(db, refund);
+  assert.equal(api.report(api.transactions(db)).net, 0n);
+  const file = JSON.parse(exportBackup(db));
+  file.transactions[0].order.returned_items[0].unit_price_cents = 801;
+  for (const mode of ['merge', 'replace']) {
+    const dest = memory();
+    assert.throws(() => previewRestore(dest, JSON.stringify(file), mode), /可退金额/);
+    assert.deepEqual(dest.dump(), {});
+  }
+});
+
+test('pricing a partial return splits the last cent and counts only prior returns for this sale', () => {
+  const { db, sale, refund } = shop();
+  Object.assign(sale.order.items[0], { qty: 3, unit_price_cents: 1000 });
+  checkout(db, sale);
+  const quote = () => api.priceReturn(db, refund.order);
+  const line = refund.order.returned_items[0];
+  line.qty = 3;
+  assert.deepEqual(quote(), [
+    { ...line, qty: 1, unit_price_cents: 966 },
+    { ...line, qty: 2, unit_price_cents: 967 },
+  ]);
+  line.qty = 1;
+  assert.deepEqual(quote(), [{ ...line, unit_price_cents: 966 }]);
+  refund.order.returned_items = quote();
+  checkout(db, refund);
+  refund.order.order_no = 'R2';
+  refund.order.returned_items[0].qty = 2;
+  refund.order.returned_items = quote();
+  assert.equal(refund.order.returned_items.reduce((n, i) => n + i.qty * i.unit_price_cents, 0), 1934);
+  checkout(db, refund);
+  assert.equal(api.report(api.transactions(db)).net, 0n);
+  assert.throws(quote, /可退数量/);
+  const dest = memory();
+  previewRestore(dest, exportBackup(db)).apply();
+  assert.equal(api.report(api.transactions(dest)).net, 0n);
+});
+
+test('refund ceiling is checked per SKU, even when the order total still balances', () => {
+  const { db, sale, refund } = shop();
+  addProduct(sale.order.items, listProducts(db)[0]);
+  checkout(db, sale);
+  refund.order.returned_items = structuredClone(sale.order.items);
+  const quote = api.priceReturn(db, refund.order);
+  assert.deepEqual(quote.map(i => i.unit_price_cents), [1184, 1184]);
+  quote[0].unit_price_cents++;
+  quote[1].unit_price_cents--;
+  refund.order.returned_items = quote;
+  const before = db.dump();
+  assert.throws(() => checkout(db, refund), /可退金额/);
+  assert.deepEqual(db.dump(), before);
 });

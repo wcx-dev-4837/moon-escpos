@@ -206,3 +206,14 @@ test('file imports reject duplicate quantities before JSON parsing discards them
     assert.throws(() => parseImport(raw));
   }
 });
+
+test('order import checks exact numeric tokens before rounding, including underflow', () => {
+  const raw = JSON.stringify(examples.sale);
+  for (const token of ['1.0000000000000001', '0.99999999999999999', '10000000000000001e-16']) {
+    assert.throws(() => parseImport(raw.replace('"qty":1', '"qty":' + token)));
+  }
+  assert.throws(() => parseImport(raw.replace('"discount_cents":2000', '"discount_cents":1e-500')));
+  for (const token of ['1.0', '10e-1', '0.01E+2', '1.000e0']) {
+    assert.deepEqual(parseImport(raw.replace('"qty":1', '"qty":' + token)).order, examples.sale);
+  }
+});

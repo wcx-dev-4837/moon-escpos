@@ -110,25 +110,46 @@ pub fn plan_refundable_cents(
   returning : Array[@escpos.ApparelItem],
   fold~ : (String) -> String = String::to_lower,
 ) -> @bigint.BigInt raise StoreError {
+  let mut total = 0N
+  for item in plan_refund_items(order, already_returned, returning, fold~) {
+    total += @bigint.BigInt::from_int(item.qty) *
+      @bigint.BigInt::from_int(item.unit_price_cents)
+  }
+  total
+}
+
+///|
+/// Price the requested quantities using the original sale's SKU and description.
+/// Split lines at cent boundaries without expanding individual units.
+pub fn plan_refund_items(
+  order : @escpos.ApparelOrder,
+  already_returned : Array[@escpos.ApparelItem],
+  returning : Array[@escpos.ApparelItem],
+  fold~ : (String) -> String = String::to_lower,
+) -> Array[@escpos.ApparelItem] raise StoreError {
   guard !returning.is_empty() else {
     raise InvalidRecord("退回商品不能为空")
   }
   let allocations = allocate_sale_discount(order)
-  // Map folded SKU -> array of (unit_count, refundable_unit_cents) buckets.
-  let pools : Map[String, Array[(@bigint.BigInt, @bigint.BigInt)]] = Map([])
+  // Map folded SKU -> refundable price buckets, each tied to a sale line.
+  let pools : Map[String, Array[(@bigint.BigInt, @bigint.BigInt, Int32)]] = Map([],
+  )
   let sold_totals : Map[String, @bigint.BigInt] = Map([])
-  for line in allocations {
+  for index, line in allocations {
     let key = fold(line.sku.trim().to_owned())
     let buckets = pools.get_or_default(key, [])
     let base_units = line.qty - line.remainder_units
     if base_units > 0 {
-      buckets.push((@bigint.BigInt::from_int(base_units), line.unit_net_cents))
+      buckets.push(
+        (@bigint.BigInt::from_int(base_units), line.unit_net_cents, index),
+      )
     }
     if line.remainder_units > 0 {
       buckets.push(
         (
           @bigint.BigInt::from_int(line.remainder_units),
           line.unit_net_cents + 1N,
+          index,
         ),
       )
     }
@@ -146,10 +167,10 @@ pub fn plan_refundable_cents(
       raise InvalidRecord("历史退货数量超出原单可退数量")
     }
   }
-  let mut refund = 0N
+  let refund : Array[@escpos.ApparelItem] = []
   for key, ret_qty in current {
     guard pools.get(key) is Some(raw_buckets) else {
-      raise InvalidRecord("原单不包含该退货商品")
+      raise InvalidRecord("原单不包含该退货商品，无可退数量")
     }
     let prev_qty = prior.get_or_default(key, 0N)
     let sold = sold_totals.get_or_default(key, 0N)
@@ -161,13 +182,17 @@ pub fn plan_refundable_cents(
     let mut skip = prev_qty
     let mut need = ret_qty
     for pair in sorted {
-      let (avail, unit_cents) = pair
+      let (avail, unit_cents, index) = pair
       let skipped = if skip >= avail { avail } else { skip }
       skip -= skipped
       let rem_avail = avail - skipped
       if rem_avail > 0N && need > 0N {
         let take = if need >= rem_avail { rem_avail } else { need }
-        refund += take * unit_cents
+        refund.push({
+          ..order.items[index],
+          qty: take.to_int(),
+          unit_price_cents: unit_cents.to_int(),
+        })
         need -= take
       }
     }

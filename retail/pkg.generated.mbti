@@ -17,6 +17,8 @@ pub fn format_yuan_cents(@bigint.BigInt) -> String
 
 pub fn is_manual_sku(String) -> Bool
 
+pub fn plan_refund_items(@moon-escpos.ApparelOrder, Array[@moon-escpos.ApparelItem], Array[@moon-escpos.ApparelItem], fold? : (String) -> String) -> Array[@moon-escpos.ApparelItem] raise StoreError
+
 pub fn plan_refundable_cents(@moon-escpos.ApparelOrder, Array[@moon-escpos.ApparelItem], Array[@moon-escpos.ApparelItem], fold? : (String) -> String) -> @bigint.BigInt raise StoreError
 
 pub fn plan_stock(Array[Product], Trade, fold? : (String) -> String) -> StockPlan raise StoreError

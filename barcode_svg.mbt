@@ -260,6 +260,11 @@ fn encode_itf_modules(data : String) -> Array[Bool]? {
 /// Encode a valid 1D barcode into exact dark/light module bits (ISO/IEC 15420,
 /// 16390, 16388, 15417), or `None` when the payload violates the symbology rules.
 fn barcode_modules(system : BarcodeSystem, data : String) -> Array[Bool]? {
+  // CODE128 can add two bytes for the set and one per escaped brace.
+  guard data.length() <= 255 &&
+    (system != Code128 || code128_payload(data).length() <= 255) else {
+    return None
+  }
   match system {
     Ean13 => encode_ean13_modules(data)
     Ean8 => encode_ean8_modules(data)

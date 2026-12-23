@@ -177,7 +177,14 @@ fn decode_command(data : Bytes, i : Int32) -> (DecodedEvent, Int32) {
       guard length > 0 && barcode_system_of(m.to_int()) is Some(sys) else {
         return unknown(4 + length)
       }
-      (EvBarcode(sys, @utf8.decode_lossy(payload[:length])), i + 4 + length)
+      // Validate the wire data without adding a default CODE128 prefix.
+      let raw = @utf8.decode(payload[:length]) catch {
+        _ => return unknown(4 + length)
+      }
+      validate_barcode_payload(sys, raw) catch {
+        _ => return unknown(4 + length)
+      }
+      (EvBarcode(sys, raw), i + 4 + length)
     }
     [0x1D, 0x42, arg, ..] => (EvInvert((arg.to_int() & 1) != 0), i + 3)
     [0x1D, 0x21, arg, ..] => {

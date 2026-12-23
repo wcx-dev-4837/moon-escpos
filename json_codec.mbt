@@ -375,7 +375,13 @@ fn op_from_json(j : Json) -> ReceiptOp raise ReceiptJsonError {
       }
       RasterImage(bmp, mode)
     }
-    "select_code_page" => SelectCodePage(field(map, "page"))
+    "select_code_page" => {
+      let page : Int32 = field(map, "page")
+      guard page >= 0 && page <= 255 else {
+        raise InvalidReceiptJson("code page must be between 0 and 255")
+      }
+      SelectCodePage(page)
+    }
     "set_chinese_mode" => SetChineseMode(field(map, "on"))
     _ => raise InvalidReceiptJson("unknown operation tag")
   }
@@ -439,8 +445,80 @@ pub fn receipt_from_json_string(raw : String) -> Receipt raise ReceiptJsonError 
       "receipt JSON exceeds size budget (\{MAX_RECEIPT_JSON_UNITS} code units)",
     )
   }
-  let j = @json.parse(raw, reject_duplicate_keys=true) catch {
+  receipt_from_json(parse_integer_json(raw))
+}
+
+///|
+/// The JSON parser already checked syntax. Count decimal places, cancelling
+/// trailing zeroes, before applying the exponent. Never expand powers of ten.
+fn integral_literal(raw : String) -> Bool {
+  let mut fractional = false
+  let mut decimals = 0
+  let mut zeros = 0
+  let mut nonzero = false
+  let mut exponent = 0
+  let mut in_exponent = false
+  let mut negative = false
+  for c in raw {
+    if in_exponent {
+      if c == '-' {
+        negative = true
+      } else if c != '+' && exponent < 100000000 {
+        exponent = exponent * 10 + (c.to_int() - 48)
+      }
+    } else if c == 'e' || c == 'E' {
+      in_exponent = true
+    } else if c == '.' {
+      fractional = true
+    } else if c != '-' {
+      if fractional {
+        decimals += 1
+      }
+      if c == '0' {
+        zeros += 1
+      } else {
+        nonzero = true
+        zeros = 0
+      }
+    }
+  }
+  let shift = if negative { -exponent } else { exponent }
+  !nonzero || shift >= decimals - zeros
+}
+
+///|
+fn check_integer_numbers(value : Json) -> Unit raise ReceiptJsonError {
+  match value {
+    Number(n, repr=Some(raw)) => {
+      guard n >= -9007199254740991.0 &&
+        n <= 9007199254740991.0 &&
+        integral_literal(raw) else {
+        raise InvalidReceiptJson("expected exact safe integer in JSON")
+      }
+    }
+    Array(items) =>
+      for item in items {
+        check_integer_numbers(item)
+      }
+    Object(fields) =>
+      for _, item in fields {
+        check_integer_numbers(item)
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Parse order, receipt or backup JSON. All numeric fields must be exact
+/// integers in the safe range shared by MoonBit and browser clients.
+pub fn parse_integer_json(raw : String) -> Json raise ReceiptJsonError {
+  let value = @json.parse(
+    raw,
+    reject_duplicate_keys=true,
+    preserve_number_repr=true,
+  ) catch {
     err => raise InvalidReceiptJson(err.to_string())
   }
-  receipt_from_json(j)
+  check_integer_numbers(value)
+  value
 }

@@ -112,13 +112,16 @@ pub fn plan_stock(
 ///|
 /// Check historical deltas against the receipt, not today's catalog. Match
 /// refunds by store and original number regardless of file order or clock skew.
-/// Missing external sales cannot be checked against a local remaining quantity.
+/// Cap cumulative returned cents per SKU at the prorated net for that quantity.
+/// External sales without a local match require manual quantity and price checks.
 pub fn validate_ledger(
   rows : Array[Posting],
   fold~ : (String) -> String = String::to_lower,
 ) -> Unit raise StoreError {
-  let sales : Map[(String, String), (String, Map[String, @bigint.BigInt])] = Map([],
-  )
+  let sales : Map[
+    (String, String),
+    (String, @escpos.ApparelOrder, Array[@escpos.ApparelItem]),
+  ] = Map([])
   let seen : Map[(String, String, Bool), Unit] = Map([])
   for row in rows {
     let (store, number) = match row.trade {
@@ -146,9 +149,7 @@ pub fn validate_ledger(
       delta.remove(sku)
     }
     if row.trade is Sale(order) {
-      let left = Map([])
-      accumulate(left, order.items, 1N, fold)
-      sales[(key.0, key.1)] = (row.member_id, left)
+      sales[(key.0, key.1)] = (row.member_id, order, [])
     }
   }
   for row in rows {
@@ -157,14 +158,37 @@ pub fn validate_ledger(
       order.store_name.trim().to_owned(),
       order.original_order_no.trim().to_owned(),
     )
-    guard sales.get(key) is Some((owner, left)) else { continue }
+    guard sales.get(key) is Some((owner, _, returned)) else { continue }
     guard owner == row.member_id else {
       raise InvalidRecord("退货会员与原单不一致")
     }
-    accumulate(left, order.returned_items, -1N, fold)
-    for item in order.returned_items {
-      guard left[fold(item.sku.trim().to_owned())] >= 0N else {
-        raise InvalidRecord("商品 \{item.sku} 超出原单可退数量")
+    returned.append(order.returned_items)
+  }
+  // Compare cumulative gross returns per SKU, independent of the import order.
+  // Replacement purchases must never mask an over-refund.
+  for _, (_, sale, returned) in sales {
+    if returned.is_empty() {
+      continue
+    }
+    let limits : Map[String, @bigint.BigInt] = Map([])
+    for item in plan_refund_items(sale, [], returned, fold~) {
+      let key = fold(item.sku.trim().to_owned())
+      limits[key] = limits.get_or_default(key, 0N) +
+        @bigint.BigInt::from_int(item.qty) *
+        @bigint.BigInt::from_int(item.unit_price_cents)
+    }
+    for item in returned {
+      let key = fold(item.sku.trim().to_owned())
+      guard item.unit_price_cents >= 0 else {
+        raise InvalidRecord("退货单价不能为负")
+      }
+      limits[key] = limits[key] -
+        @bigint.BigInt::from_int(item.qty) *
+        @bigint.BigInt::from_int(item.unit_price_cents)
+      guard limits[key] >= 0N else {
+        raise InvalidRecord(
+          "商品 \{item.sku} 超出原单可退金额，请按原单实付计算",
+        )
       }
     }
   }

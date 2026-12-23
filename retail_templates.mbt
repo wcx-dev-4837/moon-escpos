@@ -17,8 +17,9 @@ fn[T : @json.FromJson] decode_template(
       "\{name} JSON exceeds size budget (\{MAX_RECEIPT_JSON_UNITS} code units)",
     )
   }
-  let json = @json.parse(raw, reject_duplicate_keys=true) catch {
-    err => raise InvalidCliArg("invalid \{name} JSON: \{err}")
+  let json = parse_integer_json(raw) catch {
+    InvalidReceiptJson(err) =>
+      raise InvalidCliArg("invalid \{name} JSON: \{err}")
   }
   // Web forms can export unset shift boundaries as null or empty strings.
   if name == "zreport" && json is Object(fields) {

@@ -68,9 +68,7 @@ pub fn render(template : String, paper : String, order : String) -> String {
 /// Check the entire file before JS parsing can silently discard duplicate keys.
 #export_name("isStrictJson")
 pub fn is_strict_json(raw : String) -> Bool {
-  let _ = @json.parse(raw, reject_duplicate_keys=true) catch {
-    _ => return false
-  }
+  let _ = @escpos.parse_integer_json(raw) catch { _ => return false }
   true
 }
 
@@ -154,7 +152,7 @@ fn event_to_json(ev : @escpos.DecodedEvent) -> Json {
 
 ///|
 fn protocol_dispatch(raw : String) -> Json raise {
-  let req = @json.parse(raw, reject_duplicate_keys=true)
+  let req = @escpos.parse_integer_json(raw)
   guard req is Object(map) else {
     fail("protocol request must be a JSON object")
   }

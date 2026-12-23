@@ -62,7 +62,7 @@ export function exportBackup(storage, scope = 'all') {
 }
 
 function readBackup(raw) {
-  if (!isStrictJson(raw)) throw new Error('JSON 损坏或包含重复字段，请重新选择备份文件');
+  if (!isStrictJson(raw)) throw new Error('JSON 损坏、包含重复字段或无效整数，请重新选择备份文件');
   const file = JSON.parse(raw);
   const fields = file?.version === 2 ? Object.keys(keys) : ['products', 'orders'];
   if (file?.format !== format || ![1, 2].includes(file.version) || !timestamp(file.exportedAt) ||

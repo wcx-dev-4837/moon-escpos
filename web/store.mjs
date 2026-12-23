@@ -97,6 +97,14 @@ function relatedRows(ledger, order, sale) {
     (template === 'sale' ? data.order_no : data.original_order_no).trim() === number);
 }
 
+export function priceReturn(storage, order) {
+  const related = relatedRows(transactions(storage), order, false);
+  const sale = related.find(r => r.template === 'sale');
+  if (!sale) throw new Error('未找到同店原销售流水，请核对原订单编号');
+  const prior = related.filter(r => r.template === 'return').flatMap(r => r.order.returned_items);
+  return runRetail('priceReturn', [sale.order, prior, order.returned_items]);
+}
+
 export function previewCheckout(storage, snapshot) {
   const record = structuredClone(snapshot);
   const { template, order, paper } = record;
