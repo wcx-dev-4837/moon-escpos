@@ -197,6 +197,16 @@
       <button id="backup-apply" class="primary">确认恢复</button>
     </div>
     <p id="backup-error" role="alert" hidden></p>
+    <section class="refund-review" aria-labelledby="refund-review-title">
+      <h3 id="refund-review-title">退款核对</h3>
+      <p>仅核对流水，不改账。副本含交易明细和会员编号，请妥善保管。核对副本不能用于恢复。</p>
+      <div class="backup-row">
+        <button type="button" id="backup-audit-local">核对本机流水</button>
+        <button type="button" id="backup-audit-file" hidden>核对所选文件</button>
+      </div>
+      <div id="backup-audit-result" aria-live="polite"></div>
+      <button id="backup-audit-download" type="button" hidden>下载核对副本</button>
+    </section>
   </dialog>
   <dialog id="catalog-dialog" aria-labelledby="catalog-title">
     <h2><svg class="icon"><use href="#box"/></svg><span id="catalog-title">商品库</span><button class="quiet close" aria-label="关闭">×</button></h2>

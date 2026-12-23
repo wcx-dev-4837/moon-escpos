@@ -1,4 +1,4 @@
-import { members, transactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
+import { members, transactions, reviewTransactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
 import { commit, pendingKey } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
@@ -61,9 +61,36 @@ export function exportBackup(storage, scope = 'all') {
   return JSON.stringify(file);
 }
 
-function readBackup(raw) {
+const auditFormat = 'moon-escpos.refund-audit';
+
+function auditFile(source, rawTransactions, rows) {
+  const { excess, unmatched } = reviewTransactions(rows);
+  return { format: auditFormat, version: 1, source, exportedAt: Date.now(),
+    rawTransactions, excess, unmatched };
+}
+
+// Read the stable string under the same lock as full backup. Parsing and
+// formatting can then happen outside the lock without re-reading storage.
+export function captureLedger(storage) {
+  return snapshot(storage).getItem(transactionKey) ?? '[]';
+}
+
+export function reviewCapturedLedger(raw) {
+  if (!isStrictJson(raw)) throw new Error('流水 JSON 损坏、包含重复字段或无效整数');
+  return auditFile('local', raw, JSON.parse(raw));
+}
+
+export function reviewBackupRefunds(raw) {
+  const file = readEnvelope(raw);
+  if (file.version !== 2) throw new Error('请使用包含成交流水的完整备份');
+  // Only copy the transaction collection. The original file stays with the operator.
+  return auditFile('backup', JSON.stringify(file.transactions), file.transactions);
+}
+
+function readEnvelope(raw) {
   if (!isStrictJson(raw)) throw new Error('JSON 损坏、包含重复字段或无效整数，请重新选择备份文件');
   const file = JSON.parse(raw);
+  if (file?.format === auditFormat) throw new Error('这是只读退款核对文件，不能用于恢复');
   const fields = file?.version === 2 ? Object.keys(keys) : ['products', 'orders'];
   if (file?.format !== format || ![1, 2].includes(file.version) || !timestamp(file.exportedAt) ||
       !only(file, ['format', 'version', 'exportedAt', ...fields]) ||
@@ -71,6 +98,11 @@ function readBackup(raw) {
       !('orders' in file || 'products' in file)) {
     throw new Error('请选择本应用导出的备份文件。单张小票请使用「导入 JSON」。');
   }
+  return file;
+}
+
+function readBackup(raw) {
+  const file = readEnvelope(raw);
   for (const type of Object.keys(keys)) {
     if (type in file) checkCollection(type, file[type]);
   }

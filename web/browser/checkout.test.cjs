@@ -136,3 +136,55 @@ test('cashier can reprice a return against the original net amount without chang
   await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('moon-escpos.transactions.v1'))[0].order.returned_items[0].unit_price_cents), 6210);
 });
+
+test('legacy refund audit is read-only, downloadable and rejected as a restore input', async t => {
+  const page = await openShop(t);
+  const fixture = 'web/fixtures/v031-overrefund.json';
+  const rows = JSON.parse(await readFile(fixture, 'utf8')).transactions;
+  const snapshot = () => page.evaluate(() => JSON.stringify(localStorage));
+  await page.evaluate(data => localStorage.setItem('moon-escpos.transactions.v1', data), JSON.stringify(rows));
+  const before = await snapshot();
+  await button(page, '备份与恢复').click();
+  await button(page, '核对本机流水').click({ timeout: 3000 });
+  const summary = page.locator('#backup-audit-result');
+  await summary.getByText(/超额.*2.00/).first().waitFor();
+  assert.match(await summary.textContent(), /RT-20261210-003/);
+  const download = page.waitForEvent('download');
+  await button(page, '下载核对副本').click();
+  const path = await (await download).path();
+  const file = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(JSON.parse(file.rawTransactions), rows);
+  assert.equal(file.excess[0].excess_cents, '200');
+  const selectFile = async path => {
+    const input = page.waitForEvent('filechooser');
+    await button(page, '选择备份文件').click();
+    await (await input).setFiles(path);
+  };
+  await selectFile(path);
+  await page.locator('#backup-error').filter({ hasText: '不能用于恢复' }).waitFor();
+  assert.equal(await page.isVisible('#backup-apply'), false);
+  assert.equal(await page.isVisible('#backup-audit-download'), false);
+  await selectFile(fixture);
+  await button(page, '核对所选文件').click();
+  await summary.getByText(/超额.*2.00/).first().waitFor();
+  assert.equal(await page.isVisible('#backup-apply'), false);
+  assert.equal(await snapshot(), before);
+});
+
+test('a read-only review retires a pending restore preview until the user reselects a mode', async t => {
+  const page = await openShop(t);
+  const file = JSON.parse(await readFile('web/fixtures/v031-overrefund.json','utf8'));
+  file.transactions[0].order.returned_items[0].unit_price_cents = 800;
+  await button(page, '备份与恢复').click();
+  await page.setInputFiles('#backup-file', {
+    name: 'valid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await button(page, '替换').click();
+  assert.ok(await page.isVisible('#backup-apply'));
+  await button(page, '核对所选文件').click();
+  assert.equal(await page.isVisible('#backup-apply'), false);
+  assert.ok(await page.isVisible('#backup-audit-download'));
+  await button(page, '替换').click();
+  assert.equal(await page.isVisible('#backup-audit-download'), false);
+  assert.ok(await page.isVisible('#backup-apply'));
+});

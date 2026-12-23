@@ -64,7 +64,7 @@ function identity({ template, order }) {
   return JSON.stringify([order.store_name.trim(), template, order.order_no.trim()]);
 }
 
-export function checkTransactions(rows, imported = false) {
+function checkRows(rows, imported) {
   if (!Array.isArray(rows)) throw new Error('成交流水无效');
   const ids = new Set(), events = new Set();
   for (const row of rows) {
@@ -81,6 +81,15 @@ export function checkTransactions(rows, imported = false) {
     ids.add(row.id);
     events.add(identity(row));
   }
+}
+
+export function reviewTransactions(rows) {
+  checkRows(rows, true);
+  return runRetail('refundAudit', rows);
+}
+
+export function checkTransactions(rows, imported = false) {
+  checkRows(rows, imported);
   if (imported) runRetail('ledger', rows);
 }
 
