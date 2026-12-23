@@ -102,7 +102,7 @@
 | `SetScale(w, h)` | `1D 21 ((w-1)<<4 \| (h-1))` | `GS ! n` 字符宽高放大倍数 (1x..8x) |
 | `Feed(n)` | `1B 64 n` | `ESC d n` 打印并走纸 `n` 行 |
 | `Cut(Full / Partial)` | `1D 56 00` / `1D 56 01` | `GS V m` 全切纸 / 半切纸 |
-| `Barcode(sys, data, h)` | `1D 68 h` + `1D 6B m len data` | 设置条码高度并输出 EAN13 / CODE39 / CODE128 |
+| `Barcode(sys, data, h)` | `1D 68 h` + `1D 6B m len data` | 设置条码高度并输出 EAN-13 / EAN-8 / UPC-A / ITF / CODE39 / CODE128 |
 | `QrCode(data, size, ec)` | `1D 28 6B ...` (Fn 165/167/169/180/181) | 设置型号、大小和纠错等级，存储并打印二维码 |
 | `PulseDrawer(pin, on_ms, off_ms)` | `1B 70 m t1 t2` | 毫秒数转成 2 ms 单位 |
 | `Beep(count, duration)` | `1B 42 n t` | 依赖机型的蜂鸣扩展 |
@@ -130,7 +130,7 @@
 
 所有文本按 UTF-8 编码。核心包不内置 GB18030 等传统代码页转码表，以保持零外部依赖与紧凑的 Wasm 体积；仅支持传统代码页的物理机型可在宿主发送层转码或切换固件至 UTF-8 模式。条码添加码集前缀、处理转义后再计算长度。二维码存储长度还包含三个控制参数。光栅位图按行从高位到低位打包，行尾补齐至整字节。读取位图前先把声明行数与剩余字节数除以行宽的结果比较，避免乘法溢出。
 
-打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码由 [qr.mbt](../qr.mbt) 生成 Model 2 矩阵。编码器按字节数和纠错级别选择版本，非 ASCII 内容加 UTF-8 ECI，分块计算 Reed-Solomon 纠错码，交织后按[二维码模块排列规则](https://www.thonky.com/qr-code-tutorial/module-placement-matrix)放置并比较八种掩码。SVG 保留四个模块的白边，数据超出容量时显示提示。实机仍使用打印机自己的二维码编码器。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
+打印程序应使用 `encode_escpos_checked()`，捕获 `EscposEncodeError` 后停止发送。兼容方法 `encode_escpos()` 失败时返回空字节串。SVG 预览对一维条码（EAN-13、EAN-8、UPC-A、ITF、CODE128、CODE39）按 ISO 标准条空模块编码渲染，二维码由 [qr.mbt](../qr.mbt) 生成 Model 2 矩阵。编码器按字节数和纠错级别选择版本，非 ASCII 内容加 UTF-8 ECI，分块计算 Reed-Solomon 纠错码，交织后按[二维码模块排列规则](https://www.thonky.com/qr-code-tutorial/module-placement-matrix)放置并比较八种掩码。SVG 保留四个模块的白边，数据超出容量时显示提示。实机仍使用打印机自己的二维码编码器。协议字段、参数范围和预览差异详见 [README 指令矩阵](../README.md#escpos-指令支持矩阵)。
 
 ### 门店计算与浏览器边界
 
