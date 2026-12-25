@@ -1,4 +1,8 @@
-# 开发交接 · R01
+# 开发交接 · 0.4.0
+
+[PR #33](https://github.com/wcx-dev-4837/moon-escpos/pull/33) 已合入主线 `b9f8849`，CI 与 Pages 部署通过。发版范围见 [V040](../specs/completed/V040.md)。发布结果及独立安装记录见 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.0)，注册表版本可用 `moon view wcx-dev-4837/moon-escpos@0.4.0` 核验。
+
+## R01 合并前记录
 
 **本地功能已完成**　分支 `feat/legacy-refund-review` 基于 `e15541e`。本轮远端基准为 `d8183a4`。上一轮 `e15541e` 尚未合入该主线，合并评审需一并考虑折后退款、条码和 JSON 改动。
 
@@ -15,7 +19,7 @@
 
 本地通过四后端各 374 项、独立差分 104 项、CLI 56 项、Node 93 项、Chrome 6 项、自审脚本测试 6 项。三个下游示例均已在四后端运行。详见 [复核记录](REVIEW.md) 和 [已完成任务](../specs/completed/R01.md)。
 
-## 交付边界与后续
+## R01 当时的交付边界与后续
 
 本轮交付本地提交和源码包。未推送、未开 PR、未运行远端 CI 或部署 Pages，未创建新 Release，未发布 Mooncakes。未接入真实门店数据和打印机。
 

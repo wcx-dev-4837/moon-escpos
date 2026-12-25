@@ -31,10 +31,11 @@ moon test
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装已发布的 0.3.1 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.0 版。
 
 ```sh
-moon add wcx-dev-4837/moon-escpos@0.3.1
+moon update
+moon add wcx-dev-4837/moon-escpos@0.4.0
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
@@ -132,7 +133,7 @@ test "receipt bytes and sale" {
 
 恢复不会修改当前草稿或自动打印。若预览后其他标签页修改了相关数据，请重新选择文件并核对预览。
 
-#### 核对旧版退款（本地源码新增）
+#### 核对旧版退款（0.4.0 新增）
 
 1. 打开 **备份与恢复**，选择 **核对本机流水**。若手上只有旧版完整备份，请先 **选择备份文件**，再点 **核对所选文件**。即使超额退款阻止恢复，仍能单独核对交易。核对不触发恢复。
 2. 按门店、原单号和 SKU 查看所有相关退货单、已退、可退和超额金额。例如实付 8 元、已退 10 元时，超额为 2 元。查不到同店原单的退货会单列，请人工核实。商品、会员和历史订单不在核对范围内。
