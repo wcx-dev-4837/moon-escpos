@@ -153,7 +153,7 @@
 
 ## 8. mooncakes.io 发布前检查
 
-模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.3.1`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.4.0`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
 
 1. 在干净检出目录运行 README 列出的全部检查。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
 2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。
