@@ -298,6 +298,7 @@ test('interrupted store can inspect, compare and download evidence without autho
   const before = await snapshot();
   await button(page, '备份与恢复').click();
   assert.ok(await page.isVisible('#backup-interruption'));
+  assert.equal(await page.isVisible('#backup-count'), false);
   await button(page, '核对中断现场').click();
   const result = page.locator('#backup-incident-result');
   await result.filter({ hasText: '未通过校验' }).waitFor();
@@ -314,6 +315,8 @@ test('interrupted store can inspect, compare and download evidence without autho
   assert.equal(copy.collections.products.raw, JSON.parse(before)['moon-escpos.products.v1']);
   await page.setInputFiles('#backup-file', path);
   await page.locator('#backup-error').filter({ hasText: '不能用于恢复' }).waitFor();
+  await button(page, '对照所选备份').click();
+  await result.filter({ hasText: '不能用于恢复' }).waitFor();
   assert.equal(await page.isVisible('#backup-incident-download'), false);
   await page.setInputFiles('#backup-file', {
     name: 'trusted.json', mimeType: 'application/json', buffer: Buffer.from(trusted),
@@ -348,6 +351,7 @@ test('another tab changing the interruption retires the evidence and pending dow
   await page.locator('#backup-error').filter({ hasText: '已变化' }).waitFor();
   await writer.evaluate(() => localStorage.removeItem('moon-escpos.pending.v1'));
   await page.locator('#backup-interruption').waitFor({ state: 'hidden' });
+  await page.locator('#backup-count').filter({ hasText: '商品 1 款' }).waitFor();
 });
 
 test('pasted store and receipt padding never turn a linked refund into an external refund', async t => {

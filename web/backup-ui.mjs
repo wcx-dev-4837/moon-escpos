@@ -145,9 +145,17 @@ export function setupBackup(notify, downloadFile) {
     for (const button of field('mode').children) button.setAttribute('aria-pressed', 'false');
   }
 
-  function updateInterruption() {
+  function refreshStatus() {
+    field('count').hidden = true;
     try {
-      field('interruption').hidden = localStorage.getItem(pendingKey) === null;
+      const pending = localStorage.getItem(pendingKey) !== null;
+      field('interruption').hidden = !pending;
+      // Normal list readers treat an absent key as empty. That is not a
+      // reliable count when an interrupted write may have lost the list.
+      if (pending) return;
+      field('count').textContent = ['商品 ' + count(listProducts, ' 款'), '历史 ' + count(listOrders, ' 条'),
+        '会员 ' + count(members, ' 位'), '成交 ' + count(transactions, ' 笔')].join('　');
+      field('count').hidden = false;
     } catch {
       field('interruption').hidden = true;
       error('无法访问本机数据，请检查浏览器存储权限');
@@ -155,7 +163,7 @@ export function setupBackup(notify, downloadFile) {
   }
   window.addEventListener('storage', event => {
     if (!dialog.open || (event.key !== null && !event.key.startsWith('moon-escpos.'))) return;
-    updateInterruption();
+    if (event.key === pendingKey || event.key === null) refreshStatus();
     if (incident || field('incident-local').disabled) {
       clearReview();
       error('本机数据已变化，请重新核对');
@@ -166,9 +174,9 @@ export function setupBackup(notify, downloadFile) {
     beginReview();
     const request = revision;
     const reference = compare ? raw : null;
-    if (compare && !reference) return error('请先选择完整备份');
     field('incident-local').disabled = field('incident-compare').disabled = true;
     try {
+      if (compare && !reference) throw new Error('请先选择完整备份');
       const captured = await exclusive(() => captureInterruption(localStorage, reference));
       if (request !== revision || !dialog.open) return;
       describeInterruption(captured, input.files[0]?.name);
@@ -176,7 +184,11 @@ export function setupBackup(notify, downloadFile) {
       field('incident-download').hidden = false;
       field('incident-download').scrollIntoView({ block: 'nearest' });
     } catch (e) {
-      if (request === revision) error(e.message);
+      if (request !== revision || !dialog.open) return;
+      const warning = document.createElement('p');
+      warning.className = 'warning';
+      warning.textContent = e.message;
+      field('incident-result').replaceChildren(warning);
     } finally {
       if (request === revision) field('incident-local').disabled = field('incident-compare').disabled = false;
     }
@@ -261,10 +273,8 @@ export function setupBackup(notify, downloadFile) {
 
   field('open').onclick = () => {
     reset();
-    updateInterruption();
+    refreshStatus();
     field('scope').value = 'all';
-    field('count').textContent = ['商品 ' + count(listProducts, ' 款'), '历史 ' + count(listOrders, ' 条'),
-      '会员 ' + count(members, ' 位'), '成交 ' + count(transactions, ' 笔')].join('　');
     dialog.showModal();
   };
   dialog.onclose = () => {
