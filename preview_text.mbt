@@ -1,4 +1,11 @@
 ///|
+fn drawer_caption(pin : DrawerPin, on_ms : Int32, off_ms : Int32) -> String {
+  let on = drawer_ticks(on_ms) * 2
+  let off = drawer_ticks(off_ms) * 2
+  "[CASH DRAWER: \{pin} \{on}ms/\{off}ms]"
+}
+
+///|
 /// Render the receipt as a framed terminal text preview. Every non-empty
 /// output line has an exact display width of `receipt.columns() + 4`.
 pub fn render_text(receipt : Receipt) -> String {
@@ -25,7 +32,7 @@ pub fn render_text(receipt : Receipt) -> String {
       | SelectCodePage(_)
       | SetChineseMode(_) => continue
       PulseDrawer(pin, on_ms, off_ms) =>
-        caption("[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]")
+        caption(drawer_caption(pin, on_ms, off_ms))
       Beep(count, dur) => caption("[BEEP: \{count}x (unit \{dur})]")
       RasterImage(bmp, mode) => {
         let (mw, mh) = mode.multipliers()

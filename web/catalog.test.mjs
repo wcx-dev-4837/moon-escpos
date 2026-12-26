@@ -17,6 +17,14 @@ test('a new catalog starts empty without adding demo products', () => {
   assert.deepEqual(listProducts(memory()), []);
 });
 
+test('an unfinished decimal cannot silently become a whole-yuan price', () => {
+  const storage = memory();
+  assert.throws(() => saveProduct(storage, { ...form, price: '10.' }), /售价/);
+  assert.deepEqual(listProducts(storage), []);
+  const item = saveProduct(storage, { ...form, price: '10.0' });
+  assert.equal(item.unit_price_cents, 1000);
+});
+
 test('create, update and delete persist without changing other products', () => {
   const storage = memory();
   const a = saveProduct(storage, form);

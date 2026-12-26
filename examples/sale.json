@@ -6,7 +6,7 @@
     {"sku": "TS-M-WHT", "name": "纯棉T恤", "spec": "白色/M", "qty": 1, "unit_price_cents": 6900},
     {"sku": "HD-L", "name": "连帽卫衣", "spec": "蓝色/L", "qty": 1, "unit_price_cents": 15900}
   ],
-  "discount_label": "卫衣立减",
+  "discount_label": "整单立减",
   "discount_cents": 2000,
   "payment_method": "微信支付",
   "return_url": "",

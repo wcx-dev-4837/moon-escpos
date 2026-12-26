@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
-import { previewCheckout, transactions } from '../_build/site/store.mjs';
+import { previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
@@ -263,4 +263,64 @@ test('backup import rejects a fractional cent even when JS rounds it to zero', (
   const dest = memory();
   assert.throws(() => previewRestore(dest, raw));
   assert.deepEqual(dest.dump(), {});
+});
+
+test('a failed checkout and rollback cannot deduct the same item twice on retry', () => {
+  const db = memory();
+  seedDemoProducts(db);
+  const backup = exportBackup(db);
+  const item = { ...examples.sale.items[0], sku: 'TS-M-WHT', qty: 1 };
+  const sale = { template: 'sale', paper: '58mm',
+    order: { ...examples.sale, items: [item], discount_cents: 0 } };
+  const write = db.setItem;
+  let failed = false;
+  db.setItem = (k, v) => {
+    if (k === transactionKey) failed = true;
+    if (failed && (k === transactionKey || k === productKey)) throw Error('storage unavailable');
+    write(k, v);
+  };
+  assert.throws(() => previewCheckout(db, sale).apply(), /回滚/);
+  db.setItem = write;
+  assert.equal(listProducts(db, item.sku)[0].stock, 44);
+  assert.equal(transactions(db).length, 0);
+  const before = db.dump();
+  assert.throws(() => previewCheckout(db, sale), /写入/);
+  assert.throws(() => previewRestore(db, backup, 'merge'), /写入/);
+  assert.throws(() => previewRestore(db, exportBackup(sample(), 'products'), 'replace'), /写入/);
+  assert.deepEqual(db.dump(), before);
+  previewRestore(db, backup, 'replace').apply();
+  previewCheckout(db, sale).apply();
+  assert.equal(listProducts(db, item.sku)[0].stock, 44);
+  assert.equal(JSON.parse(exportBackup(db)).transactions.length, 1);
+});
+
+test('a marker arriving after preview invalidates both checkout and full replacement', () => {
+  const db = memory();
+  const checkout = previewCheckout(db, { template: 'sale', paper: '58mm', order: examples.sale });
+  const restore = previewRestore(db, exportBackup(sample()), 'replace');
+  db.setItem(pendingKey, '1');
+  const before = db.dump();
+  for (const plan of [checkout, restore]) {
+    assert.throws(() => plan.apply(), /写入|变化/);
+    assert.deepEqual(db.dump(), before);
+  }
+});
+
+test('failed recovery preserves the warning until a verified full replacement succeeds', () => {
+  const db = memory({ [pendingKey]: '1' });
+  const backup = exportBackup(sample());
+  const write = db.setItem;
+  db.setItem = (k, v) => {
+    if (k === productKey) throw Error('quota');
+    write(k, v);
+  };
+  assert.throws(() => previewRestore(db, backup, 'replace').apply(), /写入/);
+  assert.deepEqual(db.dump(), { [pendingKey]: '1' });
+  db.setItem = write;
+  // Even when no collection differs, a confirmed repair must be possible.
+  const plan = previewRestore(db, exportBackup(memory()), 'replace');
+  assert.ok(plan.changed);
+  plan.apply();
+  assert.equal(db.getItem(pendingKey), null);
+  assert.deepEqual(JSON.parse(exportBackup(db)).transactions, []);
 });

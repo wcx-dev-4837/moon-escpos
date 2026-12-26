@@ -37,10 +37,10 @@ test "return only reverses all units and shows the original channel" {
     exchange_items: [],
   }
   let t = order.totals()
-  assert_eq(t.returned_cents, 20700N)
-  assert_eq(t.difference_cents, -20700N)
+  assert_eq(t.returned_cents, 18915N)
+  assert_eq(t.difference_cents, -18915N)
   let ops = build_return_exchange_receipt(order).operations()
-  assert_true(ops.contains(KvLine("应退金额", "RMB 207.00")))
+  assert_true(ops.contains(KvLine("应退金额", "RMB 189.15")))
   assert_true(ops.contains(KvLine("原路退款", order.payment_method)))
   assert_false(ops.contains(TextLine("换新商品")))
 }
@@ -130,15 +130,15 @@ test "shift amounts include discounts refunds and replacements exactly once" {
   assert_eq(t.return_count, 1)
   assert_eq(t.gross_sales_cents, 139200N)
   assert_eq(t.discount_cents, 6000N)
-  assert_eq(t.returned_cents, 6900N)
+  assert_eq(t.returned_cents, 6305N)
   assert_eq(t.exchange_cents, 5990N)
-  assert_eq(t.net_cents, 132290N)
+  assert_eq(t.net_cents, 132885N)
 }
 
 ///|
 test "shift four payment methods reconcile to net" {
   let t = demo_shift().totals()
-  assert_eq(t.channel_cents["微信支付"], 62690N)
+  assert_eq(t.channel_cents["微信支付"], 63285N)
   assert_eq(t.channel_cents["支付宝"], 25900N)
   assert_eq(t.channel_cents["现金"], 13800N)
   assert_eq(t.channel_cents["银行卡"], 29900N)
@@ -150,13 +150,28 @@ test "shift four payment methods reconcile to net" {
 }
 
 ///|
+test "pasted padding cannot split a channel in the printed shift" {
+  let original = demo_shift()
+  let back = {
+    ..original.returns[0],
+    payment_method: "\u3000微信支付\uFEFF",
+  }
+  let shift = { ..original, returns: [back], }
+  let totals = shift.totals()
+  assert_eq(totals.channel_cents["微信支付"], 63285N)
+  assert_eq(totals.channel_cents.length(), 4)
+  assert_eq(shift.returns[0].payment_method, "\u3000微信支付\uFEFF")
+  reject_shift({ ..shift, returns: [{ ..back, payment_method: "\uFEFF", }], })
+}
+
+///|
 test "return-only shift can have negative net and no positive sellers" {
   let r = demo_shift()
   let entry = { ..r.returns[0], exchange_items: [], }
   let shift = { ..r, sales: [], returns: [entry], }
   let t = shift.totals()
-  assert_eq(t.net_cents, -6900N)
-  assert_eq(t.channel_cents["微信支付"], -6900N)
+  assert_eq(t.net_cents, -6305N)
+  assert_eq(t.channel_cents["微信支付"], -6305N)
   assert_true(t.best_sellers.is_empty())
   assert_true(
     build_shift_settlement_receipt(shift)
@@ -177,12 +192,12 @@ test "additional payment channel gets exchange surcharge" {
   }
   let shift = { ..r, returns: [order], sales: [], }
   let t = shift.totals()
-  assert_eq(t.channel_cents["储值卡"], 910N)
-  assert_eq(t.net_cents, 910N)
+  assert_eq(t.channel_cents["储值卡"], 315N)
+  assert_eq(t.net_cents, 315N)
   assert_true(
     build_shift_settlement_receipt(shift)
     .operations()
-    .contains(KvLine("储值卡", "9.10")),
+    .contains(KvLine("储值卡", "3.15")),
   )
 }
 
@@ -346,7 +361,7 @@ test "CLI rejects fractional cents and missing original order" {
   let raw = @json.to_json(demo_return()).stringify()
   for
     bad in [
-      raw.replace(old="6900", new="6900.1"),
+      raw.replace(old="6305", new="6305.1"),
       raw.replace(old=demo_return().original_order_no, new=""),
     ] {
     assert_true(
@@ -405,15 +420,15 @@ test "58mm exchange receipt snapshot" {
       #|| -------------------------------- |
       #|| 退回商品                         |
       #|| 纯棉基础短袖T恤 (白色/M)         |
-      #|| TS-M-WHT @69.00     -x1   -69.00 |
-      #|| 退回小计                  -69.00 |
+      #|| TS-M-WHT @63.05     -x1   -63.05 |
+      #|| 退回小计                  -63.05 |
       #|| -------------------------------- |
       #|| 换新商品                         |
       #|| 纯棉基础短袖T恤 (黑色/L)         |
       #|| TS-L-BLK @59.90     +x1   +59.90 |
       #|| 换新小计                   59.90 |
       #|| ================================ |
-      #|| 应退金额                RMB 9.10 |
+      #|| 应退金额                RMB 3.15 |
       #|| 原路退款                微信支付 |
       #|| -------------------------------- |
       #||                                  |
@@ -446,12 +461,12 @@ test "80mm shift receipt snapshot" {
       #|| 退换笔数                                       1 |
       #|| 销售毛额                                 1392.00 |
       #|| 折扣总额                                  -60.00 |
-      #|| 退回金额                                  -69.00 |
+      #|| 退回金额                                  -63.05 |
       #|| 换新金额                                   59.90 |
-      #|| 净实收总额                           RMB 1322.90 |
+      #|| 净实收总额                           RMB 1328.85 |
       #|| ================================================ |
       #|| 分渠道对账                                       |
-      #|| 微信支付                                  626.90 |
+      #|| 微信支付                                  632.85 |
       #|| 支付宝                                    259.00 |
       #|| 现金                                      138.00 |
       #|| 银行卡                                    299.00 |

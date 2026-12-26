@@ -32,7 +32,7 @@ pub(all) struct Member {
 fn valid_text(value : String, limit : Int32) -> Bool {
   value.length() > 0 &&
   value.length() <= limit &&
-  value.trim().to_owned() == value &&
+  @fields.trim(value) == value &&
   !value.iter().any(c => c.is_ascii_control())
 }
 
@@ -192,7 +192,7 @@ pub fn scan_product(
   code : String,
   fold~ : (String) -> String = String::to_lower,
 ) -> ScanMatch {
-  let token = code.trim().to_owned()
+  let token = @fields.trim(code)
   if token == "" {
     return NotFound
   }

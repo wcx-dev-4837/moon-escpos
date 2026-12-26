@@ -57,6 +57,41 @@ test "external receipt roundtrip" {
   assert_eq(@escpos.bytes_to_hex(bytes), "1B 40 4F 4B 0A")
   assert_eq(@escpos.receipt_from_json_string(receipt.to_json_string()), receipt)
 }
+
+///|
+test "legacy refund audit, strict ledger and safe replacement" {
+  let demo = @escpos.default_demo_order()
+  let item = { ..demo.items[0], qty: 1, unit_price_cents: 1000, }
+  let sale = { ..demo, items: [item], discount_cents: 200, }
+  let planned = @retail.plan_refund_items(sale, [], [item])
+  assert_eq(planned.length(), 1)
+  assert_eq(planned[0].unit_price_cents, 800)
+  let old : @escpos.ReturnExchangeOrder = {
+    store_name: sale.store_name,
+    order_no: "R01",
+    original_order_no: sale.order_no,
+    cashier: sale.cashier,
+    returned_items: [item],
+    exchange_items: [],
+    payment_method: sale.payment_method,
+  }
+  let a : @retail.Posting = { trade: Sale(sale), member_id: "", changes: [], }
+  let b : @retail.Posting = { ..a, trade: Refund(old), }
+  let report = @retail.audit_refunds([b, a])
+  assert_eq(report.excess.length(), 1)
+  assert_eq(report.excess[0].excess_cents, 200N)
+  assert_eq(old.returned_items[0].unit_price_cents, 1000)
+  assert_true((Some(@retail.validate_ledger([a, b])) catch { _ => None }) is None)
+  let safe = { ..b, trade: Refund({ ..old, returned_items: planned, }), }
+  @retail.validate_ledger([a, safe])
+  assert_true(@retail.audit_refunds([a, safe]).excess.is_empty())
+}
+
+///|
+test "non-integer JSON cannot round to an integer" {
+  assert_true((Some(@escpos.parse_integer_json("1e-400")) catch { _ => None }) is None)
+  assert_true((Some(@escpos.parse_integer_json("10e-1")) catch { _ => None }) is Some(_))
+}
 '@
 # Run the README example verbatim in the consumer package.
 $example = [regex]::Match($readme, '(?s)```moonbit\s+(///\|\s+test "receipt bytes and sale".*?)\s*```')
@@ -68,21 +103,22 @@ foreach ($wf in 'checkout', 'gateway', 'refund_audit') {
 }
 Push-Location -LiteralPath $consumer
 try {
-    $checkout = moon run checkout --target js
-    if (($checkout -join "`n").Trim() -cne 'TS-M 5 -> 3 | net 2200 cents | 2 units') {
-        throw "Unexpected checkout result: $checkout"
-    }
-    $gateway = moon run gateway --target js
-    if (($gateway -join "`n").Trim() -notlike 'gateway: full * events -> reprint * events*') {
-        throw "Unexpected gateway result: $gateway"
-    }
-    $refund = moon run refund_audit --target js
-    if (($refund -join "`n").Trim() -notlike 'refund_audit: splits * == * net*') {
-        throw "Unexpected refund_audit result: $refund"
-    }
-    Write-Host "Verified 3 downstream workflow examples as an external consumer"
     moon check --deny-warn --target all .
     moon test --deny-warn --target all .
+    $expectedResults = [ordered]@{
+        checkout = 'TS-M 5 -> 3 | net 2200 cents | 2 units'
+        gateway = 'gateway: full 24 events -> reprint 23 events (drawer stripped, QR & raster intact)'
+        refund_audit = 'refund_audit: splits [299, 300, 300] cents == 899 net | red-ink receipt & safe CSV verified'
+    }
+    foreach ($target in 'wasm', 'wasm-gc', 'js', 'native') {
+        foreach ($wf in $expectedResults.Keys) {
+            $output = moon run $wf --target $target --deny-warn
+            if (($output -join "`n").Trim() -cne $expectedResults[$wf]) {
+                throw "Unexpected $wf result on ${target}: $output"
+            }
+        }
+        Write-Host "Verified 3 external workflows on $target"
+    }
 } finally {
     Pop-Location
 }

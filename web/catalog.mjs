@@ -1,5 +1,6 @@
 import { sameOrder } from './history.mjs';
 import { runRetail } from './retail.mjs';
+import { writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.products.v1';
 export { key as productKey };
@@ -7,7 +8,7 @@ const maxInt = 2147483647;
 
 // Never multiply floating-point yuan amounts by 100.
 export function cents(value) {
-  if (!/^\d+(\.\d{0,2})?$/.test(value)) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return null;
   const [whole, part = ''] = value.split('.');
   const amount = Number(whole + part.padEnd(2, '0'));
   return amount <= maxInt ? amount : null;
@@ -16,7 +17,7 @@ export function cents(value) {
 // JSON.stringify would turn non-finite numbers into null, a valid untracked stock.
 function checkNumbers(product) {
   const valid = value => Number.isInteger(value) && value >= 0 && value <= maxInt;
-  if (!valid(product.unit_price_cents)) throw new Error('售价需在 0 至 21474836.47 元之间，最多两位小数');
+  if (!valid(product.unit_price_cents)) throw new Error('售价需在 0 至 21474836.47 元之间，使用小数点时请填写一至两位小数');
   if (product.stock !== null && !valid(product.stock)) throw new Error('库存需为 0 至 2147483647 的整数');
 }
 
@@ -64,14 +65,14 @@ export function saveProduct(storage, form, original = null) {
   if (original) products.splice(currentIndex(products, original), 1);
   runRetail('saveProduct', [...products, product]);
   products.unshift(product);
-  storage.setItem(key, JSON.stringify(products));
+  writeCollection(storage, key, JSON.stringify(products));
   return product;
 }
 
 export function deleteProduct(storage, original) {
   const products = listProducts(storage);
   products.splice(currentIndex(products, original), 1);
-  storage.setItem(key, JSON.stringify(products));
+  writeCollection(storage, key, JSON.stringify(products));
 }
 
 const demoProducts = [

@@ -178,6 +178,46 @@ test "sales totals use net units, exchange differences and local payment days" {
 }
 
 ///|
+test "reports combine padded payment methods without changing embedded spaces" {
+  guard purchase(2) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let ret : Trade = Refund({ ..r, payment_method: "\u00A0现金\u3000", })
+  let separate : Trade = Sale({ ..s, payment_method: "现 金", })
+  let rows = [("D", purchase(2)), ("D", ret), ("D", separate)]
+  let report = sales_report(rows)
+  assert_eq(report.channels, [("现金", 2600N), ("现 金", 2200N)])
+  assert_eq(report.products[0].sku, " ts-M ")
+  let bad : Trade = Sale({ ..s, payment_method: "\uFEFF", })
+  assert_true((Some(sales_report([("D", bad)])) catch { _ => None }) is None)
+}
+
+///|
+test "public reports reject blank product identifiers, names and descriptions" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let line = s.items[0]
+  for
+    item in [
+      { ..line, sku: "\u3000", },
+      { ..line, name: "\u00A0", },
+      { ..line, spec: "\uFEFF", },
+    ] {
+    let cases : Array[Trade] = [
+      Refund({ ..r, returned_items: [item], }),
+      Refund({ ..r, exchange_items: [item], }),
+      Sale({ ..s, items: [item], }),
+    ]
+    for bad in cases {
+      assert_true(
+        (Some(sales_report([("D", bad)])) catch { _ => None }) is None,
+      )
+    }
+  }
+}
+
+///|
 test "allocate_sale_discount conserves exact cents and splits unit remainders" {
   let demo = @escpos.default_demo_order()
   // 3 identical 10.00 items + 1 7.00 item = 37.00 gross, 5.00 (500c) discount -> 3200c net.
@@ -397,4 +437,175 @@ test "refund audit order is stable across file order, stores and external refere
   assert_eq(left, right)
   assert_eq(right.excess[0].store, "A")
   assert_eq(right.unmatched[0].refund_no, "X")
+}
+
+///|
+/// Each trade must fail independently, even with no other entries to match it.
+fn invalid_movements() -> Array[Trade] raise {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  [
+    Sale({ ..s, discount_cents: 1201, }),
+    Sale({ ..s, discount_cents: -1, }),
+    Sale({
+      ..s,
+      items: [{ ..s.items[0], unit_price_cents: -1, }],
+      discount_cents: 0,
+    }),
+    Sale({ ..s, items: [], discount_cents: 0, }),
+    Refund({
+      ..r,
+      returned_items: [{ ..r.returned_items[0], unit_price_cents: -1, }],
+    }),
+    Refund({
+      ..r,
+      exchange_items: [{ ..r.exchange_items[0], unit_price_cents: -1, }],
+    }),
+    Refund({ ..r, returned_items: [], }),
+  ]
+}
+
+///|
+test "stock planning rejects invalid amounts and missing sale or return lines" {
+  for trade in invalid_movements() {
+    assert_true(
+      (Some(plan_stock([shirt()], trade)) catch { _ => None }) is None,
+    )
+  }
+}
+
+///|
+test "invalid movements cannot be counted as zero-value trades" {
+  for trade in invalid_movements() {
+    assert_true((Some(trade.amounts()) catch { _ => None }) is None)
+    assert_true(
+      (Some(sales_report([("day", trade)])) catch { _ => None }) is None,
+    )
+  }
+  assert_eq(sales_report([]).net, 0N)
+}
+
+///|
+test "ledger rejects invalid standalone trades without requiring a matched sale" {
+  for trade in invalid_movements() {
+    let row : Posting = { trade, member_id: "", changes: [], }
+    assert_true((Some(validate_ledger([row])) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "audit rejects invalid trades before classifying unmatched refunds" {
+  for trade in invalid_movements() {
+    let row : Posting = { trade, member_id: "", changes: [], }
+    assert_true((Some(audit_refunds([row])) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "fully discounted sales and valid zero-price external returns still move stock" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let free : Trade = Sale({ ..s, discount_cents: 1200, })
+  let external : Trade = Refund({
+    ..r,
+    original_order_no: "external",
+    returned_items: [{ ..r.returned_items[0], unit_price_cents: 0, }],
+    exchange_items: [],
+  })
+  let a = plan_stock([shirt()], free)
+  let b = plan_stock([{ ..shirt(), stock: Some(4), }], external)
+  assert_eq(a.changes[0].after, 4)
+  assert_eq(b.changes[0].after, 5)
+  let rows : Array[Posting] = [
+    { trade: free, member_id: "", changes: a.changes, },
+    { trade: external, member_id: "", changes: b.changes, },
+  ]
+  validate_ledger(rows)
+  assert_eq(audit_refunds(rows).unmatched[0].original_no, "external")
+}
+
+///|
+test "padded refund references retain the original amount and member constraints" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let a : Posting = { trade: Sale(s), member_id: "M", changes: [], }
+  let b : Posting = {
+    ..a,
+    trade: Refund({
+      ..r,
+      store_name: "\u3000一店",
+      original_order_no: "S1\uFEFF",
+    }),
+  }
+  let audit = audit_refunds([b, a])
+  assert_true(audit.unmatched.is_empty())
+  assert_eq(audit.excess[0].excess_cents, 100N)
+  assert_true((Some(validate_ledger([a, b])) catch { _ => None }) is None)
+  assert_true(
+    (Some(audit_refunds([a, { ..b, member_id: "other", }])) catch { _ => None })
+    is None,
+  )
+  for number in ["S 1", "S1\u0085"] {
+    let other = { ..b, trade: Refund({ ..r, original_order_no: number, }), }
+    assert_eq(audit_refunds([a, other]).unmatched.length(), 1)
+  }
+}
+
+///|
+test "padded SKU matches one inventory entry, one paid price and one report line" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let item = { ..s.items[0], sku: "\u00A0TS-M\u3000", }
+  let sale = { ..s, items: [item], }
+  let stock = plan_stock([shirt()], Sale(sale))
+  assert_eq(stock.changes, [{ sku: "TS-M", before: 5, after: 4, }])
+  let ret = plan_refund_items(sale, [], r.returned_items)
+  assert_eq(ret[0].unit_price_cents, 1000)
+  assert_eq(ret[0].sku, item.sku)
+  let back : Trade = Refund({ ..r, exchange_items: [], })
+  let stats = sales_report([("day", Sale(sale)), ("day", back)])
+  assert_eq(stats.products.length(), 1)
+  assert_eq(stats.products[0].units, 0N)
+}
+
+///|
+test "catalog and member keys cannot contain invisible padding" {
+  let p = shirt()
+  let m : Member = { id: "m", name: "甲", code: "vip", phone: "", }
+  for
+    pad in [
+      "\u3000", "\uFEFF", "\u00A0", "\u2028", "\u2007", "\u202F", "\u205F",
+    ] {
+    assert_true(
+      (Some(validate_catalog([{ ..p, sku: pad + p.sku, }])) catch { _ => None })
+      is None,
+    )
+    assert_true(
+      (Some(validate_members([{ ..m, code: m.code + pad, }])) catch {
+        _ => None
+      })
+      is None,
+    )
+    assert_true(scan_product([p], pad + p.sku + pad) is Matched(_))
+  }
+}
+
+///|
+test "ledger cannot accept a blank sale number or classify an empty original as external" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let cases : Array[Trade] = [
+    Sale({ ..s, order_no: "\u3000", }),
+    Refund({ ..r, store_name: "\uFEFF", }),
+    Refund({ ..r, original_order_no: "\u00A0", }),
+  ]
+  for trade in cases {
+    let row : Posting = { trade, member_id: "", changes: [], }
+    assert_true((Some(audit_refunds([row])) catch { _ => None }) is None)
+  }
 }

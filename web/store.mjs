@@ -3,7 +3,7 @@ import { amounts, runRetail } from './retail.mjs';
 import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { localTime, movement, csv } from './reconcile.mjs';
-import { commit } from './storage.mjs';
+import { commit, requireSettled, writeCollection } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
@@ -50,12 +50,12 @@ export function saveMember(storage, form, original = null) {
     code: form.code.trim(), phone: form.phone.trim() };
   list.unshift(m);
   checkMembers(list);
-  storage.setItem(memberKey, JSON.stringify(list));
+  writeCollection(storage, memberKey, JSON.stringify(list));
   return m;
 }
 
 export function deleteMember(storage, original) {
-  storage.setItem(memberKey, JSON.stringify(withoutOriginal(storage, original)));
+  writeCollection(storage, memberKey, JSON.stringify(withoutOriginal(storage, original)));
 }
 
 // An order number identifies one business event per store and receipt type.
@@ -115,6 +115,7 @@ export function priceReturn(storage, order) {
 }
 
 export function previewCheckout(storage, snapshot) {
+  requireSettled(storage);
   const record = structuredClone(snapshot);
   const { template, order, paper } = record;
   if (!['sale', 'return'].includes(template) ||
@@ -162,10 +163,11 @@ export function previewCheckout(storage, snapshot) {
 
 export function report(ledger, { from, to, store, cashier, memberId } = {}) {
   if (from && to && from > to) throw new Error('结束日期不能早于开始日期');
+  const shop = store?.trim(), operator = cashier?.trim();
   const selected = [];
   for (const record of ledger) {
     const order = record.order;
-    if ((store && store !== order.store_name) || (cashier && cashier !== order.cashier) ||
+    if ((shop && shop !== order.store_name.trim()) || (operator && operator !== order.cashier.trim()) ||
         (memberId && memberId !== record.memberId)) continue;
     const day = localTime(record.savedAt).slice(0, 10);
     if ((from && day < from) || (to && day > to)) continue;

@@ -305,7 +305,7 @@ function validateFields() {
     if (node.validity.badInput) message = '请填写有效时间';
     else if (node.required && !value) message = '请填写' + node.getAttribute('aria-label');
     else if (node.inputMode === 'decimal' && cents(value) == null)
-      message = '请输入 0 至 21474836.47 之间的金额，最多两位小数';
+      message = '请输入 0 至 21474836.47 之间的金额，使用小数点时请填写一至两位小数';
     else if (node.inputMode === 'numeric' && (!/^\d+$/.test(value) || +value < 1 || +value > 2147483647))
       message = '数量必须为正整数，最大为 2147483647';
     else if (/[\x00-\x1f\x7f]/.test(node.value)) message = '请移除控制字符';
@@ -414,8 +414,9 @@ async function store(record, prefix = '') {
   try {
     await exclusive(() => saveOrder(localStorage, record));
     notify(prefix + '已保存到历史订单');
-  } catch {
-    notify(prefix + '订单未保存，请检查浏览器存储权限或剩余空间', true);
+  } catch (e) {
+    const reason = e instanceof DOMException ? '请检查浏览器存储权限或剩余空间' : e.message;
+    notify(prefix + '订单未保存。' + reason, true);
   }
 }
 
@@ -474,8 +475,8 @@ function showRecords() {
       try {
         await exclusive(() => deleteOrder(localStorage, record.id));
         showRecords();
-      } catch {
-        alert('未能删除订单，请检查浏览器存储权限');
+      } catch (e) {
+        alert('未能删除订单。' + (e instanceof DOMException ? '请检查浏览器存储权限' : e.message));
       }
     });
     row.append(info, open, remove);

@@ -33,7 +33,7 @@ def read_manifest(path: Path | str, readme_path: Path | str | None = None) -> di
     if readme_path is not None:
         readme_text = Path(readme_path).read_text(encoding='utf-8')
         expected_install = f"moon add {manifest['name']}@{manifest['version']}"
-        if expected_install not in readme_text:
+        if not any(line.strip() == expected_install for line in readme_text.splitlines()):
             raise ValueError(f'README install snippet missing {expected_install!r}')
     return manifest
 

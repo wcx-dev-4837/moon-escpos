@@ -9,9 +9,11 @@
 
 ---
 
-[安装与最小示例](#install) · [三种场景与验收步骤](docs/VERIFICATION.md) · [协议覆盖矩阵](docs/protocol-coverage.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
+[安装与最小示例](#install) · [场景与验收步骤](docs/VERIFICATION.md) · [协议覆盖矩阵](docs/protocol-coverage.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
 
 核心库和 `retail` 包用 MoonBit 实现，支持 Native、Wasm、Wasm GC 和 JavaScript。网页复用这两个包，用 JavaScript 处理界面、浏览器存储和设备连接。可在没有打印机的环境中生成字节流并检查预览。
+
+**版本说明**　[0.4.1](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.1) 修复了退款匹配、库存写入中断和渠道汇总问题，详见[变更记录](CHANGELOG.md)。在本地检出目录执行 `node web/build.mjs`，通过静态服务器打开 `_build/site` 即可验证网页改动。
 
 <a id="install"></a>
 
@@ -31,11 +33,11 @@ moon test
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.0 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.1 版。
 
 ```sh
 moon update
-moon add wcx-dev-4837/moon-escpos@0.4.0
+moon add wcx-dev-4837/moon-escpos@0.4.1
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
@@ -91,6 +93,8 @@ test "receipt bytes and sale" {
 
 **折扣与分批退款**　优惠金额按整单分摊，优惠名称只作展示。相同 SKU 按折后单价从低到高依次退回。有分币尾差时会自动拆行。例如 3 件单价 10 元的商品共优惠 1 元，分三次各退一件时依次退 9.66、9.67、9.67 元。手动调低退款金额后，下一次计算仍按已退数量分配剩余件，未退差额不会自动补发。
 
+**粘贴单号与对账**　匹配门店名、单号和商品编号时忽略首尾空白，包括全角空格。单号和门店名仍区分大小写，编号中间的空格保留。销售报表与日结也会把仅首尾空白不同的支付方式合并统计。原始流水保留输入写法。旧数据若因此重新关联，系统会检查退货数量、会员和折后上限，请先保留原备份。
+
 所有门店名称共用此浏览器的商品库与库存。保存、补打、修改或删除历史订单都不会冲销成交。需要退货时请单独开退换货单。多标签页操作时，如果预览后数据已变化，请重新核对。库存变动和流水写入失败时会尝试回滚，操作过程中请勿清理站点数据。
 
 ### 会员管理
@@ -128,6 +132,8 @@ test "receipt bytes and sale" {
 完整备份使用版本 2，仍可导入旧版商品库和历史订单文件。成交流水与库存应一起迁移，恢复时不会再次扣库存。目标浏览器已有不同流水，或初次导入成交流水时已有会员或商品，请先备份本机数据，再核对后选择 **替换**。只替换商品库会覆盖库存，保留原有成交流水。
 
 在支持 Web Locks 的浏览器中，下载备份会等其他标签页完成入账或恢复。完整备份会等库存、历史订单和流水全部写入，再复核读取前后的数据。如果写入中断或数据持续变化，系统会停止下载，请先核对本次入账情况。浏览器不支持 Web Locks 时，请先暂停其他标签页的入账和恢复操作。
+
+**写入中断后的处理**　如果持续提示写入未完成，请暂停所有标签页的操作，先核对实际收付款、库存和流水。此时可查阅记录，入账、编辑商品和会员、保存或删除历史订单都会暂停。合并或局部恢复无法解除限制。有可信的完整备份时，选择「替换」，核对四类数据及备份时间后再确认。替换会覆盖本机数据，包括备份之后的新交易。取消或写入失败会保留警告。没有可靠备份时请保留现场，不要清空浏览器数据。
 
 导出或恢复完整备份时，系统按门店和原单号核对累计退货数量、折后可退金额和会员编号。旧流水若已有超额退款，完整备份校验会失败。请保留原始数据，使用下方退款核对功能。系统不会自动改写历史流水。没有本地原单的退货仍可导入，已删除会员的历史流水保留原会员编号。
 
@@ -227,10 +233,10 @@ console.log(result.svg, result.text, result.hex, result.disasm)
 
 | [销售小票](examples/sale.json) | [退换货红字冲销单](examples/return.json) | [交接班日结单](examples/zreport.json) |
 | :---: | :---: | :---: |
-| [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 9.10 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1322.90 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
-| 卫衣立减 20 元，实付 208.00 元 | 69.00 元换 59.90 元，退 9.10 元 | 四笔销售、一笔退换，净收 1322.90 元 |
+| [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 3.05 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1328.85 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
+| 整单立减 20 元，实付 208.00 元 | 折后 62.95 元换 59.90 元，退 3.05 元 | 四笔销售、一笔退换，净收 1328.85 元 |
 
-销售和退换货示例使用同一原销售单号。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
+网页销售和退换货示例使用同一原销售单号。短袖原价 69 元，分摊优惠 6.05 元后按 62.95 元退回。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
 
 ```bash
 for template in sale return zreport; do
@@ -384,12 +390,12 @@ moon run cmd/main -- --template zreport --order-json $shift --format text
 
 **退换货单**通过 `original_order_no` 关联原销售单。商品数量填正整数，单价填非负整数分。退回商品使用已分摊原单折扣的实际可退单价，换新品使用本次成交单价。纯退货时传入 `"exchange_items": []`。
 
-- 示例退回 69.00 元、换新 59.90 元，打印原路退回微信支付 9.10 元。换新金额较高时打印需补差价。等额换货无需收退款。
+- 导入 `examples/return.json` 时退回 62.95 元、换新 59.90 元，原路退回微信支付 3.05 元。CLI 不指定订单时使用另一组销售和退换数据，短袖折后 63.05 元，换新后应退 3.15 元。换新金额较高时打印需补差价。等额换货无需收退款。
 - `payment_method` 指本次差额走的渠道。现金有差额时自动开钱箱，等额换货与日结单只在显式指定 `--open-drawer` 时开钱箱。库只生成票据和打印指令，不执行资金划转。
 
 **交接班日结单**接收同一门店和班次的 `sales`、`returns` 流水。每笔交易填写门店本地时间 `YYYY-MM-DD HH:MM` 或 `YYYY-MM-DD HH:MM:SS`。如果 JSON 中的 `shift_start` 或 `shift_end` 缺省、为 `null` 或为空字符串，系统会用首笔交易时间补全开始时间，用末笔交易时间补全结束时间。空班次须提供两个边界。流水超出班次时会报错。
 
-- 净实收 = 销售毛额 − 销售折扣 − 退回金额 + 换新金额。示例四笔销售和一笔退换合计 1322.90 元，微信支付 626.90 元、支付宝 259.00 元、现金 138.00 元、银行卡 299.00 元。其他渠道按原名称单列。
+- 净实收 = 销售毛额 − 销售折扣 − 退回金额 + 换新金额。示例四笔销售和一笔退换合计 1328.85 元，微信支付 632.85 元、支付宝 259.00 元、现金 138.00 元、银行卡 299.00 元。其他渠道按原名称单列。
 - 热销榜按 SKU 合并销售件数和换新件数，扣除退回件数。合并时去掉编号首尾空白，忽略英文字母大小写。网页从历史订单生成日结时还会按销售报表的规则处理其他 Unicode 字母的大小写。只列净销量为正的 SKU，销量相同按 SKU 字典序排列。
 
 MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementReport::totals()` 获取精确合计，或用 `build_return_exchange_receipt` 和 `build_shift_settlement_receipt` 创建小票。无效业务数据会抛出 `RetailError`。已有代码若手动构造 `CliConfig`，请补充 `template: Sale`。使用 `parse_cli_args` 的调用方可直接调用 `cfg.build_receipt()` 生成选中的票据。
@@ -400,7 +406,7 @@ MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementRepo
 - 不传商品时保留演示商品。用 `--item` 替换演示商品后，折扣默认为零。例如 `--item "T恤,白色/M,1,9.99"` 的实付金额为 9.99 元。需要折扣时传入 `--discount`。
 - 订单和票据 JSON 字符串中的同一对象不能包含重复字段。普通文本可以换行，编码时会拒绝 DLE、ESC、FS、GS 这四种打印机指令前缀。切纸、开钱箱等操作请通过构建器添加。
 - `--order-json` 提供基础订单，其商品明细优先于 `--item`。显式传入的门店、单号、收银员、折扣、支付方式、条码和二维码参数可以放在 JSON 前后，都会覆盖对应字段。将 `--barcode` 或 `--qr` 设为空字符串可省略对应内容。
-- 数量必须为正整数。单价和折扣按分存储，输入范围为 −21474836.48 至 21474836.47 元。行金额和订单合计使用任意精度整数计算。
+- 数量必须为正整数。商品单价和整单优惠按分存储，输入范围为 0 至 21474836.47 元，优惠不能超过商品小计。使用小数点时请填写一至两位小数，例如 10.5 或 10.50。行金额和订单合计使用任意精度整数计算。
 - 参数解析或编码失败时，CLI 以状态码 `2` 退出。脚本应检查退出码再使用输出。当前 MoonBit 的 Wasm GC 运行时会把 `eprintln` 写到标准输出，重定向文件时建议使用 `--target wasm`、`--target js` 或 `--target native`。
 - 库调用可用 `run_cli_args_result(args)` 区分成功输出与错误消息，也可用 `receipt.encode_escpos_checked()` 捕获 `EscposEncodeError`。兼容接口 `encode_escpos()` 遇到无法编码的内容时返回空字节串，避免打印残缺小票。
 - CODE128 传入普通文本时自动选择码集 B 并转义左花括号。显式指定码集时请传入 [Epson GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 格式的数据。码集 C 的每个字节表示 00 至 99 的一对数字，例如 `"{C\u000C\u0022\u0038"` 表示 123456。无效码集或中间含星号的 CODE39 会被编码器拒绝，SVG 预览会标出错误。

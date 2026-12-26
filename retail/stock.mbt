@@ -41,7 +41,7 @@ fn accumulate(
   fold : (String) -> String,
 ) -> Unit raise StoreError {
   for item in items {
-    let key = fold(item.sku.trim().to_owned())
+    let key = fold(@fields.trim(item.sku))
     guard key != "" && item.qty > 0 else {
       raise InvalidRecord("商品编号或数量无效")
     }
@@ -55,6 +55,8 @@ fn Trade::deltas(
   self : Trade,
   fold : (String) -> String,
 ) -> Map[String, @bigint.BigInt] raise StoreError {
+  // Reject invalid amounts before planning stock or classifying external returns.
+  ignore(self.amounts())
   let result = Map([])
   match self {
     Sale(order) => accumulate(result, order.items, -1N, fold)
@@ -175,18 +177,17 @@ pub fn audit_refunds(
       Sale(s) => (s.store_name, s.order_no)
       Refund(r) => (r.store_name, r.order_no)
     }
-    let key = (
-      store.trim().to_owned(),
-      number.trim().to_owned(),
-      row.trade is Sale(_),
-    )
+    let key = (@fields.trim(store), @fields.trim(number), row.trade is Sale(_))
+    guard key.0 != "" && key.1 != "" else {
+      raise InvalidRecord("门店和成交单号不能为空")
+    }
     guard !seen.contains(key) else {
       raise InvalidRecord("成交流水单号重复")
     }
     seen[key] = ()
     let delta = row.trade.deltas(fold)
     for c in row.changes {
-      let sku = fold(c.sku.trim().to_owned())
+      let sku = fold(@fields.trim(c.sku))
       guard c.before >= 0 &&
         c.after >= 0 &&
         c.after != c.before &&
@@ -202,14 +203,15 @@ pub fn audit_refunds(
   for row in rows {
     guard row.trade is Refund(order) else { continue }
     let key = (
-      order.store_name.trim().to_owned(),
-      order.original_order_no.trim().to_owned(),
+      @fields.trim(order.store_name),
+      @fields.trim(order.original_order_no),
     )
+    guard key.1 != "" else { raise InvalidRecord("原单号不能为空") }
     guard sales.get(key) is Some((owner, _, returns)) else {
       result.unmatched.push({
         store: key.0,
         original_no: key.1,
-        refund_no: order.order_no.trim().to_owned(),
+        refund_no: @fields.trim(order.order_no),
       })
       continue
     }
@@ -228,13 +230,10 @@ pub fn audit_refunds(
     let references : Map[String, Array[String]] = Map([])
     let amounts : Map[String, @bigint.BigInt] = Map([])
     for order in returns {
-      let number = order.order_no.trim().to_owned()
+      let number = @fields.trim(order.order_no)
       for item in order.returned_items {
-        guard item.unit_price_cents >= 0 else {
-          raise InvalidRecord("退货单价不能为负")
-        }
         returned.push(item)
-        let key = fold(item.sku.trim().to_owned())
+        let key = fold(@fields.trim(item.sku))
         let ids = references.get_or_default(key, [])
         if ids.last() != Some(number) {
           ids.push(number)
@@ -247,7 +246,7 @@ pub fn audit_refunds(
     }
     let limits : Map[String, @bigint.BigInt] = Map([])
     for item in plan_refund_items(sale, [], returned, fold~) {
-      let key = fold(item.sku.trim().to_owned())
+      let key = fold(@fields.trim(item.sku))
       limits[key] = limits.get_or_default(key, 0N) +
         @bigint.BigInt::from_int(item.qty) *
         @bigint.BigInt::from_int(item.unit_price_cents)

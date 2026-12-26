@@ -100,7 +100,7 @@ fn add_units(
   sign : @bigint.BigInt,
 ) -> Unit {
   for item in items {
-    let sku = item.sku.trim().to_owned()
+    let sku = @fields.trim(item.sku)
     let key = sku.to_lower()
     let label = spellings.get_or_default(key, sku)
     spellings[key] = label
@@ -114,7 +114,7 @@ fn add_units(
 pub fn ShiftSettlementReport::totals(
   self : ShiftSettlementReport,
 ) -> ShiftTotals raise RetailError {
-  guard !self.store_name.is_blank() && !self.cashier.is_blank() else {
+  guard !@fields.blank(self.store_name) && !@fields.blank(self.cashier) else {
     raise InvalidRetailData("shift requires store_name and cashier")
   }
   let mut first = ""
@@ -125,8 +125,9 @@ pub fn ShiftSettlementReport::totals(
     "现金": 0N,
     "银行卡": 0N,
   }
-  let record = (time : String, channel : String, amount : @bigint.BigInt) => {
-    guard !channel.is_blank() else {
+  let record = (time : String, raw_channel : String, amount : @bigint.BigInt) => {
+    let channel = @fields.trim(raw_channel)
+    guard channel != "" else {
       raise InvalidRetailData("missing payment_method")
     }
     let at = shift_time(time)

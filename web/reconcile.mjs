@@ -16,7 +16,7 @@ export function shifts(records) {
   for (const row of records) {
     if (row.template !== 'sale' && row.template !== 'return') continue;
     const day = localTime(row.savedAt).slice(0, 10);
-    const { store_name: store, cashier } = row.order;
+    const store = row.order.store_name.trim(), cashier = row.order.cashier.trim();
     const key = JSON.stringify([day, store, cashier]);
     if (!groups.has(key)) groups.set(key, { day, store, cashier, records: [] });
     groups.get(key).records.push(row);
@@ -69,8 +69,10 @@ export function settle(records) {
         exchange_items: data.exchange_items.map(canonicalLine) });
     }
     net += row.net;
-    channels.set(row.method, (channels.get(row.method) ?? 0n) + row.net);
-    rows.push(row);
+    const channel = row.method.trim();
+    channels.set(channel, (channels.get(channel) ?? 0n) + row.net);
+    // Keep each original spelling in the CSV even when the shift key is trimmed.
+    rows.push({ ...row, store: data.store_name, cashier: data.cashier });
   }
   // Use the same domain checks as the receipt editor, before enabling either action.
   if (JSON.parse(render('zreport', '58mm', JSON.stringify(order))).error) {

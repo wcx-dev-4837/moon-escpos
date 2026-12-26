@@ -122,7 +122,7 @@ test('cashier can reprice a return against the original net amount without chang
   await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
   await page.locator('[data-value="return"]').click();
   const prices = page.getByLabel('单价 (¥)', { exact: true });
-  assert.equal(await prices.first().inputValue(), '69.00');
+  assert.equal(await prices.first().inputValue(), '62.95');
   await button(page, '确认成交').click();
   assert.match(await page.locator('#checkout-error').textContent(), /可退金额/);
   assert.equal(await page.locator('#checkout-apply').isDisabled(), true);
@@ -187,4 +187,62 @@ test('a read-only review retires a pending restore preview until the user resele
   await button(page, '替换').click();
   assert.equal(await page.isVisible('#backup-audit-download'), false);
   assert.ok(await page.isVisible('#backup-apply'));
+});
+
+test('interrupted writes block checkout until a full replacement is explicitly confirmed', async t => {
+  const page = await openShop(t);
+  const raw = await page.evaluate(async () => {
+    const { exportBackup } = await import('./backup.mjs');
+    const original = exportBackup(localStorage);
+    localStorage.setItem('moon-escpos.pending.v1', '1');
+    return original;
+  });
+  const marker = () => page.evaluate(() => localStorage.getItem('moon-escpos.pending.v1'));
+  await button(page, '保存订单').click();
+  await page.locator('#notice').filter({ hasText: '写入尚未完成' }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('moon-escpos.orders.v1')), null);
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isDisabled());
+  assert.match(await page.locator('#checkout-error').textContent(), /写入/);
+  await page.keyboard.press('Escape');
+  await button(page, '备份与恢复').click();
+  await page.setInputFiles('#backup-file', {
+    name: 'before.json', mimeType: 'application/json', buffer: Buffer.from(raw),
+  });
+  await page.locator('#backup-error').filter({ hasText: '写入' }).waitFor();
+  await button(page, '替换').click();
+  assert.match(await page.locator('#backup-summary').textContent(), /未完成/);
+  page.once('dialog', dialog => dialog.dismiss());
+  await button(page, '确认恢复').click();
+  assert.equal(await marker(), '1');
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, '确认恢复').click();
+  await page.locator('#backup-dialog').waitFor({ state: 'hidden' });
+  assert.equal(await marker(), null);
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isEnabled());
+});
+
+test('pasted store and receipt padding never turn a linked refund into an external refund', async t => {
+  const page = await openShop(t);
+  const post = async () => {
+    await button(page, '确认成交').click();
+    await button(page, '确认入账').click();
+    await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  };
+  await post();
+  await page.locator('[data-value="return"]').click();
+  await page.getByLabel('原订单编号', { exact: true }).fill('\u3000POS-20261209-018');
+  await page.getByLabel('门店名称', { exact: true }).fill('月光服饰\u00a0');
+  await page.getByLabel('单价 (¥)', { exact: true }).first().fill('69.00');
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isDisabled());
+  assert.match(await page.locator('#checkout-error').textContent(), /可退金额/);
+  await page.keyboard.press('Escape');
+  await button(page, '按原单实付计算').click();
+  await post();
+  await button(page, '销售报表').click();
+  assert.equal(await page.locator('#report-store option').count(), 2);
+  await page.selectOption('#report-store', '月光服饰');
+  assert.equal(await page.locator('#report-net').textContent(), '¥204.95');
 });
