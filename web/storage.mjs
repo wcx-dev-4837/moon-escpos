@@ -1,3 +1,13 @@
+import { isStrictJson } from './bridge.mjs';
+
+// Check the original text before JS can drop duplicate keys or round a
+// fractional value. Only a missing collection represents an empty list.
+export function parseCollection(raw) {
+  if (raw == null) return [];
+  if (!isStrictJson(raw)) throw new Error('本地数据损坏，包含重复字段或无效整数');
+  return JSON.parse(raw);
+}
+
 // A Web Lock can be released before another tab sees every localStorage
 // update. Bracket multi-key writes so that a lagging reader can tell.
 export const pendingKey = 'moon-escpos.pending.v1';

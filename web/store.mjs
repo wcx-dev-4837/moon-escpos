@@ -3,7 +3,7 @@ import { amounts, runRetail } from './retail.mjs';
 import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { localTime, movement, csv } from './reconcile.mjs';
-import { commit, requireSettled, writeCollection } from './storage.mjs';
+import { commit, parseCollection, requireSettled, writeCollection } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
@@ -15,7 +15,7 @@ function read(storage, key, check) {
   const raw = storage.getItem(key);
   let rows;
   try {
-    rows = JSON.parse(raw ?? '[]');
+    rows = parseCollection(raw);
   } catch {
     throw new Error('本地数据损坏，请检查备份');
   }

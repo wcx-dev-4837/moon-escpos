@@ -1,5 +1,5 @@
 import { members, transactions, reviewTransactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit, pendingKey, requireSettled } from './storage.mjs';
+import { commit, parseCollection, pendingKey, requireSettled } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
@@ -161,7 +161,7 @@ export function previewRestore(storage, raw, mode = 'merge') {
     const before = storage.getItem(key);
     let current;
     try {
-      current = JSON.parse(before ?? '[]');
+      current = parseCollection(before);
       checkCollection(type, current);
     } catch {
       if (mode !== 'replace') throw new Error('本地数据异常，无法合并。如需从备份恢复，请选择替换。');

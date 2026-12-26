@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
-import { previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
+import { memberKey, previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
-import { listOrders, saveOrder } from '../_build/site/history.mjs';
+import { listOrders, orderKey, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
 
 function memory(initial = {}) {
@@ -263,6 +263,39 @@ test('backup import rejects a fractional cent even when JS rounds it to zero', (
   const dest = memory();
   assert.throws(() => previewRestore(dest, raw));
   assert.deepEqual(dest.dump(), {});
+});
+
+test('ambiguous local JSON cannot be silently normalized or survive a confirmed replacement', () => {
+  const source = sample();
+  source.setItem(memberKey, '[{"id":"m","name":"甲","code":"M","phone":""}]');
+  const sale = { template: 'sale', paper: '58mm', order: examples.sale };
+  previewCheckout(source, sale).apply();
+  const clean = exportBackup(source);
+  for (const [key, type, field, extra] of [
+    [productKey, 'products', 'stock', '71'],
+    [productKey, 'products', 'stock', '18.000000000000000000001'],
+    [orderKey, 'orders', 'savedAt', '0'],
+    [memberKey, 'members', 'name', '"乙"'],
+    [transactionKey, 'transactions', 'savedAt', '0'],
+  ]) {
+    const db = memory(source.dump());
+    const raw = db.getItem(key);
+    const ambiguous = extra.includes('.') ? raw.replace(/"stock":\d+/, '"stock":' + extra)
+      : raw.replace('"' + field + '":', '"' + field + '":' + extra + ',"' + field + '":');
+    assert.notEqual(ambiguous, raw);
+    db.setItem(key, ambiguous);
+    const before = db.dump();
+    assert.throws(() => exportBackup(db), /异常|损坏/, type);
+    assert.throws(() => previewRestore(db, clean), /无法合并/);
+    assert.throws(() => previewCheckout(db, { ...sale, order: { ...sale.order, order_no: 'S2' } }).apply());
+    assert.deepEqual(db.dump(), before);
+    db.setItem(pendingKey, '1');
+    const plan = previewRestore(db, clean, 'replace');
+    assert.equal(plan[type].before, null);
+    plan.apply();
+    assert.equal(db.getItem(pendingKey), null);
+    assert.deepEqual(db.dump(), source.dump());
+  }
 });
 
 test('a failed checkout and rollback cannot deduct the same item twice on retry', () => {

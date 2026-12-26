@@ -1,6 +1,6 @@
 import { render } from './bridge.mjs';
 import examples from './examples.mjs';
-import { writeCollection } from './storage.mjs';
+import { parseCollection, writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.orders.v1';
 const limit = 100;
@@ -76,7 +76,7 @@ export function listOrders(storage) {
 function parseOrders(raw) {
   let records;
   try {
-    records = JSON.parse(raw ?? '[]');
+    records = parseCollection(raw);
     if (!Array.isArray(records) || !records.every(validRecord)) throw new Error();
   } catch {
     throw new Error('历史订单格式异常');

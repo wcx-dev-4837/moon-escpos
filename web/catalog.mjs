@@ -1,6 +1,6 @@
 import { sameOrder } from './history.mjs';
 import { runRetail } from './retail.mjs';
-import { writeCollection } from './storage.mjs';
+import { parseCollection, writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.products.v1';
 export { key as productKey };
@@ -36,7 +36,7 @@ export function listProducts(storage, query = '') {
   const raw = storage.getItem(key);
   let products;
   try {
-    products = JSON.parse(raw ?? '[]');
+    products = parseCollection(raw);
     if (!validProducts(products)) throw new Error();
   } catch {
     throw new Error('商品库数据异常，已停止写入以保留原始数据');
