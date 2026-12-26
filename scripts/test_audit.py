@@ -77,6 +77,15 @@ class ManifestAuditTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_manifest(make_manifest_text(extra='[deps]\nfoo = "0.1.0"'))
 
+    def test_readme_must_contain_the_complete_install_command(self) -> None:
+        mod_text = make_manifest_text(version='0.4.0')
+        install = 'moon add wcx-dev-4837/moon-escpos@0.4.0'
+        for command in [f'{install}-rc.1', f'{install}+build.2', f'# {install}', f'echo {install}']:
+            with self.subTest(command=command):
+                with self.assertRaises(ValueError):
+                    self.check_manifest(mod_text, f'moon update\n{command}\n')
+        self.check_manifest(mod_text, f'moon update\n  {install}  \n')
+
     def test_readme_install_version_drift_is_rejected(self) -> None:
         mod_text = make_manifest_text(version='0.3.2')
         stale_readme = 'moon add wcx-dev-4837/moon-escpos@0.3.1\n'

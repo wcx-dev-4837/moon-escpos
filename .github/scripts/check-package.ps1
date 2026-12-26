@@ -57,6 +57,41 @@ test "external receipt roundtrip" {
   assert_eq(@escpos.bytes_to_hex(bytes), "1B 40 4F 4B 0A")
   assert_eq(@escpos.receipt_from_json_string(receipt.to_json_string()), receipt)
 }
+
+///|
+test "legacy refund audit, strict ledger and safe replacement" {
+  let demo = @escpos.default_demo_order()
+  let item = { ..demo.items[0], qty: 1, unit_price_cents: 1000, }
+  let sale = { ..demo, items: [item], discount_cents: 200, }
+  let planned = @retail.plan_refund_items(sale, [], [item])
+  assert_eq(planned.length(), 1)
+  assert_eq(planned[0].unit_price_cents, 800)
+  let old : @escpos.ReturnExchangeOrder = {
+    store_name: sale.store_name,
+    order_no: "R01",
+    original_order_no: sale.order_no,
+    cashier: sale.cashier,
+    returned_items: [item],
+    exchange_items: [],
+    payment_method: sale.payment_method,
+  }
+  let a : @retail.Posting = { trade: Sale(sale), member_id: "", changes: [], }
+  let b : @retail.Posting = { ..a, trade: Refund(old), }
+  let report = @retail.audit_refunds([b, a])
+  assert_eq(report.excess.length(), 1)
+  assert_eq(report.excess[0].excess_cents, 200N)
+  assert_eq(old.returned_items[0].unit_price_cents, 1000)
+  assert_true((Some(@retail.validate_ledger([a, b])) catch { _ => None }) is None)
+  let safe = { ..b, trade: Refund({ ..old, returned_items: planned, }), }
+  @retail.validate_ledger([a, safe])
+  assert_true(@retail.audit_refunds([a, safe]).excess.is_empty())
+}
+
+///|
+test "non-integer JSON cannot round to an integer" {
+  assert_true((Some(@escpos.parse_integer_json("1e-400")) catch { _ => None }) is None)
+  assert_true((Some(@escpos.parse_integer_json("10e-1")) catch { _ => None }) is Some(_))
+}
 '@
 # Run the README example verbatim in the consumer package.
 $example = [regex]::Match($readme, '(?s)```moonbit\s+(///\|\s+test "receipt bytes and sale".*?)\s*```')
