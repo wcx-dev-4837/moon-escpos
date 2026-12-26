@@ -36,6 +36,27 @@ test('v0.3.1 over-refund is reviewable without allowing a full export or restore
   }
 });
 
+test('rejected legacy ledgers identify the affected rows or SKU without changing the source', () => {
+  const file = JSON.parse(fixture);
+  const [refund, sale] = file.transactions;
+  const second = { ...refund, id: 'R2', order: { ...refund.order, order_no: 'R2' } };
+  const padded = { ...sale, id: 'S2', order: { ...sale.order, order_no: '\u3000' + sale.order.order_no } };
+  for (const [rows, reason] of [
+    [[sale, refund, padded], /第 1 .*第 3 .*月光服饰.*POS-20261209-018.*单号重复/],
+    [[sale, { ...refund, id: sale.id }], /第 1 .*第 2 .*记录编号重复/],
+    [[sale, refund, second], /月光服饰.*POS-20261209-018.*ts-m-wht.*可退数量.*累计 2 件.*原售 1 件/],
+    [[{ ...refund, memberId: 'other' }, sale], /月光服饰.*RT-20261210-003.*POS-20261209-018.*会员/],
+  ]) {
+    const db = memory({ [transactionKey]: JSON.stringify(rows) });
+    const raw = JSON.stringify({ ...file, transactions: rows });
+    const before = db.dump();
+    assert.throws(() => localAudit(db), reason);
+    assert.throws(() => backup.reviewBackupRefunds(raw), reason);
+    assert.throws(() => backup.previewRestore(db, raw, 'replace'), reason);
+    assert.deepEqual(db.dump(), before);
+  }
+});
+
 test('clean legacy file restores normally and unknown original is never treated as verified', () => {
   const file = JSON.parse(fixture);
   file.transactions[0].order.returned_items[0].unit_price_cents = 800;

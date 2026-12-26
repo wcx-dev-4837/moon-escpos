@@ -66,20 +66,26 @@ function identity({ template, order }) {
 
 function checkRows(rows, imported) {
   if (!Array.isArray(rows)) throw new Error('成交流水无效');
-  const ids = new Set(), events = new Set();
-  for (const row of rows) {
+  const ids = new Map(), events = new Map();
+  for (const [index, row] of rows.entries()) {
     if (!validRecord(row) || row.template === 'zreport' || !text(row.id, 80) ||
         !only(row, ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order', 'memberId', 'changes']) ||
         row.savedAt < 0 || row.savedAt > 8640000000000000 ||
         (row.memberId !== '' && !text(row.memberId, 80)) || !Array.isArray(row.changes) ||
         row.changes.some(c => !c || !only(c, ['sku', 'before', 'after']) || !text(c.sku, 64) ||
           ![c.before, c.after].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) ||
-        ids.has(row.id) || events.has(identity(row)) ||
         (imported && JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error)) {
-      throw new Error('成交流水格式异常或单号重复');
+      throw new Error('第 ' + (index + 1) + ' 笔成交流水格式异常');
     }
-    ids.add(row.id);
-    events.add(identity(row));
+    const event = identity(row);
+    const at = first => '第 ' + first + ' 笔和第 ' + (index + 1) + ' 笔流水';
+    if (events.has(event)) {
+      throw new Error(at(events.get(event)) + ' · ' + row.order.store_name.trim() +
+        ' · ' + row.order.order_no.trim() + ' 单号重复');
+    }
+    if (ids.has(row.id)) throw new Error(at(ids.get(row.id)) + '记录编号重复');
+    ids.set(row.id, index + 1);
+    events.set(event, index + 1);
   }
 }
 

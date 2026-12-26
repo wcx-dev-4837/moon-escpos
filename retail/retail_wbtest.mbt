@@ -361,6 +361,34 @@ test "linked ledger caps refund by SKU even if replacement costs more" {
 }
 
 ///|
+test "audit locates rejected records without exposing member IDs or losing quantities" {
+  fn rejection(rows : Array[Posting]) -> String {
+    ignore(audit_refunds(rows)) catch {
+      InvalidRecord(message) => return message
+    }
+    ""
+  }
+  let a : Posting = { trade: purchase(1), member_id: "", changes: [], }
+  let b : Posting = { ..a, trade: exchange("R1"), }
+  let c = { ..b, trade: exchange("R2"), }
+  let duplicate = rejection([a, b, a])
+  for token in ["一店", "S1", "重复", "第 1", "第 3"] {
+    assert_true(duplicate.contains(token))
+  }
+  let over = rejection([b, a, c])
+  assert_eq(over, rejection([c, b, a]))
+  for
+    token in [
+      "一店", "S1", "ts-m", "可退数量", "累计 2 件", "原售 1 件",
+    ] {
+    assert_true(over.contains(token))
+  }
+  let mismatch = rejection([a, { ..b, member_id: "private-id", }])
+  assert_true(mismatch.contains("S1") && mismatch.contains("R1"))
+  assert_false(mismatch.contains("private-id"))
+}
+
+///|
 test "audit groups two returns by store and SKU with cent-precise references" {
   guard purchase(2) is Sale(s) && exchange("R1") is Refund(r) else {
     fail("fixtures")
