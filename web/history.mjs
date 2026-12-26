@@ -113,7 +113,11 @@ export function saveOrder(storage, snapshot) {
   writeCollection(storage, key, nextHistory);
 }
 
-export function deleteOrder(storage, id) {
-  const remaining = listOrders(storage).filter(order => order.id !== id);
-  writeCollection(storage, key, JSON.stringify(remaining));
+export function deleteOrder(storage, id, selected = null) {
+  const records = listOrders(storage);
+  const matches = records.filter(order => order.id === id);
+  if (matches.length !== 1 || (selected && !sameOrder(matches[0], selected))) {
+    throw new Error('历史订单已变化或编号重复，请核对后重新选择。');
+  }
+  writeCollection(storage, key, JSON.stringify(records.filter(order => order.id !== id)));
 }

@@ -4,7 +4,7 @@ import { captureInterruption, exportBackup, previewRestore, reviewBackupRefunds 
 import { pendingKey } from '../_build/site/storage.mjs';
 import { memberKey, previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
-import { listOrders, orderKey, saveOrder } from '../_build/site/history.mjs';
+import { deleteOrder, listOrders, orderKey, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
 
 function memory(initial = {}) {
@@ -113,6 +113,25 @@ test('invalid files, ambiguous keys and impossible receipts fail before any chan
     assert.throws(() => previewRestore(dest, raw, 'replace'));
   }
   assert.deepEqual(dest.dump(), before);
+});
+
+test('history deletion checks the selected snapshot even when a restore reused its ID', () => {
+  const db = sample();
+  const [selected] = listOrders(db);
+  const restored = JSON.parse(exportBackup(db, 'orders'));
+  restored.orders[0].order.cashier = '另一位收银员';
+  previewRestore(db, JSON.stringify(restored), 'replace').apply();
+  const before = db.dump();
+  assert.throws(() => deleteOrder(db, selected.id, selected), /已变化/);
+  assert.deepEqual(db.dump(), before);
+  const [fresh] = listOrders(db);
+  deleteOrder(db, fresh.id, fresh);
+  assert.equal(listOrders(db).length, 2);
+  assert.throws(() => deleteOrder(db, fresh.id, fresh), /已变化/);
+  db.setItem(orderKey, JSON.stringify([fresh, selected]));
+  const duplicate = db.dump();
+  assert.throws(() => deleteOrder(db, fresh.id, fresh), /重复|已变化/);
+  assert.deepEqual(db.dump(), duplicate);
 });
 
 test('a full order history never evicts existing local orders on merge', () => {

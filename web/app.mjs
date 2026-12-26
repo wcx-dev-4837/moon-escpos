@@ -473,11 +473,11 @@ function showRecords() {
     const remove = button('bin', '删除订单', async () => {
       if (!confirm('删除「' + title + '」的这份历史记录？已成交流水和库存不受影响。')) return;
       try {
-        await exclusive(() => deleteOrder(localStorage, record.id));
-        showRecords();
+        await exclusive(() => deleteOrder(localStorage, record.id, record));
       } catch (e) {
         alert('未能删除订单。' + (e instanceof DOMException ? '请检查浏览器存储权限' : e.message));
       }
+      showRecords();
     });
     row.append(info, open, remove);
     list.append(row);

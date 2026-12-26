@@ -61,6 +61,33 @@ test('manual items across reloads never decrement ITEM-1 or merge into one produ
   assert.deepEqual(result.names, ['红色短裤', '黑色衬衫']);
 });
 
+test('history deletion cannot remove a replacement from another tab', async t => {
+  const page = await openShop(t);
+  await page.click('#save');
+  await page.waitForFunction(() => localStorage.getItem('moon-escpos.orders.v1'));
+  await page.click('#history-open');
+  await page.locator('#records').filter({ hasText: 'POS-20261209-018' }).waitFor();
+  const writer = await page.context().newPage();
+  await writer.goto(url);
+  await writer.evaluate(async () => {
+    const { exportBackup, previewRestore } = await import('./backup.mjs');
+    const backup = JSON.parse(exportBackup(localStorage, 'orders'));
+    backup.orders[0].order.order_no = 'REPLACEMENT';
+    previewRestore(localStorage, JSON.stringify(backup), 'replace').apply();
+  });
+  const before = await writer.evaluate(() => localStorage.getItem('moon-escpos.orders.v1'));
+  const alerts = [];
+  page.on('dialog', async dialog => {
+    if (dialog.type() === 'alert') alerts.push(dialog.message());
+    await dialog.accept();
+  });
+  await button(page, '删除订单').click();
+  await page.evaluate(() => navigator.locks.request('moon-escpos.store', () => {}));
+  assert.equal(await writer.evaluate(() => localStorage.getItem('moon-escpos.orders.v1')), before);
+  assert.match(alerts.join(''), /已变化/);
+  await page.locator('#records').filter({ hasText: 'REPLACEMENT' }).waitFor();
+});
+
 test('closing and reopening backup cancels an export queued behind another writer', async t => {
   const page = await openShop(t);
   await page.evaluate(() => {
