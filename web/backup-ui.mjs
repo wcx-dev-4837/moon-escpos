@@ -98,6 +98,7 @@ export function setupBackup(notify, downloadFile) {
   const input = field('file');
   let raw, plan, review, incident;
   let revision = 0;
+  let exportRevision = 0;
 
   function clearReview() {
     revision++;
@@ -224,7 +225,14 @@ export function setupBackup(notify, downloadFile) {
     field('error').hidden = !message;
   }
 
+  // An export may still be queued for a Web Lock when the dialog reopens.
+  function cancelExport() {
+    exportRevision++;
+    field('download').disabled = false;
+  }
+
   function reset() {
+    cancelExport();
     clearReview();
     field('incident-compare').hidden = true;
     field('audit-file').hidden = true;
@@ -263,22 +271,26 @@ export function setupBackup(notify, downloadFile) {
     input.value = '';
     reset();
   };
+  field('scope').onchange = cancelExport;
   field('download').onclick = async () => {
+    const request = ++exportRevision;
+    const current = () => request === exportRevision && dialog.open;
     const scope = field('scope').value;
     field('download').disabled = true;
     try {
       error();
       const data = await exclusive(async () => {
+        if (!current()) return;
         if (scope === 'all') await waitForWrites();
-        return exportBackup(localStorage, scope);
+        if (current()) return exportBackup(localStorage, scope);
       });
-      if (!dialog.open) return;
+      if (!current() || !data) return;
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       downloadFile(new Blob([data], { type: 'application/json' }), 'moon-escpos-' + scope + '-' + stamp + '.json');
     } catch (e) {
-      error(e.message);
+      if (current()) error(e.message);
     } finally {
-      field('download').disabled = false;
+      if (current()) field('download').disabled = false;
     }
   };
 

@@ -61,6 +61,33 @@ test('manual items across reloads never decrement ITEM-1 or merge into one produ
   assert.deepEqual(result.names, ['红色短裤', '黑色衬衫']);
 });
 
+test('closing and reopening backup cancels an export queued behind another writer', async t => {
+  const page = await openShop(t);
+  await page.evaluate(() => {
+    window.attempts = [];
+    HTMLAnchorElement.prototype.click = function () { window.attempts.push(this.download); };
+    return new Promise(ready => {
+      navigator.locks.request('moon-escpos.store', () => new Promise(resolve => {
+        window.releaseWriter = resolve;
+        ready();
+      }));
+    });
+  });
+  await button(page, '备份与恢复').click();
+  await button(page, '下载备份').click();
+  assert.ok(await button(page, '下载备份').isDisabled());
+  await page.keyboard.press('Escape');
+  await button(page, '备份与恢复').click();
+  await page.evaluate(async () => {
+    window.releaseWriter();
+    await navigator.locks.request('moon-escpos.store', () => {});
+  });
+  assert.deepEqual(await page.evaluate(() => window.attempts), []);
+  await button(page, '下载备份').click();
+  await page.waitForFunction(() => window.attempts.length === 1);
+  assert.match(await page.evaluate(() => window.attempts[0]), /^moon-escpos-all-/);
+});
+
 test('another tab cannot download a partial checkout while inventory and ledger are being written',
   t => concurrentDownload(t, true));
 
