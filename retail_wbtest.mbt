@@ -161,6 +161,7 @@ test "pasted padding cannot split a channel in the printed shift" {
   assert_eq(totals.channel_cents["微信支付"], 63285N)
   assert_eq(totals.channel_cents.length(), 4)
   assert_eq(shift.returns[0].payment_method, "\u3000微信支付\uFEFF")
+  reject_shift({ ..shift, returns: [{ ..back, payment_method: "\uFEFF", }], })
 }
 
 ///|

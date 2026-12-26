@@ -185,14 +185,18 @@ test "reports combine padded payment methods without changing embedded spaces" {
   let ret : Trade = Refund({ ..r, payment_method: "\u00A0现金\u3000", })
   let separate : Trade = Sale({ ..s, payment_method: "现 金", })
   let rows = [("D", purchase(2)), ("D", ret), ("D", separate)]
-  assert_eq(sales_report(rows).channels, [("现金", 2600N), ("现 金", 2200N)])
+  let report = sales_report(rows)
+  assert_eq(report.channels, [("现金", 2600N), ("现 金", 2200N)])
+  assert_eq(report.products[0].sku, " ts-M ")
   let bad : Trade = Sale({ ..s, payment_method: "\uFEFF", })
   assert_true((Some(sales_report([("D", bad)])) catch { _ => None }) is None)
 }
 
 ///|
 test "public reports reject blank product identifiers, names and descriptions" {
-  guard purchase(1) is Sale(s) else { fail("fixtures") }
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
   let line = s.items[0]
   for
     item in [
@@ -200,8 +204,16 @@ test "public reports reject blank product identifiers, names and descriptions" {
       { ..line, name: "\u00A0", },
       { ..line, spec: "\uFEFF", },
     ] {
-    let bad : Trade = Sale({ ..s, items: [item], })
-    assert_true((Some(sales_report([("D", bad)])) catch { _ => None }) is None)
+    let cases : Array[Trade] = [
+      Refund({ ..r, returned_items: [item], }),
+      Refund({ ..r, exchange_items: [item], }),
+      Sale({ ..s, items: [item], }),
+    ]
+    for bad in cases {
+      assert_true(
+        (Some(sales_report([("D", bad)])) catch { _ => None }) is None,
+      )
+    }
   }
 }
 

@@ -55,6 +55,9 @@ test('channel totals ignore pasted padding but CSV retains the original text', (
   assert.deepEqual([...report(combined).channels], [['微信支付', 20495n]]);
   assert.ok(csv(summary).includes('"' + padded + '"'));
   assert.equal(other.order.payment_method, padded);
+  const empty = record('blank', 'return', { payment_method: '\uFEFF' });
+  assert.throws(() => settle([empty]));
+  assert.throws(() => report([empty]));
 });
 
 test('a large price times quantity uses exact cents in CSV and summary', () => {
