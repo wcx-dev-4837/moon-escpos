@@ -305,7 +305,7 @@ function validateFields() {
     if (node.validity.badInput) message = '请填写有效时间';
     else if (node.required && !value) message = '请填写' + node.getAttribute('aria-label');
     else if (node.inputMode === 'decimal' && cents(value) == null)
-      message = '请输入 0 至 21474836.47 之间的金额，最多两位小数';
+      message = '请输入 0 至 21474836.47 之间的金额，使用小数点时请填写一至两位小数';
     else if (node.inputMode === 'numeric' && (!/^\d+$/.test(value) || +value < 1 || +value > 2147483647))
       message = '数量必须为正整数，最大为 2147483647';
     else if (/[\x00-\x1f\x7f]/.test(node.value)) message = '请移除控制字符';

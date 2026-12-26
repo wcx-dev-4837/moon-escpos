@@ -402,7 +402,7 @@ MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementRepo
 - 不传商品时保留演示商品。用 `--item` 替换演示商品后，折扣默认为零。例如 `--item "T恤,白色/M,1,9.99"` 的实付金额为 9.99 元。需要折扣时传入 `--discount`。
 - 订单和票据 JSON 字符串中的同一对象不能包含重复字段。普通文本可以换行，编码时会拒绝 DLE、ESC、FS、GS 这四种打印机指令前缀。切纸、开钱箱等操作请通过构建器添加。
 - `--order-json` 提供基础订单，其商品明细优先于 `--item`。显式传入的门店、单号、收银员、折扣、支付方式、条码和二维码参数可以放在 JSON 前后，都会覆盖对应字段。将 `--barcode` 或 `--qr` 设为空字符串可省略对应内容。
-- 数量必须为正整数。单价和折扣按分存储，输入范围为 −21474836.48 至 21474836.47 元。行金额和订单合计使用任意精度整数计算。
+- 数量必须为正整数。商品单价和整单优惠按分存储，输入范围为 0 至 21474836.47 元，优惠不能超过商品小计。使用小数点时请填写一至两位小数，例如 10.5 或 10.50。行金额和订单合计使用任意精度整数计算。
 - 参数解析或编码失败时，CLI 以状态码 `2` 退出。脚本应检查退出码再使用输出。当前 MoonBit 的 Wasm GC 运行时会把 `eprintln` 写到标准输出，重定向文件时建议使用 `--target wasm`、`--target js` 或 `--target native`。
 - 库调用可用 `run_cli_args_result(args)` 区分成功输出与错误消息，也可用 `receipt.encode_escpos_checked()` 捕获 `EscposEncodeError`。兼容接口 `encode_escpos()` 遇到无法编码的内容时返回空字节串，避免打印残缺小票。
 - CODE128 传入普通文本时自动选择码集 B 并转义左花括号。显式指定码集时请传入 [Epson GS k](https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lk.html) 格式的数据。码集 C 的每个字节表示 00 至 99 的一对数字，例如 `"{C\u000C\u0022\u0038"` 表示 123456。无效码集或中间含星号的 CODE39 会被编码器拒绝，SVG 预览会标出错误。
