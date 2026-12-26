@@ -230,7 +230,7 @@ console.log(result.svg, result.text, result.hex, result.disasm)
 | [销售小票](examples/sale.json) | [退换货红字冲销单](examples/return.json) | [交接班日结单](examples/zreport.json) |
 | :---: | :---: | :---: |
 | [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 3.05 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1328.85 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
-| 卫衣立减 20 元，实付 208.00 元 | 折后 62.95 元换 59.90 元，退 3.05 元 | 四笔销售、一笔退换，净收 1328.85 元 |
+| 整单立减 20 元，实付 208.00 元 | 折后 62.95 元换 59.90 元，退 3.05 元 | 四笔销售、一笔退换，净收 1328.85 元 |
 
 网页销售和退换货示例使用同一原销售单号。短袖原价 69 元，分摊优惠 6.05 元后按 62.95 元退回。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
 
