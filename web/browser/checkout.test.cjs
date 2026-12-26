@@ -122,7 +122,7 @@ test('cashier can reprice a return against the original net amount without chang
   await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
   await page.locator('[data-value="return"]').click();
   const prices = page.getByLabel('单价 (¥)', { exact: true });
-  assert.equal(await prices.first().inputValue(), '69.00');
+  assert.equal(await prices.first().inputValue(), '62.95');
   await button(page, '确认成交').click();
   assert.match(await page.locator('#checkout-error').textContent(), /可退金额/);
   assert.equal(await page.locator('#checkout-apply').isDisabled(), true);

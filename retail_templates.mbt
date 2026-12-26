@@ -44,7 +44,8 @@ fn demo_return() -> ReturnExchangeOrder {
     order_no: "RT-20261210-003",
     original_order_no: sale.order_no,
     cashier: sale.cashier,
-    returned_items: [{ ..tee, qty: 1, }],
+    // 1190 cents of the 6000-cent discount go to the two tees.
+    returned_items: [{ ..tee, qty: 1, unit_price_cents: 6305, }],
     exchange_items: [
       {
         ..tee,

@@ -40,7 +40,7 @@ test "public shift template and builder agree for the same ledger" {
   let cfg = @escpos.parse_cli_args(["--template", "zreport"][:])
   guard cfg.template is ZReport(report) else { fail("expected a shift report") }
   assert_eq(cfg.build_receipt(), @escpos.build_shift_settlement_receipt(report))
-  assert_eq(report.totals().net_cents, 132290N)
+  assert_eq(report.totals().net_cents, 132885N)
 }
 
 ///|

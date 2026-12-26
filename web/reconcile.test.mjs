@@ -24,17 +24,17 @@ test('local dates, shop and cashier separate shifts, never count saved summaries
 test('selected receipts become editable report rows and signed channel totals', () => {
   const selected = structuredClone([sale, refund]);
   const { order, net, channels } = settle(selected);
-  assert.equal(net, 19890n);
-  assert.deepEqual([...channels], [['微信支付', 20800n], ['现金', -910n]]);
+  assert.equal(net, 20495n);
+  assert.deepEqual([...channels], [['微信支付', 20800n], ['现金', -305n]]);
   assert.equal(order.sales[0].time, '2026-12-09 00:02:01');
   assert.equal(order.returns[0].time, '2026-12-09 01:02:01');
   for (const paper of ['58mm', '80mm']) {
     const output = JSON.parse(render('zreport', paper, JSON.stringify(order)));
-    assert.match(output.text, /198\.90/);
+    assert.match(output.text, /204\.95/);
   }
   order.sales[0].items[0].qty = 5;
   assert.deepEqual(selected, [sale, refund]);
-  assert.equal(settle([refund]).net, -910n);
+  assert.equal(settle([refund]).net, -305n);
 });
 
 test('empty, mixed and duplicate selections cannot be double-counted', () => {
@@ -43,7 +43,7 @@ test('empty, mixed and duplicate selections cannot be double-counted', () => {
     assert.throws(() => settle(input));
   }
   const swapped = record('r2', 'return', { order_no: sale.order.order_no, payment_method: '微信支付' });
-  assert.equal(settle([sale, swapped]).channels.get('微信支付'), 19890n);
+  assert.equal(settle([sale, swapped]).channels.get('微信支付'), 20495n);
 });
 
 test('a large price times quantity uses exact cents in CSV and summary', () => {
@@ -59,7 +59,7 @@ test('CSV records discounts, exchanges and net income with BOM and CRLF', () => 
   const lines = output.trimEnd().split('\r\n');
   assert.equal(lines.length, 3);
   assert.match(lines[1], /POS-20261209-018.*228\.00,20\.00,0\.00,0\.00,208\.00$/);
-  assert.match(lines[2], /RT-20261210-003.*POS-20261209-018.*0\.00,0\.00,69\.00,59\.90,-9\.10$/);
+  assert.match(lines[2], /RT-20261210-003.*POS-20261209-018.*0\.00,0\.00,62\.95,59\.90,-3\.05$/);
 });
 
 test('CSV quotes commas and double quotes, and neutralizes formula-like fields', () => {

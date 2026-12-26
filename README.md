@@ -227,10 +227,10 @@ console.log(result.svg, result.text, result.hex, result.disasm)
 
 | [销售小票](examples/sale.json) | [退换货红字冲销单](examples/return.json) | [交接班日结单](examples/zreport.json) |
 | :---: | :---: | :---: |
-| [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 9.10 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1322.90 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
-| 卫衣立减 20 元，实付 208.00 元 | 69.00 元换 59.90 元，退 9.10 元 | 四笔销售、一笔退换，净收 1322.90 元 |
+| [![销售小票，实付 208.00 元](docs/previews/sale.svg)](docs/previews/sale.svg) | [![退换货单，原路退回 3.05 元](docs/previews/return.svg)](docs/previews/return.svg) | [![日结单，净实收 1328.85 元](docs/previews/zreport.svg)](docs/previews/zreport.svg) |
+| 卫衣立减 20 元，实付 208.00 元 | 折后 62.95 元换 59.90 元，退 3.05 元 | 四笔销售、一笔退换，净收 1328.85 元 |
 
-销售和退换货示例使用同一原销售单号。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
+网页销售和退换货示例使用同一原销售单号。短袖原价 69 元，分摊优惠 6.05 元后按 62.95 元退回。日结示例使用另一组完整班次流水。可在 Bash 中运行以下命令重建预览。
 
 ```bash
 for template in sale return zreport; do
@@ -384,12 +384,12 @@ moon run cmd/main -- --template zreport --order-json $shift --format text
 
 **退换货单**通过 `original_order_no` 关联原销售单。商品数量填正整数，单价填非负整数分。退回商品使用已分摊原单折扣的实际可退单价，换新品使用本次成交单价。纯退货时传入 `"exchange_items": []`。
 
-- 示例退回 69.00 元、换新 59.90 元，打印原路退回微信支付 9.10 元。换新金额较高时打印需补差价。等额换货无需收退款。
+- 导入 `examples/return.json` 时退回 62.95 元、换新 59.90 元，原路退回微信支付 3.05 元。CLI 不指定订单时使用另一组销售和退换数据，短袖折后 63.05 元，换新后应退 3.15 元。换新金额较高时打印需补差价。等额换货无需收退款。
 - `payment_method` 指本次差额走的渠道。现金有差额时自动开钱箱，等额换货与日结单只在显式指定 `--open-drawer` 时开钱箱。库只生成票据和打印指令，不执行资金划转。
 
 **交接班日结单**接收同一门店和班次的 `sales`、`returns` 流水。每笔交易填写门店本地时间 `YYYY-MM-DD HH:MM` 或 `YYYY-MM-DD HH:MM:SS`。如果 JSON 中的 `shift_start` 或 `shift_end` 缺省、为 `null` 或为空字符串，系统会用首笔交易时间补全开始时间，用末笔交易时间补全结束时间。空班次须提供两个边界。流水超出班次时会报错。
 
-- 净实收 = 销售毛额 − 销售折扣 − 退回金额 + 换新金额。示例四笔销售和一笔退换合计 1322.90 元，微信支付 626.90 元、支付宝 259.00 元、现金 138.00 元、银行卡 299.00 元。其他渠道按原名称单列。
+- 净实收 = 销售毛额 − 销售折扣 − 退回金额 + 换新金额。示例四笔销售和一笔退换合计 1328.85 元，微信支付 632.85 元、支付宝 259.00 元、现金 138.00 元、银行卡 299.00 元。其他渠道按原名称单列。
 - 热销榜按 SKU 合并销售件数和换新件数，扣除退回件数。合并时去掉编号首尾空白，忽略英文字母大小写。网页从历史订单生成日结时还会按销售报表的规则处理其他 Unicode 字母的大小写。只列净销量为正的 SKU，销量相同按 SKU 字典序排列。
 
 MoonBit 调用方可用 `ReturnExchangeOrder::totals()` 和 `ShiftSettlementReport::totals()` 获取精确合计，或用 `build_return_exchange_receipt` 和 `build_shift_settlement_receipt` 创建小票。无效业务数据会抛出 `RetailError`。已有代码若手动构造 `CliConfig`，请补充 `template: Sale`。使用 `parse_cli_args` 的调用方可直接调用 `cfg.build_receipt()` 生成选中的票据。

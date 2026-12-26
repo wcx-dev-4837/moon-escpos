@@ -44,7 +44,7 @@
       "time": "2026-12-10 13:40",
       "payment_method": "微信支付",
       "returned_items": [
-        {"sku": "TS-M-WHT", "name": "纯棉T恤", "spec": "白色/M", "qty": 1, "unit_price_cents": 6900}
+        {"sku": "TS-M-WHT", "name": "纯棉T恤", "spec": "白色/M", "qty": 1, "unit_price_cents": 6305}
       ],
       "exchange_items": [
         {"sku": "TS-L-BLK", "name": "纯棉T恤", "spec": "黑色/L", "qty": 1, "unit_price_cents": 5990}
