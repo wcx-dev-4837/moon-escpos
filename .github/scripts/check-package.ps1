@@ -103,21 +103,22 @@ foreach ($wf in 'checkout', 'gateway', 'refund_audit') {
 }
 Push-Location -LiteralPath $consumer
 try {
-    $checkout = moon run checkout --target js
-    if (($checkout -join "`n").Trim() -cne 'TS-M 5 -> 3 | net 2200 cents | 2 units') {
-        throw "Unexpected checkout result: $checkout"
-    }
-    $gateway = moon run gateway --target js
-    if (($gateway -join "`n").Trim() -notlike 'gateway: full * events -> reprint * events*') {
-        throw "Unexpected gateway result: $gateway"
-    }
-    $refund = moon run refund_audit --target js
-    if (($refund -join "`n").Trim() -notlike 'refund_audit: splits * == * net*') {
-        throw "Unexpected refund_audit result: $refund"
-    }
-    Write-Host "Verified 3 downstream workflow examples as an external consumer"
     moon check --deny-warn --target all .
     moon test --deny-warn --target all .
+    $expectedResults = [ordered]@{
+        checkout = 'TS-M 5 -> 3 | net 2200 cents | 2 units'
+        gateway = 'gateway: full 24 events -> reprint 23 events (drawer stripped, QR & raster intact)'
+        refund_audit = 'refund_audit: splits [299, 300, 300] cents == 899 net | red-ink receipt & safe CSV verified'
+    }
+    foreach ($target in 'wasm', 'wasm-gc', 'js', 'native') {
+        foreach ($wf in $expectedResults.Keys) {
+            $output = moon run $wf --target $target --deny-warn
+            if (($output -join "`n").Trim() -cne $expectedResults[$wf]) {
+                throw "Unexpected $wf result on ${target}: $output"
+            }
+        }
+        Write-Host "Verified 3 external workflows on $target"
+    }
 } finally {
     Pop-Location
 }
