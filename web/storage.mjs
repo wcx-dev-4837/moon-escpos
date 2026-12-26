@@ -1,3 +1,13 @@
+import { isStrictJson } from './bridge.mjs';
+
+// Check the original text before JS can drop duplicate keys or round a
+// fractional value. Only a missing collection represents an empty list.
+export function parseCollection(raw) {
+  if (raw == null) return [];
+  if (!isStrictJson(raw)) throw new Error('本地数据损坏，包含重复字段或无效整数');
+  return JSON.parse(raw);
+}
+
 // A Web Lock can be released before another tab sees every localStorage
 // update. Bracket multi-key writes so that a lagging reader can tell.
 export const pendingKey = 'moon-escpos.pending.v1';
@@ -15,6 +25,17 @@ export function writeCollection(storage, key, value) {
   storage.setItem(key, value);
 }
 
+function finishWrite(storage, rolledBack) {
+  try {
+    storage.removeItem(pendingKey);
+  } catch {
+    // A failed cleanup must not turn a completed checkout into a retry.
+    throw new Error(rolledBack
+      ? '写入失败，数据已回滚，但未能清除写入标记。请保留现场并核对本机记录。'
+      : '数据已写入，但未能清除写入标记。请勿重复操作，先核对库存、历史和流水。');
+  }
+}
+
 // localStorage has no multi-key transaction. Shrink first to reduce quota pressure,
 // and restore the exact previous strings if a subsequent write fails.
 export function commit(storage, changes, recoveryMarker = null) {
@@ -29,17 +50,16 @@ export function commit(storage, changes, recoveryMarker = null) {
   }
   const updates = changes.filter(c => c.changed).sort((a, b) => a.delta - b.delta);
   const written = [];
-  let clearMarker = false;
+  let markerCreated = false;
   try {
     if (changes.length > 1 && recoveryMarker === null && updates.length) {
       storage.setItem(pendingKey, '1');
-      clearMarker = true;
+      markerCreated = true;
     }
     for (const change of updates) {
       storage.setItem(change.key, change.after);
       written.push(change);
     }
-    if (recoveryMarker !== null) clearMarker = true;
   } catch {
     try {
       for (const change of written.reverse()) {
@@ -47,13 +67,12 @@ export function commit(storage, changes, recoveryMarker = null) {
         else storage.setItem(change.key, change.before);
       }
     } catch {
-      clearMarker = false; // Keep the warning in storage if rollback itself failed.
       throw new Error('写入和回滚均失败。请核对库存、历史订单和成交流水。');
     }
+    if (markerCreated) finishWrite(storage, true);
     throw new Error('写入失败，原有数据已保留。请检查存储权限和剩余空间。');
-  } finally {
-    if (clearMarker) storage.removeItem(pendingKey);
   }
+  if (markerCreated || recoveryMarker !== null) finishWrite(storage, false);
 }
 
 // Serialize browser writers across tabs where Web Locks are available.

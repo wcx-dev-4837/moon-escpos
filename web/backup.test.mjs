@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import { captureInterruption, exportBackup, previewRestore, reviewBackupRefunds } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
-import { previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
+import { memberKey, previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
-import { listOrders, saveOrder } from '../_build/site/history.mjs';
+import { deleteOrder, listOrders, orderKey, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
 
 function memory(initial = {}) {
@@ -113,6 +113,25 @@ test('invalid files, ambiguous keys and impossible receipts fail before any chan
     assert.throws(() => previewRestore(dest, raw, 'replace'));
   }
   assert.deepEqual(dest.dump(), before);
+});
+
+test('history deletion checks the selected snapshot even when a restore reused its ID', () => {
+  const db = sample();
+  const [selected] = listOrders(db);
+  const restored = JSON.parse(exportBackup(db, 'orders'));
+  restored.orders[0].order.cashier = '另一位收银员';
+  previewRestore(db, JSON.stringify(restored), 'replace').apply();
+  const before = db.dump();
+  assert.throws(() => deleteOrder(db, selected.id, selected), /已变化/);
+  assert.deepEqual(db.dump(), before);
+  const [fresh] = listOrders(db);
+  deleteOrder(db, fresh.id, fresh);
+  assert.equal(listOrders(db).length, 2);
+  assert.throws(() => deleteOrder(db, fresh.id, fresh), /已变化/);
+  db.setItem(orderKey, JSON.stringify([fresh, selected]));
+  const duplicate = db.dump();
+  assert.throws(() => deleteOrder(db, fresh.id, fresh), /重复|已变化/);
+  assert.deepEqual(db.dump(), duplicate);
 });
 
 test('a full order history never evicts existing local orders on merge', () => {
@@ -265,6 +284,39 @@ test('backup import rejects a fractional cent even when JS rounds it to zero', (
   assert.deepEqual(dest.dump(), {});
 });
 
+test('ambiguous local JSON cannot be silently normalized or survive a confirmed replacement', () => {
+  const source = sample();
+  source.setItem(memberKey, '[{"id":"m","name":"甲","code":"M","phone":""}]');
+  const sale = { template: 'sale', paper: '58mm', order: examples.sale };
+  previewCheckout(source, sale).apply();
+  const clean = exportBackup(source);
+  for (const [key, type, field, extra] of [
+    [productKey, 'products', 'stock', '71'],
+    [productKey, 'products', 'stock', '18.000000000000000000001'],
+    [orderKey, 'orders', 'savedAt', '0'],
+    [memberKey, 'members', 'name', '"乙"'],
+    [transactionKey, 'transactions', 'savedAt', '0'],
+  ]) {
+    const db = memory(source.dump());
+    const raw = db.getItem(key);
+    const ambiguous = extra.includes('.') ? raw.replace(/"stock":\d+/, '"stock":' + extra)
+      : raw.replace('"' + field + '":', '"' + field + '":' + extra + ',"' + field + '":');
+    assert.notEqual(ambiguous, raw);
+    db.setItem(key, ambiguous);
+    const before = db.dump();
+    assert.throws(() => exportBackup(db), /异常|损坏/, type);
+    assert.throws(() => previewRestore(db, clean), /无法合并/);
+    assert.throws(() => previewCheckout(db, { ...sale, order: { ...sale.order, order_no: 'S2' } }).apply());
+    assert.deepEqual(db.dump(), before);
+    db.setItem(pendingKey, '1');
+    const plan = previewRestore(db, clean, 'replace');
+    assert.equal(plan[type].before, null);
+    plan.apply();
+    assert.equal(db.getItem(pendingKey), null);
+    assert.deepEqual(db.dump(), source.dump());
+  }
+});
+
 test('a failed checkout and rollback cannot deduct the same item twice on retry', () => {
   const db = memory();
   seedDemoProducts(db);
@@ -302,6 +354,101 @@ test('a marker arriving after preview invalidates both checkout and full replace
   const before = db.dump();
   for (const plan of [checkout, restore]) {
     assert.throws(() => plan.apply(), /写入|变化/);
+    assert.deepEqual(db.dump(), before);
+  }
+});
+
+test('interruption evidence preserves only the marker and four exact strings, even if damaged', () => {
+  const raw = '  [{"stock":5,"stock":4}]\n';
+  const db = memory({ [pendingKey]: '1', [productKey]: raw, [memberKey]: ' [] ',
+    [transactionKey]: '{', unrelated: 'do not export' });
+  const before = db.dump();
+  const file = captureInterruption({ getItem: db.getItem });
+  assert.equal(file.format, 'moon-escpos.interruption');
+  assert.equal(file.version, 1);
+  assert.equal(file.marker, '1');
+  assert.equal(file.referenceAt, null);
+  const { products, members, orders, transactions } = file.collections;
+  assert.deepEqual(products, { state: 'invalid', raw, count: null, differences: null });
+  assert.deepEqual(members, { state: 'valid', raw: ' [] ', count: 0, differences: null });
+  assert.deepEqual(orders, { state: 'missing', raw: null, count: null, differences: null });
+  assert.equal(transactions.raw, '{');
+  assert.equal(transactions.state, 'invalid');
+  const copy = JSON.stringify(file);
+  assert.ok(!copy.includes('do not export'));
+  for (const mode of ['replace', 'merge']) {
+    assert.throws(() => previewRestore(db, copy, mode), /现场.*不能用于恢复/);
+  }
+  assert.throws(() => reviewBackupRefunds(copy), /现场/);
+  assert.throws(() => exportBackup(db), /写入/);
+  assert.deepEqual(db.dump(), before);
+});
+
+test('read-only comparison identifies stock and record differences without guessing a missing list', () => {
+  const db = sample();
+  const trusted = exportBackup(db);
+  const rows = listProducts(db);
+  const removed = rows.pop();
+  rows[0].stock--;
+  rows.push({ ...removed, sku: 'LOCAL' });
+  db.setItem(productKey, JSON.stringify(rows.reverse()));
+  db.setItem(transactionKey, '[]');
+  db.setItem(pendingKey, '1');
+  const before = db.dump();
+  const file = captureInterruption(db, trusted);
+  assert.equal(file.referenceAt, JSON.parse(trusted).exportedAt);
+  const { products, orders, members, transactions } = file.collections;
+  assert.deepEqual(products.differences, [
+    { key: 'LOCAL', kind: 'localOnly' },
+    { key: 'JK-XL-NVY', kind: 'changed', localStock: 17, referenceStock: 18 },
+    { key: removed.sku, kind: 'referenceOnly' },
+  ]);
+  assert.deepEqual(orders.differences, []);
+  assert.deepEqual(transactions.differences, []);
+  assert.equal(members.differences, null);
+  for (const invalid of [exportBackup(sample(), 'orders'), '{', trusted.replace('"stock":18', '"stock":-1')]) {
+    assert.throws(() => captureInterruption(db, invalid));
+  }
+  assert.deepEqual(db.dump(), before);
+});
+
+test('interruption evidence refuses settled, changing or unreadable snapshots without writes', () => {
+  assert.throws(() => captureInterruption(memory()), /未完成/);
+  for (const target of [productKey, orderKey, memberKey, transactionKey, pendingKey]) {
+    let read = false;
+    const moving = { getItem(key) {
+      if (key === target) {
+        if (read) return null;
+        read = true;
+      }
+      return key === pendingKey ? '1' : '[]';
+    } };
+    assert.throws(() => captureInterruption(moving), /变化/);
+  }
+  assert.throws(() => captureInterruption({ getItem() { throw Error('denied'); } }), /denied/);
+});
+
+test('a failed marker cleanup distinguishes completed writes from a completed rollback', () => {
+  for (const rollback of [false, true]) {
+    const db = memory();
+    seedDemoProducts(db);
+    const sale = { template: 'sale', paper: '58mm', order: examples.sale };
+    const write = db.setItem, remove = db.removeItem;
+    db.removeItem = key => {
+      if (key === pendingKey) throw new DOMException('denied', 'SecurityError');
+      remove(key);
+    };
+    db.setItem = (key, value) => {
+      if (rollback && key === transactionKey) throw Error('quota');
+      write(key, value);
+    };
+    assert.throws(() => previewCheckout(db, sale).apply(),
+      rollback ? /已回滚.*标记/ : /已写入.*标记.*勿重复/);
+    assert.equal(db.getItem(pendingKey), '1');
+    assert.equal(transactions(db).length, rollback ? 0 : 1);
+    assert.equal(listOrders(db).length, rollback ? 0 : 1);
+    const before = db.dump();
+    assert.throws(() => previewCheckout(db, sale), /写入/);
     assert.deepEqual(db.dump(), before);
   }
 });

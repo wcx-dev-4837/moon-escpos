@@ -168,6 +168,17 @@
   </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <h2><svg class="icon"><use href="#database"/></svg><span id="backup-title">备份与恢复</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <section id="backup-interruption" aria-labelledby="interruption-title" hidden>
+      <h3 id="interruption-title">检测到未完成的写入</h3>
+      <p>请暂停其他页面的操作，核实实收、实退和库存。先核对本机记录，或在下方选择完整备份对照差异。</p>
+      <div class="backup-row">
+        <button id="backup-incident-local" type="button">核对中断现场</button>
+        <button id="backup-incident-compare" type="button" hidden>对照所选备份</button>
+      </div>
+      <div id="backup-incident-result" aria-live="polite"></div>
+      <p>现场副本含明文会员资料和流水，请妥善保管。核对和下载不会改账或解锁，副本不能用于恢复。</p>
+      <button type="button" id="backup-incident-download" hidden>下载现场副本</button>
+    </section>
     <h3>备份本机数据</h3>
     <p id="backup-count"></p>
     <div class="backup-row">

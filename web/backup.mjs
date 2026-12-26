@@ -1,10 +1,11 @@
 import { members, transactions, reviewTransactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit, pendingKey, requireSettled } from './storage.mjs';
+import { commit, parseCollection, pendingKey, requireSettled } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
 
 const format = 'moon-escpos.backup';
+const interruptionFormat = 'moon-escpos.interruption';
 const keys = { products: productKey, orders: orderKey, members: memberKey, transactions: transactionKey };
 const productFields = ['sku', 'name', 'color', 'size', 'stock', 'barcode', 'unit_price_cents'];
 const orderFields = ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order'];
@@ -33,16 +34,70 @@ function checkCollection(type, rows) {
 }
 
 // Check both the multi-key write marker and changes during the read.
-function snapshot(storage) {
+function snapshot(storage, interrupted = false) {
   const fields = Object.values(keys);
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (storage.getItem(pendingKey) != null) throw new Error('本地数据尚未写入完成，请核对入账情况后重试');
+    const marker = storage.getItem(pendingKey);
+    if (interrupted && marker == null) throw new Error('本机当前没有未完成的写入，请使用普通备份');
+    if (!interrupted && marker != null) throw new Error('本地数据尚未写入完成，请核对入账情况后重试');
     const values = new Map(fields.map(k => [k, storage.getItem(k)]));
-    if (fields.every(k => values.get(k) === storage.getItem(k)) && storage.getItem(pendingKey) == null) {
-      return { getItem: key => values.get(key) };
+    if (fields.every(k => values.get(k) === storage.getItem(k)) && storage.getItem(pendingKey) === marker) {
+      return { marker, getItem: key => values.get(key) };
     }
+    if (interrupted) throw new Error('中断现场已变化，请停止其他页面的操作后重新核对');
   }
   throw new Error('备份期间本地数据持续变化，请稍后重试');
+}
+
+// Compare stored records by identity. Differences alone cannot establish
+// whether a payment was made or a particular write should be rolled back.
+function differences(type, local, reference) {
+  const id = row => type === 'products' ? row.sku.toLowerCase() : row.id;
+  const keyOf = row => type === 'products' ? row.sku : row.id;
+  const remaining = new Map(reference.map(row => [id(row), row]));
+  const result = [];
+  for (const row of local) {
+    const prior = remaining.get(id(row));
+    const key = keyOf(row);
+    if (!prior) result.push({ key, kind: 'localOnly' });
+    else if (!sameOrder(row, prior)) {
+      const change = { key, kind: 'changed' };
+      if (type === 'products' && row.stock !== prior.stock) {
+        change.localStock = row.stock;
+        change.referenceStock = prior.stock;
+      }
+      result.push(change);
+    }
+    remaining.delete(id(row));
+  }
+  for (const row of remaining.values()) result.push({ key: keyOf(row), kind: 'referenceOnly' });
+  return result;
+}
+
+export function captureInterruption(storage, reference = null) {
+  const file = reference === null ? null : readBackup(reference);
+  if (file && file.version !== 2) throw new Error('对照现场需要完整的 v2 备份');
+  const captured = snapshot(storage, true);
+  const collections = {};
+  for (const [type, key] of Object.entries(keys)) {
+    const raw = captured.getItem(key);
+    const item = { raw, state: 'missing', count: null, differences: null };
+    collections[type] = item;
+    if (raw == null) continue;
+    let rows;
+    try {
+      rows = parseCollection(raw);
+      checkCollection(type, rows);
+    } catch {
+      item.state = 'invalid';
+      continue;
+    }
+    item.state = 'valid';
+    item.count = rows.length;
+    if (file) item.differences = differences(type, rows, file[type]);
+  }
+  return { format: interruptionFormat, version: 1, exportedAt: Date.now(),
+    marker: captured.marker, referenceAt: file?.exportedAt ?? null, collections };
 }
 
 export function exportBackup(storage, scope = 'all') {
@@ -90,6 +145,7 @@ export function reviewBackupRefunds(raw) {
 function readEnvelope(raw) {
   if (!isStrictJson(raw)) throw new Error('JSON 损坏、包含重复字段或无效整数，请重新选择备份文件');
   const file = JSON.parse(raw);
+  if (file?.format === interruptionFormat) throw new Error('这是只读中断现场副本，不能用于恢复或退款核对');
   if (file?.format === auditFormat) throw new Error('这是只读退款核对文件，不能用于恢复');
   const fields = file?.version === 2 ? Object.keys(keys) : ['products', 'orders'];
   if (file?.format !== format || ![1, 2].includes(file.version) || !timestamp(file.exportedAt) ||
@@ -161,7 +217,7 @@ export function previewRestore(storage, raw, mode = 'merge') {
     const before = storage.getItem(key);
     let current;
     try {
-      current = JSON.parse(before ?? '[]');
+      current = parseCollection(before);
       checkCollection(type, current);
     } catch {
       if (mode !== 'replace') throw new Error('本地数据异常，无法合并。如需从备份恢复，请选择替换。');

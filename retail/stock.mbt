@@ -171,8 +171,8 @@ pub fn audit_refunds(
     (String, String),
     (String, @escpos.ApparelOrder, Array[@escpos.ReturnExchangeOrder]),
   ] = Map([])
-  let seen : Map[(String, String, Bool), Unit] = Map([])
-  for row in rows {
+  let seen : Map[(String, String, Bool), Int32] = Map([])
+  for index, row in rows {
     let (store, number) = match row.trade {
       Sale(s) => (s.store_name, s.order_no)
       Refund(r) => (r.store_name, r.order_no)
@@ -181,10 +181,12 @@ pub fn audit_refunds(
     guard key.0 != "" && key.1 != "" else {
       raise InvalidRecord("门店和成交单号不能为空")
     }
-    guard !seen.contains(key) else {
-      raise InvalidRecord("成交流水单号重复")
+    if seen.get(key) is Some(first) {
+      raise InvalidRecord(
+        "第 \{first} 笔和第 \{index + 1} 笔流水 · \{key.0} · \{key.1} 单号重复",
+      )
     }
-    seen[key] = ()
+    seen[key] = index + 1
     let delta = row.trade.deltas(fold)
     for c in row.changes {
       let sku = fold(@fields.trim(c.sku))
@@ -216,7 +218,10 @@ pub fn audit_refunds(
       continue
     }
     guard owner == row.member_id else {
-      raise InvalidRecord("退货会员与原单不一致")
+      let number = @fields.trim(order.order_no)
+      raise InvalidRecord(
+        "\{key.0} · 退货单 \{number} 与原单 \{key.1} 的会员不一致",
+      )
     }
     returns.push(order)
   }

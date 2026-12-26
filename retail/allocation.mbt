@@ -166,7 +166,11 @@ pub fn plan_refund_items(
     let prev_qty = prior.get_or_default(key, 0N)
     let sold = sold_totals.get_or_default(key, 0N)
     guard prev_qty + ret_qty <= sold else {
-      raise InvalidRecord("退货数量超出原单剩余可退数量")
+      let store = @fields.trim(order.store_name)
+      let number = @fields.trim(order.order_no)
+      raise InvalidRecord(
+        "\{store} · 原单 \{number} · 商品 \{key} 退货数量超出原单剩余可退数量（累计 \{prev_qty + ret_qty} 件，原售 \{sold} 件）",
+      )
     }
     let sorted = FixedArray::from_iter(raw_buckets.iter())
     sorted.stable_sort_by((a, b) => a.1.compare(b.1))
