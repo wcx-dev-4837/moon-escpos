@@ -58,6 +58,9 @@ fn subtotal(
 pub fn Trade::amounts(self : Trade) -> Amounts raise StoreError {
   match self {
     Sale(s) => {
+      guard !s.items.is_empty() else {
+        raise InvalidRecord("销售明细不能为空")
+      }
       let gross = subtotal(s.items)
       let discount = @bigint.BigInt::from_int(s.discount_cents)
       guard discount >= 0N && discount <= gross else {
@@ -66,6 +69,9 @@ pub fn Trade::amounts(self : Trade) -> Amounts raise StoreError {
       { gross, discount, returned: 0N, exchanged: 0N, net: gross - discount, }
     }
     Refund(r) => {
+      guard !r.returned_items.is_empty() else {
+        raise InvalidRecord("退回商品不能为空")
+      }
       let returned = subtotal(r.returned_items)
       let exchanged = subtotal(r.exchange_items)
       {

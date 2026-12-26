@@ -436,6 +436,17 @@ test "stock planning rejects invalid amounts and missing sale or return lines" {
 }
 
 ///|
+test "invalid movements cannot be counted as zero-value trades" {
+  for trade in invalid_movements() {
+    assert_true((Some(trade.amounts()) catch { _ => None }) is None)
+    assert_true(
+      (Some(sales_report([("day", trade)])) catch { _ => None }) is None,
+    )
+  }
+  assert_eq(sales_report([]).net, 0N)
+}
+
+///|
 test "ledger rejects invalid standalone trades without requiring a matched sale" {
   for trade in invalid_movements() {
     let row : Posting = { trade, member_id: "", changes: [], }

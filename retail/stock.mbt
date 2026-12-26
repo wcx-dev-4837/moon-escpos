@@ -59,16 +59,8 @@ fn Trade::deltas(
   ignore(self.amounts())
   let result = Map([])
   match self {
-    Sale(order) => {
-      guard !order.items.is_empty() else {
-        raise InvalidRecord("销售明细不能为空")
-      }
-      accumulate(result, order.items, -1N, fold)
-    }
+    Sale(order) => accumulate(result, order.items, -1N, fold)
     Refund(order) => {
-      guard !order.returned_items.is_empty() else {
-        raise InvalidRecord("退回商品不能为空")
-      }
       accumulate(result, order.returned_items, 1N, fold)
       accumulate(result, order.exchange_items, -1N, fold)
     }
