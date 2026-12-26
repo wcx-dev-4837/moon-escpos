@@ -13,7 +13,7 @@
 
 核心库和 `retail` 包用 MoonBit 实现，支持 Native、Wasm、Wasm GC 和 JavaScript。网页复用这两个包，用 JavaScript 处理界面、浏览器存储和设备连接。可在没有打印机的环境中生成字节流并检查预览。
 
-**版本说明**　[0.4.0](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.0) 为当前发布版。下文的退款匹配、中断保护和示例金额对应本次[未发布源码](CHANGELOG.md)。在本地检出目录执行 `node web/build.mjs`，通过静态服务器打开 `_build/site` 即可验证网页改动。
+**版本说明**　[0.4.1](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.1) 修复了退款匹配、库存写入中断和渠道汇总问题，详见[变更记录](CHANGELOG.md)。在本地检出目录执行 `node web/build.mjs`，通过静态服务器打开 `_build/site` 即可验证网页改动。
 
 <a id="install"></a>
 
@@ -33,11 +33,11 @@ moon test
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.0 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.1 版。
 
 ```sh
 moon update
-moon add wcx-dev-4837/moon-escpos@0.4.0
+moon add wcx-dev-4837/moon-escpos@0.4.1
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。

@@ -94,7 +94,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.0` 与 `moon test` 的输出。当前注册表的 0.4.0 不包含 R02 的修复。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.1` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.1，且未使用本地路径覆盖。
 
 ## 实现边界与排错
 
