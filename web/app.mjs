@@ -414,8 +414,9 @@ async function store(record, prefix = '') {
   try {
     await exclusive(() => saveOrder(localStorage, record));
     notify(prefix + '已保存到历史订单');
-  } catch {
-    notify(prefix + '订单未保存，请检查浏览器存储权限或剩余空间', true);
+  } catch (e) {
+    const reason = e instanceof DOMException ? '请检查浏览器存储权限或剩余空间' : e.message;
+    notify(prefix + '订单未保存。' + reason, true);
   }
 }
 
@@ -474,8 +475,8 @@ function showRecords() {
       try {
         await exclusive(() => deleteOrder(localStorage, record.id));
         showRecords();
-      } catch {
-        alert('未能删除订单，请检查浏览器存储权限');
+      } catch (e) {
+        alert('未能删除订单。' + (e instanceof DOMException ? '请检查浏览器存储权限' : e.message));
       }
     });
     row.append(info, open, remove);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pendingKey } from '../_build/site/storage.mjs';
 import * as api from '../_build/site/store.mjs';
-import { addProduct, saveProduct, listProducts, productKey } from '../_build/site/catalog.mjs';
+import { addProduct, saveProduct, deleteProduct, listProducts, seedDemoProducts, productKey } from '../_build/site/catalog.mjs';
 import { listOrders, saveOrder, deleteOrder, parseImport } from '../_build/site/history.mjs';
 import { exportBackup, previewRestore, reviewBackupRefunds } from '../_build/site/backup.mjs';
 import { settle } from '../_build/site/reconcile.mjs';
@@ -33,6 +33,36 @@ function shop() {
 }
 const stocks = db => listProducts(db).map(p => p.stock);
 const checkout = (db, record, id = '', time = day) => api.previewCheckout(db, record).apply(id, time);
+
+for (const [action, edit] of [
+  ['change stock', ({ db, product }) => saveProduct(db, { ...form, stock: '0' }, product)],
+  ['delete product', ({ db, product }) => deleteProduct(db, product)],
+  ['edit member', ({ db, member }) => api.saveMember(db, { ...person, name: '乙' }, member)],
+  ['delete member', ({ db, member }) => api.deleteMember(db, member)],
+  ['save history', ({ db, sale }) => saveOrder(db, sale)],
+  ['delete history', ({ db, id }) => deleteOrder(db, id)],
+]) {
+  test('an interrupted write keeps the previous records readable but blocks ' + action, () => {
+    const { db, sale } = shop();
+    const member = api.saveMember(db, person);
+    const id = checkout(db, sale, member.id).id;
+    db.setItem(pendingKey, '1');
+    const before = db.dump();
+    const [product] = listProducts(db, form.sku);
+    assert.equal(product.stock, 4);
+    assert.equal(api.members(db)[0].id, member.id);
+    assert.equal(listOrders(db)[0].id, id);
+    assert.throws(() => edit({ db, product, member, sale, id }), /写入/);
+    assert.deepEqual(db.dump(), before);
+  });
+}
+
+test('demo products cannot overwrite the empty catalog left by a failed restore', () => {
+  const db = memory();
+  db.setItem(pendingKey, '1');
+  assert.throws(() => seedDemoProducts(db), /写入/);
+  assert.deepEqual(db.dump(), { [pendingKey]: '1' });
+});
 
 test('only confirmed sales decrement stock, grouping repeated SKUs even across paper sizes', () => {
   const { db, sale } = shop();

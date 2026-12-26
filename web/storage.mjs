@@ -3,9 +3,16 @@
 export const pendingKey = 'moon-escpos.pending.v1';
 
 export function requireSettled(storage) {
-  if (storage.getItem(pendingKey) !== null) {
+  if (storage.getItem(pendingKey) != null) {
     throw new Error('本地写入尚未完成，请稍后重试。若持续出现，请停止入账，核对库存和流水后用完整备份替换恢复。');
   }
+}
+
+// Independent edits use the same gate as checkout. Recovery and rollback
+// must still be able to write while the marker is present.
+export function writeCollection(storage, key, value) {
+  requireSettled(storage);
+  storage.setItem(key, value);
 }
 
 // localStorage has no multi-key transaction. Shrink first to reduce quota pressure,

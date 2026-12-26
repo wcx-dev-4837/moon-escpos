@@ -198,6 +198,9 @@ test('interrupted writes block checkout until a full replacement is explicitly c
     return original;
   });
   const marker = () => page.evaluate(() => localStorage.getItem('moon-escpos.pending.v1'));
+  await button(page, '保存订单').click();
+  await page.locator('#notice').filter({ hasText: '写入尚未完成' }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('moon-escpos.orders.v1')), null);
   await button(page, '确认成交').click();
   assert.ok(await button(page, '确认入账').isDisabled());
   assert.match(await page.locator('#checkout-error').textContent(), /写入/);

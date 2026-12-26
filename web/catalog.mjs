@@ -1,5 +1,6 @@
 import { sameOrder } from './history.mjs';
 import { runRetail } from './retail.mjs';
+import { writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.products.v1';
 export { key as productKey };
@@ -64,14 +65,14 @@ export function saveProduct(storage, form, original = null) {
   if (original) products.splice(currentIndex(products, original), 1);
   runRetail('saveProduct', [...products, product]);
   products.unshift(product);
-  storage.setItem(key, JSON.stringify(products));
+  writeCollection(storage, key, JSON.stringify(products));
   return product;
 }
 
 export function deleteProduct(storage, original) {
   const products = listProducts(storage);
   products.splice(currentIndex(products, original), 1);
-  storage.setItem(key, JSON.stringify(products));
+  writeCollection(storage, key, JSON.stringify(products));
 }
 
 const demoProducts = [

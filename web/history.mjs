@@ -1,5 +1,6 @@
 import { render } from './bridge.mjs';
 import examples from './examples.mjs';
+import { writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.orders.v1';
 const limit = 100;
@@ -109,10 +110,10 @@ export function prepareOrder(raw, snapshot) {
 
 export function saveOrder(storage, snapshot) {
   const { nextHistory } = prepareOrder(storage.getItem(key), snapshot);
-  storage.setItem(key, nextHistory);
+  writeCollection(storage, key, nextHistory);
 }
 
 export function deleteOrder(storage, id) {
   const remaining = listOrders(storage).filter(order => order.id !== id);
-  storage.setItem(key, JSON.stringify(remaining));
+  writeCollection(storage, key, JSON.stringify(remaining));
 }

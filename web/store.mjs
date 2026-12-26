@@ -3,7 +3,7 @@ import { amounts, runRetail } from './retail.mjs';
 import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { localTime, movement, csv } from './reconcile.mjs';
-import { commit, requireSettled } from './storage.mjs';
+import { commit, requireSettled, writeCollection } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
@@ -50,12 +50,12 @@ export function saveMember(storage, form, original = null) {
     code: form.code.trim(), phone: form.phone.trim() };
   list.unshift(m);
   checkMembers(list);
-  storage.setItem(memberKey, JSON.stringify(list));
+  writeCollection(storage, memberKey, JSON.stringify(list));
   return m;
 }
 
 export function deleteMember(storage, original) {
-  storage.setItem(memberKey, JSON.stringify(withoutOriginal(storage, original)));
+  writeCollection(storage, memberKey, JSON.stringify(withoutOriginal(storage, original)));
 }
 
 // An order number identifies one business event per store and receipt type.
