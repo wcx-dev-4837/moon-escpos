@@ -150,6 +150,20 @@ test "shift four payment methods reconcile to net" {
 }
 
 ///|
+test "pasted padding cannot split a channel in the printed shift" {
+  let original = demo_shift()
+  let back = {
+    ..original.returns[0],
+    payment_method: "\u3000微信支付\uFEFF",
+  }
+  let shift = { ..original, returns: [back], }
+  let totals = shift.totals()
+  assert_eq(totals.channel_cents["微信支付"], 63285N)
+  assert_eq(totals.channel_cents.length(), 4)
+  assert_eq(shift.returns[0].payment_method, "\u3000微信支付\uFEFF")
+}
+
+///|
 test "return-only shift can have negative net and no positive sellers" {
   let r = demo_shift()
   let entry = { ..r.returns[0], exchange_items: [], }

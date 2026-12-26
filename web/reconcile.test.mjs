@@ -46,6 +46,17 @@ test('empty, mixed and duplicate selections cannot be double-counted', () => {
   assert.equal(settle([sale, swapped]).channels.get('微信支付'), 20495n);
 });
 
+test('channel totals ignore pasted padding but CSV retains the original text', () => {
+  const padded = '\u3000微信支付\u00a0';
+  const other = record('r3', 'return', { payment_method: padded });
+  const combined = [sale, other];
+  const summary = settle(combined);
+  assert.deepEqual([...summary.channels], [['微信支付', 20495n]]);
+  assert.deepEqual([...report(combined).channels], [['微信支付', 20495n]]);
+  assert.ok(csv(summary).includes('"' + padded + '"'));
+  assert.equal(other.order.payment_method, padded);
+});
+
 test('a large price times quantity uses exact cents in CSV and summary', () => {
   const line = { ...examples.sale.items[0], qty: 2147483647, unit_price_cents: 2147483647 };
   const summary = settle([record('big', 'sale', { items: [line], discount_cents: 0 })]);

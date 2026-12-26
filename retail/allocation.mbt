@@ -30,18 +30,9 @@ pub fn allocate_sale_discount(
   let gross_list : Array[@bigint.BigInt] = []
   let mut gross = 0N
   for item in order.items {
-    guard !@fields.blank(item.sku) &&
-      !@fields.blank(item.name) &&
-      !@fields.blank(item.spec) else {
-      raise InvalidRecord("商品编号、名称和规格不能为空")
-    }
-    guard item.qty > 0 && item.unit_price_cents >= 0 else {
-      raise InvalidRecord("数量或单价无效")
-    }
-    let line_gross = @bigint.BigInt::from_int(item.qty) *
-      @bigint.BigInt::from_int(item.unit_price_cents)
-    gross_list.push(line_gross)
-    gross += line_gross
+    let amount = line_gross(item)
+    gross_list.push(amount)
+    gross += amount
   }
   let discount = @bigint.BigInt::from_int(order.discount_cents)
   guard discount >= 0N && discount <= gross else {

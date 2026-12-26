@@ -178,6 +178,34 @@ test "sales totals use net units, exchange differences and local payment days" {
 }
 
 ///|
+test "reports combine padded payment methods without changing embedded spaces" {
+  guard purchase(2) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let ret : Trade = Refund({ ..r, payment_method: "\u00A0现金\u3000", })
+  let separate : Trade = Sale({ ..s, payment_method: "现 金", })
+  let rows = [("D", purchase(2)), ("D", ret), ("D", separate)]
+  assert_eq(sales_report(rows).channels, [("现金", 2600N), ("现 金", 2200N)])
+  let bad : Trade = Sale({ ..s, payment_method: "\uFEFF", })
+  assert_true((Some(sales_report([("D", bad)])) catch { _ => None }) is None)
+}
+
+///|
+test "public reports reject blank product identifiers, names and descriptions" {
+  guard purchase(1) is Sale(s) else { fail("fixtures") }
+  let line = s.items[0]
+  for
+    item in [
+      { ..line, sku: "\u3000", },
+      { ..line, name: "\u00A0", },
+      { ..line, spec: "\uFEFF", },
+    ] {
+    let bad : Trade = Sale({ ..s, items: [item], })
+    assert_true((Some(sales_report([("D", bad)])) catch { _ => None }) is None)
+  }
+}
+
+///|
 test "allocate_sale_discount conserves exact cents and splits unit remainders" {
   let demo = @escpos.default_demo_order()
   // 3 identical 10.00 items + 1 7.00 item = 37.00 gross, 5.00 (500c) discount -> 3200c net.

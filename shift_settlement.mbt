@@ -125,8 +125,9 @@ pub fn ShiftSettlementReport::totals(
     "现金": 0N,
     "银行卡": 0N,
   }
-  let record = (time : String, channel : String, amount : @bigint.BigInt) => {
-    guard !@fields.blank(channel) else {
+  let record = (time : String, raw_channel : String, amount : @bigint.BigInt) => {
+    let channel = @fields.trim(raw_channel)
+    guard channel != "" else {
       raise InvalidRetailData("missing payment_method")
     }
     let at = shift_time(time)

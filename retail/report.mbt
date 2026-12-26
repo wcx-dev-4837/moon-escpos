@@ -38,16 +38,26 @@ pub(all) struct SalesReport {
 }
 
 ///|
+fn line_gross(item : @escpos.ApparelItem) -> @bigint.BigInt raise StoreError {
+  guard !@fields.blank(item.sku) &&
+    !@fields.blank(item.name) &&
+    !@fields.blank(item.spec) else {
+    raise InvalidRecord("商品编号、名称和规格不能为空")
+  }
+  guard item.qty > 0 && item.unit_price_cents >= 0 else {
+    raise InvalidRecord("数量或单价无效")
+  }
+  @bigint.BigInt::from_int(item.qty) *
+  @bigint.BigInt::from_int(item.unit_price_cents)
+}
+
+///|
 fn subtotal(
   items : Array[@escpos.ApparelItem],
 ) -> @bigint.BigInt raise StoreError {
   let mut total = 0N
   for line in items {
-    guard line.qty > 0 && line.unit_price_cents >= 0 else {
-      raise InvalidRecord("数量或单价无效")
-    }
-    total += @bigint.BigInt::from_int(line.qty) *
-      @bigint.BigInt::from_int(line.unit_price_cents)
+    total += line_gross(line)
   }
   total
 }
@@ -122,7 +132,7 @@ pub fn sales_report(
   for pair in records {
     let (day, trade) = pair
     let row = trade.amounts()
-    let channel = match trade {
+    let raw_channel = match trade {
       Sale(s) => {
         sales += 1
         count(s.items, 1N)
@@ -134,6 +144,8 @@ pub fn sales_report(
         r.payment_method
       }
     }
+    let channel = @fields.trim(raw_channel)
+    guard channel != "" else { raise InvalidRecord("支付方式不能为空") }
     gross += row.gross
     discount += row.discount
     returned += row.returned

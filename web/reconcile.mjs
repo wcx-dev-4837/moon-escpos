@@ -69,7 +69,8 @@ export function settle(records) {
         exchange_items: data.exchange_items.map(canonicalLine) });
     }
     net += row.net;
-    channels.set(row.method, (channels.get(row.method) ?? 0n) + row.net);
+    const channel = row.method.trim();
+    channels.set(channel, (channels.get(channel) ?? 0n) + row.net);
     // Keep each original spelling in the CSV even when the shift key is trimmed.
     rows.push({ ...row, store: data.store_name, cashier: data.cashier });
   }
