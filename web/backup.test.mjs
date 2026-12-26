@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import { captureInterruption, exportBackup, previewRestore, reviewBackupRefunds } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
 import { memberKey, previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
@@ -337,6 +337,76 @@ test('a marker arriving after preview invalidates both checkout and full replace
     assert.throws(() => plan.apply(), /写入|变化/);
     assert.deepEqual(db.dump(), before);
   }
+});
+
+test('interruption evidence preserves only the marker and four exact strings, even if damaged', () => {
+  const raw = '  [{"stock":5,"stock":4}]\n';
+  const db = memory({ [pendingKey]: '1', [productKey]: raw, [memberKey]: ' [] ',
+    [transactionKey]: '{', unrelated: 'do not export' });
+  const before = db.dump();
+  const file = captureInterruption({ getItem: db.getItem });
+  assert.equal(file.format, 'moon-escpos.interruption');
+  assert.equal(file.version, 1);
+  assert.equal(file.marker, '1');
+  assert.equal(file.referenceAt, null);
+  const { products, members, orders, transactions } = file.collections;
+  assert.deepEqual(products, { state: 'invalid', raw, count: null, differences: null });
+  assert.deepEqual(members, { state: 'valid', raw: ' [] ', count: 0, differences: null });
+  assert.deepEqual(orders, { state: 'missing', raw: null, count: null, differences: null });
+  assert.equal(transactions.raw, '{');
+  assert.equal(transactions.state, 'invalid');
+  const copy = JSON.stringify(file);
+  assert.ok(!copy.includes('do not export'));
+  for (const mode of ['replace', 'merge']) {
+    assert.throws(() => previewRestore(db, copy, mode), /现场.*不能用于恢复/);
+  }
+  assert.throws(() => reviewBackupRefunds(copy), /现场/);
+  assert.throws(() => exportBackup(db), /写入/);
+  assert.deepEqual(db.dump(), before);
+});
+
+test('read-only comparison identifies stock and record differences without guessing a missing list', () => {
+  const db = sample();
+  const trusted = exportBackup(db);
+  const rows = listProducts(db);
+  const removed = rows.pop();
+  rows[0].stock--;
+  rows.push({ ...removed, sku: 'LOCAL' });
+  db.setItem(productKey, JSON.stringify(rows.reverse()));
+  db.setItem(transactionKey, '[]');
+  db.setItem(pendingKey, '1');
+  const before = db.dump();
+  const file = captureInterruption(db, trusted);
+  assert.equal(file.referenceAt, JSON.parse(trusted).exportedAt);
+  const { products, orders, members, transactions } = file.collections;
+  assert.deepEqual(products.differences, [
+    { key: 'LOCAL', kind: 'localOnly' },
+    { key: 'JK-XL-NVY', kind: 'changed', localStock: 17, referenceStock: 18 },
+    { key: removed.sku, kind: 'referenceOnly' },
+  ]);
+  assert.deepEqual(orders.differences, []);
+  assert.deepEqual(transactions.differences, []);
+  assert.equal(members.differences, null);
+  for (const invalid of [exportBackup(sample(), 'orders'), '{', trusted.replace('"stock":18', '"stock":-1')]) {
+    assert.throws(() => captureInterruption(db, invalid));
+  }
+  assert.deepEqual(db.dump(), before);
+});
+
+test('interruption evidence refuses settled, changing or unreadable snapshots without writes', () => {
+  assert.throws(() => captureInterruption(memory()), /未完成/);
+  for (const target of [productKey, orderKey, memberKey, transactionKey, pendingKey]) {
+    let read = false;
+    const moving = { getItem(key) {
+      if (key === target) {
+        if (read) return null;
+        read = true;
+      }
+      return key === pendingKey ? '1' : '[]';
+    } };
+    assert.throws(() => captureInterruption(moving), /变化/);
+  }
+  assert.throws(() => captureInterruption({ getItem() { throw Error('denied'); } }), /denied/);
 });
 
 test('a failed marker cleanup distinguishes completed writes from a completed rollback', () => {
