@@ -51,6 +51,18 @@ moon run cmd/main -- --template zreport --paper 80mm --format text
 
 运行 `node web/build.mjs` 后，执行 `node --test web/refund-audit.test.mjs`，另用 `node --test web/browser/checkout.test.cjs` 验证真实页面。样例由 v0.3.1 的内存门店下单、退款和完整导出生成，使用演示商品，原价 1000 分、优惠 200 分、按原价退 1000 分。
 
+### 场景六 · 复制单号后核对退款
+
+使用当前源码构建的页面和空白浏览器配置。按场景一入账，在退换单的原单号前加一个全角空格，在门店名末尾加一个不换行空格，退回单价填 69 元。确认成交时应提示金额超限，不能入账。按原单实付计算后才可入账。打开销售报表，应只显示一个实际门店，选中它仍应看到净收 204.95 元。
+
+运行 `node --test web/store.test.mjs web/reconcile.test.mjs` 验证库存、第二次退款、备份恢复和报表。手工核对时还可在退换单支付方式末尾加空格，销售报表和日结的同名渠道应合并，导出的 CSV 应保留每笔原始文字。
+
+### 场景七 · 中断写入与完整替换
+
+在仓库根目录执行 `node --test web/backup.test.mjs web/store.test.mjs`。测试在内存里模拟写入失败、回滚失败、提交前出现异常标记、恢复失败和正常重试。请勿在实际门店的浏览器里模拟故障。
+
+执行 `node --test web/browser/checkout.test.cjs`。Chrome 测试在独立环境中确认入账与单独编辑受阻，取消替换仍保留标记。即便四个集合与备份相同，明确确认完整替换后也应恢复入账能力。正常入账时，另一标签页下载的备份必须包含同一次库存变动与交易。
+
 ## 交付物与检查入口
 
 | 能力 | 代码与验证 |
@@ -82,7 +94,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块，调用根包并运行库存示例。此步骤使用本地工作区依赖。要单独确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.0` 与 `moon test` 的输出。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.0` 与 `moon test` 的输出。当前注册表的 0.4.0 不包含 R02 的修复。
 
 ## 实现边界与排错
 

@@ -1,4 +1,16 @@
-# 开发交接 · 0.4.0
+# 开发交接 · R02
+
+**本地已完成**　分支 `fix/v040-review` 从 v0.4.0（`93451a3`）开始，代码与测试截至 `46d8a93`。本轮处理退款关联、库存中断保护、示例金额、报表汇总、钱箱预览和发布验包。见[任务卡](../specs/completed/R02.md)、[复核记录](REVIEW.md)和[恢复决策](../specs/decisions/R02-recovery.md)。
+
+**验收**　四后端各 389 项，差分 104 项，CLI 56 项，自审 7 项，Node 110 项，Chrome 8 项。独立归档测试在四个后端分别运行 4 项外部测试和 3 个示例。复验时使用[场景一至七](VERIFICATION.md)和本地构建的网页。
+
+**交付范围**　未推送该分支、未开新 PR，未触发远端 CI、Pages 或发版。GitHub 和 Mooncakes 的 0.4.0 仍为上轮发布内容。没有使用真实账本或连接实体打印机。
+
+**后续**　优先评估写入中断而无可信完整备份时的只读差异导出。其次评估超量退货、重复单号的只读定位。未经核实不得自动改账。需要推广至实体门店时，按机型记录中文字符集、条码、切纸和外设行为。
+
+## 0.4.0 发布记录
+
+[PR #34](https://github.com/wcx-dev-4837/moon-escpos/pull/34) 合入主线 `93451a3`，[CI 和 Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/51803648632) 通过。GitHub 与 Mooncakes 已发布 0.4.0，在外部模块安装后验证通过。
 
 [PR #33](https://github.com/wcx-dev-4837/moon-escpos/pull/33) 已合入主线 `b9f8849`，CI 与 Pages 部署通过。发版范围见 [V040](../specs/completed/V040.md)。发布结果及独立安装记录见 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.0)，注册表版本可用 `moon view wcx-dev-4837/moon-escpos@0.4.0` 核验。
 
