@@ -207,7 +207,7 @@ pub fn render_svg(receipt : Receipt) -> String {
       }
       Feed(n) => y += line_h * n.clamp(min=0, max=255)
       PulseDrawer(pin, on_ms, off_ms) => {
-        let text = "[CASH DRAWER: \{pin} \{on_ms}ms/\{off_ms}ms]"
+        let text = drawer_caption(pin, on_ms, off_ms)
         emit_caption_badge(body, text, paper_w, y - line_h + 4)
         y += line_h
       }

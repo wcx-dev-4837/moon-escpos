@@ -220,6 +220,12 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
 }
 
 ///|
+/// Each ESC p timing byte counts two-millisecond intervals.
+fn drawer_ticks(ms : Int32) -> Int32 {
+  (ms / 2).clamp(min=1, max=255)
+}
+
+///|
 /// Compile a complete receipt, rejecting invalid payloads before they can
 /// truncate a length field or desynchronize the next command.
 pub fn Receipt::encode_escpos_checked(
@@ -356,8 +362,8 @@ pub fn Receipt::encode_escpos_checked(
             Pin5 => b'\x01'
           },
         )
-        buf.write_byte((on_ms / 2).clamp(min=1, max=255).to_byte())
-        buf.write_byte((off_ms / 2).clamp(min=1, max=255).to_byte())
+        buf.write_byte(drawer_ticks(on_ms).to_byte())
+        buf.write_byte(drawer_ticks(off_ms).to_byte())
       }
       Beep(count, dur) => {
         buf.write_bytesview(b"\x1B\x42")

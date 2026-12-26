@@ -242,6 +242,40 @@ test "esc p pulse drawer clamps on off times to wire range" {
 }
 
 ///|
+test "drawer previews show the encoded two-millisecond steps without rewriting odd inputs" {
+  let receipt = ReceiptBuilder::new(Mm80)
+    .pulse_drawer(pin=Pin5, on_ms=101, off_ms=201)
+    .build()
+  let bytes = receipt.encode_escpos_checked()
+  assert_eq(bytes_to_hex(bytes), "1B 40 1B 70 01 32 64")
+  assert_eq(inspect_escpos(bytes), [EvInit, EvPulseDrawer(Pin5, 100, 200)])
+  let label = "[CASH DRAWER: Pin5 100ms/200ms]"
+  assert_true(receipt.render_text().contains(label))
+  assert_true(receipt.render_svg().contains(label))
+  assert_eq(receipt.operations(), [Init, PulseDrawer(Pin5, 101, 201)])
+}
+
+///|
+test "drawer captions clamp raw JSON timings and retain exact even limits" {
+  for
+    (on_ms, off_ms, label, wire) in [
+      (-1, 999, "2ms/510ms", "1B 70 00 01 FF"),
+      (510, 2, "510ms/2ms", "1B 70 00 FF 01"),
+      (3, 509, "2ms/508ms", "1B 70 00 01 FE"),
+    ] {
+    let raw : Receipt = {
+      paper: Mm58,
+      ops: [PulseDrawer(Pin2, on_ms, off_ms)],
+    }
+    let receipt = receipt_from_json_string(raw.to_json_string())
+    assert_eq(bytes_to_hex(receipt.encode_escpos_checked()), wire)
+    assert_true(receipt.render_text().contains(label))
+    assert_true(receipt.render_svg().contains(label))
+    assert_eq(receipt, raw)
+  }
+}
+
+///|
 test "esc b beep hex encoding and clamping" {
   let receipt = ReceiptBuilder::new(Mm80).beep(count=2, duration_unit=3).build()
   assert_eq(bytes_to_hex(receipt.encode_escpos()), "1B 40 1B 42 02 03")
