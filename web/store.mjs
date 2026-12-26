@@ -3,7 +3,7 @@ import { amounts, runRetail } from './retail.mjs';
 import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { localTime, movement, csv } from './reconcile.mjs';
-import { commit } from './storage.mjs';
+import { commit, requireSettled } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
@@ -115,6 +115,7 @@ export function priceReturn(storage, order) {
 }
 
 export function previewCheckout(storage, snapshot) {
+  requireSettled(storage);
   const record = structuredClone(snapshot);
   const { template, order, paper } = record;
   if (!['sale', 'return'].includes(template) ||

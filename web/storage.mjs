@@ -2,25 +2,37 @@
 // update. Bracket multi-key writes so that a lagging reader can tell.
 export const pendingKey = 'moon-escpos.pending.v1';
 
+export function requireSettled(storage) {
+  if (storage.getItem(pendingKey) !== null) {
+    throw new Error('本地写入尚未完成，请稍后重试。若持续出现，请停止入账，核对库存和流水后用完整备份替换恢复。');
+  }
+}
+
 // localStorage has no multi-key transaction. Shrink first to reduce quota pressure,
 // and restore the exact previous strings if a subsequent write fails.
-export function commit(storage, changes) {
+export function commit(storage, changes, recoveryMarker = null) {
+  // A warning left by an interrupted write belongs to that operation. Only
+  // an explicit full replacement previewed with that warning can resolve it.
+  if (recoveryMarker === null) requireSettled(storage);
+  else if (storage.getItem(pendingKey) !== recoveryMarker) {
+    throw new Error('本地写入状态已变化，请重新选择文件预览');
+  }
   for (const change of changes) {
     if (storage.getItem(change.key) !== change.before) throw new Error('本地数据已变化，请重新选择文件预览');
   }
   const updates = changes.filter(c => c.changed).sort((a, b) => a.delta - b.delta);
   const written = [];
-  let marked = false;
+  let clearMarker = false;
   try {
-    // A retry may have just one remaining update in a multi-key restore.
-    if (changes.length > 1) {
+    if (changes.length > 1 && recoveryMarker === null && updates.length) {
       storage.setItem(pendingKey, '1');
-      marked = true;
+      clearMarker = true;
     }
     for (const change of updates) {
       storage.setItem(change.key, change.after);
       written.push(change);
     }
+    if (recoveryMarker !== null) clearMarker = true;
   } catch {
     try {
       for (const change of written.reverse()) {
@@ -28,12 +40,12 @@ export function commit(storage, changes) {
         else storage.setItem(change.key, change.before);
       }
     } catch {
-      marked = false; // Keep the warning in storage if rollback itself failed.
+      clearMarker = false; // Keep the warning in storage if rollback itself failed.
       throw new Error('写入和回滚均失败。请核对库存、历史订单和成交流水。');
     }
     throw new Error('写入失败，原有数据已保留。请检查存储权限和剩余空间。');
   } finally {
-    if (marked) storage.removeItem(pendingKey);
+    if (clearMarker) storage.removeItem(pendingKey);
   }
 }
 

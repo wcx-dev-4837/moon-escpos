@@ -33,7 +33,9 @@ function describe(plan) {
   const replace = plan.mode === 'replace';
   const summary = field('summary');
   summary.classList.toggle('warning', replace && plan.changed);
-  summary.textContent = !plan.changed ? '本机数据无需更改。' : replace
+  summary.textContent = plan.recovery
+    ? '检测到未完成的写入。请先停止其他页面的操作并核对备份。替换将覆盖全部本机数据并解除入账限制。'
+    : !plan.changed ? '本机数据无需更改。' : replace
     ? '将覆盖上表中的本机数据，空列表会清空对应项目。建议先下载备份。'
     : '只添加新记录，保留本机已有数据。';
   summary.textContent += skipped.join('');

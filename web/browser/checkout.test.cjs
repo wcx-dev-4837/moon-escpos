@@ -188,3 +188,34 @@ test('a read-only review retires a pending restore preview until the user resele
   assert.equal(await page.isVisible('#backup-audit-download'), false);
   assert.ok(await page.isVisible('#backup-apply'));
 });
+
+test('interrupted writes block checkout until a full replacement is explicitly confirmed', async t => {
+  const page = await openShop(t);
+  const raw = await page.evaluate(async () => {
+    const { exportBackup } = await import('./backup.mjs');
+    const original = exportBackup(localStorage);
+    localStorage.setItem('moon-escpos.pending.v1', '1');
+    return original;
+  });
+  const marker = () => page.evaluate(() => localStorage.getItem('moon-escpos.pending.v1'));
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isDisabled());
+  assert.match(await page.locator('#checkout-error').textContent(), /写入/);
+  await page.keyboard.press('Escape');
+  await button(page, '备份与恢复').click();
+  await page.setInputFiles('#backup-file', {
+    name: 'before.json', mimeType: 'application/json', buffer: Buffer.from(raw),
+  });
+  await page.locator('#backup-error').filter({ hasText: '写入' }).waitFor();
+  await button(page, '替换').click();
+  assert.match(await page.locator('#backup-summary').textContent(), /未完成/);
+  page.once('dialog', dialog => dialog.dismiss());
+  await button(page, '确认恢复').click();
+  assert.equal(await marker(), '1');
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, '确认恢复').click();
+  await page.locator('#backup-dialog').waitFor({ state: 'hidden' });
+  assert.equal(await marker(), null);
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isEnabled());
+});

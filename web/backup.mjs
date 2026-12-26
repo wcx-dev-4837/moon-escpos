@@ -1,5 +1,5 @@
 import { members, transactions, reviewTransactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit, pendingKey } from './storage.mjs';
+import { commit, pendingKey, requireSettled } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
@@ -149,8 +149,12 @@ function merge(type, current, incoming, counts) {
 export function previewRestore(storage, raw, mode = 'merge') {
   if (!['merge', 'replace'].includes(mode)) throw new Error('请选择恢复方式');
   const file = readBackup(raw);
+  const fullReplacement = mode === 'replace' && file.version === 2;
+  if (!fullReplacement) requireSettled(storage);
+  const marker = fullReplacement ? storage.getItem(pendingKey) : null;
   const changes = [];
-  const plan = { exportedAt: file.exportedAt, mode, changed: false, apply: () => commit(storage, changes) };
+  const plan = { exportedAt: file.exportedAt, mode, recovery: marker !== null,
+    changed: marker !== null, apply: () => commit(storage, changes, marker) };
   for (const [type, key] of Object.entries(keys)) {
     if (!(type in file)) continue;
     const incoming = file[type];
