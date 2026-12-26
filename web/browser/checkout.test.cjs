@@ -223,6 +223,79 @@ test('interrupted writes block checkout until a full replacement is explicitly c
   assert.ok(await button(page, '确认入账').isEnabled());
 });
 
+test('interrupted store can inspect, compare and download evidence without authorizing recovery', async t => {
+  const page = await openShop(t);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await button(page, '备份与恢复').click();
+  assert.equal(await page.isVisible('#backup-interruption'), false);
+  await page.keyboard.press('Escape');
+  const trusted = await page.evaluate(async () => {
+    const { exportBackup } = await import('./backup.mjs');
+    const raw = exportBackup(localStorage);
+    const key = 'moon-escpos.products.v1';
+    const products = JSON.parse(localStorage.getItem(key));
+    products[0].stock--;
+    localStorage.setItem(key, JSON.stringify(products));
+    localStorage.setItem('moon-escpos.transactions.v1', '{');
+    localStorage.setItem('moon-escpos.pending.v1', '1');
+    return raw;
+  });
+  const snapshot = () => page.evaluate(() => JSON.stringify(localStorage));
+  const before = await snapshot();
+  await button(page, '备份与恢复').click();
+  assert.ok(await page.isVisible('#backup-interruption'));
+  await button(page, '核对中断现场').click();
+  const result = page.locator('#backup-incident-result');
+  await result.filter({ hasText: '未通过校验' }).waitFor();
+  assert.match(await result.textContent(), /会员.*未保存/);
+  const downloadFile = async () => {
+    const pending = page.waitForEvent('download');
+    await button(page, '下载现场副本').click();
+    return (await pending).path();
+  };
+  const path = await downloadFile();
+  const copy = JSON.parse(await readFile(path, 'utf8'));
+  assert.equal(copy.referenceAt, null);
+  assert.equal(copy.collections.transactions.raw, '{');
+  assert.equal(copy.collections.products.raw, JSON.parse(before)['moon-escpos.products.v1']);
+  await page.setInputFiles('#backup-file', path);
+  await page.locator('#backup-error').filter({ hasText: '不能用于恢复' }).waitFor();
+  assert.equal(await page.isVisible('#backup-incident-download'), false);
+  await page.setInputFiles('#backup-file', {
+    name: 'trusted.json', mimeType: 'application/json', buffer: Buffer.from(trusted),
+  });
+  await button(page, '替换').click();
+  assert.ok(await button(page, '确认恢复').isEnabled());
+  await button(page, '对照所选备份').click();
+  await result.filter({ hasText: 'ITEM-1' }).waitFor();
+  assert.match(await result.textContent(), /备份 8.*本机 7/);
+  assert.equal(await page.isVisible('#backup-apply'), false);
+  assert.ok(await page.locator('#backup-dialog').evaluate(el => el.scrollWidth <= el.clientWidth));
+  const compared = JSON.parse(await readFile(await downloadFile(), 'utf8'));
+  assert.equal(compared.referenceAt, JSON.parse(trusted).exportedAt);
+  assert.equal(compared.collections.products.differences[0].localStock, 7);
+  assert.equal(await snapshot(), before);
+  await button(page, '替换').click();
+  assert.equal(await page.isVisible('#backup-incident-download'), false);
+  assert.equal(await snapshot(), before);
+});
+
+test('another tab changing the interruption retires the evidence and pending download', async t => {
+  const page = await openShop(t);
+  const writer = await page.context().newPage();
+  await writer.goto(url);
+  await button(page, '备份与恢复').click();
+  await writer.evaluate(() => localStorage.setItem('moon-escpos.pending.v1', '1'));
+  await button(page, '核对中断现场').click();
+  await page.locator('#backup-incident-download').waitFor();
+  await writer.evaluate(() => localStorage.setItem('moon-escpos.members.v1', '[]'));
+  await page.locator('#backup-incident-download').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#backup-incident-result').textContent(), '');
+  await page.locator('#backup-error').filter({ hasText: '已变化' }).waitFor();
+  await writer.evaluate(() => localStorage.removeItem('moon-escpos.pending.v1'));
+  await page.locator('#backup-interruption').waitFor({ state: 'hidden' });
+});
+
 test('pasted store and receipt padding never turn a linked refund into an external refund', async t => {
   const page = await openShop(t);
   const post = async () => {

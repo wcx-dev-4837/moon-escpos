@@ -315,8 +315,11 @@ h2 .box { color: var(--accent); font-weight: 600 }
 #backup-preview td:last-child { color: var(--accent); font-weight: 650 }
 #backup-dialog .warning, #backup-dialog #backup-error { color: #a53928 }
 .refund-review { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px }
-.refund-review .backup-row { flex-wrap: wrap; justify-content: flex-start }
-#backup-audit-result { max-height: 180px; overflow: auto; font-variant-numeric: tabular-nums }
+#backup-interruption { border: 1px solid #eac6b6; border-radius: 10px; padding: 14px; margin-bottom: 18px; background: #fff8f2 }
+#interruption-title { color: #92321e }
+#backup-incident-result p { margin: 5px 0 }
+.refund-review .backup-row, #backup-interruption .backup-row { flex-wrap: wrap; justify-content: flex-start }
+#backup-audit-result, #backup-incident-result { max-height: 180px; overflow: auto; font-variant-numeric: tabular-nums }
 #backup-audit-result .warning { padding: 8px 10px; border-left: 3px solid currentColor; background: #fff5ef }
 #backup-audit-download { margin-top: 6px }
 #backup-apply { width: 100%; margin-top: 12px }

@@ -1,5 +1,5 @@
 import { money } from './reconcile.mjs';
-import { captureLedger, reviewCapturedLedger, reviewBackupRefunds, exportBackup, previewRestore } from './backup.mjs';
+import { captureInterruption, captureLedger, reviewCapturedLedger, reviewBackupRefunds, exportBackup, previewRestore } from './backup.mjs';
 import { members, transactions } from './store.mjs';
 import { exclusive, pendingKey } from './storage.mjs';
 import { listProducts } from './catalog.mjs';
@@ -62,10 +62,41 @@ async function waitForWrites() {
   });
 }
 
+function describeInterruption(data, name) {
+  const result = field('incident-result');
+  function line(text, warning = false) {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (warning) p.className = 'warning';
+    result.append(p);
+  }
+  const quantity = n => n === null ? '未登记' : n;
+  const kinds = { localOnly: '仅本机有', referenceOnly: '仅备份有', changed: '内容不同' };
+  if (data.referenceAt !== null) {
+    line('对照文件 ' + name + ' · ' + new Date(data.referenceAt).toLocaleString('zh-CN'));
+  }
+  for (const [key, label] of Object.entries(labels)) {
+    const item = data.collections[key];
+    if (item.state !== 'valid') {
+      line(label + (item.state === 'missing' ? ' · 本机未保存' : ' · 未通过校验，已保留原文'), true);
+      continue;
+    }
+    const diff = item.differences;
+    line(label + ' · 本机 ' + item.count + ' 条' + (diff ? '，差异 ' + diff.length + ' 条' : ''));
+    if (!diff) continue;
+    for (const row of diff.slice(0, 10)) {
+      line(row.key + ' · ' + ('localStock' in row
+        ? '库存，备份 ' + quantity(row.referenceStock) + '，本机 ' + quantity(row.localStock)
+        : kinds[row.kind]));
+    }
+    if (diff.length > 10) line('其余 ' + (diff.length - 10) + ' 条见现场副本');
+  }
+}
+
 export function setupBackup(notify, downloadFile) {
   const dialog = field('dialog');
   const input = field('file');
-  let raw, plan, review;
+  let raw, plan, review, incident;
   let revision = 0;
 
   function clearReview() {
@@ -74,6 +105,10 @@ export function setupBackup(notify, downloadFile) {
     field('audit-result').replaceChildren();
     field('audit-download').hidden = true;
     field('audit-local').disabled = false;
+    incident = null;
+    field('incident-result').replaceChildren();
+    field('incident-download').hidden = true;
+    field('incident-local').disabled = field('incident-compare').disabled = false;
   }
 
   function showReview(data, source) {
@@ -108,6 +143,50 @@ export function setupBackup(notify, downloadFile) {
     field('apply').disabled = true;
     for (const button of field('mode').children) button.setAttribute('aria-pressed', 'false');
   }
+
+  function updateInterruption() {
+    try {
+      field('interruption').hidden = localStorage.getItem(pendingKey) === null;
+    } catch {
+      field('interruption').hidden = true;
+      error('无法访问本机数据，请检查浏览器存储权限');
+    }
+  }
+  window.addEventListener('storage', event => {
+    if (!dialog.open || (event.key !== null && !event.key.startsWith('moon-escpos.'))) return;
+    updateInterruption();
+    if (incident || field('incident-local').disabled) {
+      clearReview();
+      error('本机数据已变化，请重新核对');
+    }
+  });
+
+  async function inspect(compare) {
+    beginReview();
+    const request = revision;
+    const reference = compare ? raw : null;
+    if (compare && !reference) return error('请先选择完整备份');
+    field('incident-local').disabled = field('incident-compare').disabled = true;
+    try {
+      const captured = await exclusive(() => captureInterruption(localStorage, reference));
+      if (request !== revision || !dialog.open) return;
+      describeInterruption(captured, input.files[0]?.name);
+      incident = captured;
+      field('incident-download').hidden = false;
+      field('incident-download').scrollIntoView({ block: 'nearest' });
+    } catch (e) {
+      if (request === revision) error(e.message);
+    } finally {
+      if (request === revision) field('incident-local').disabled = field('incident-compare').disabled = false;
+    }
+  }
+  field('incident-local').onclick = () => inspect(false);
+  field('incident-compare').onclick = () => inspect(true);
+  field('incident-download').onclick = () => {
+    if (!incident) return;
+    const data = new Blob([JSON.stringify(incident, null, 2)], { type: 'application/json' });
+    downloadFile(data, 'moon-escpos-interruption-' + incident.exportedAt + '.json');
+  };
 
   field('audit-local').onclick = async () => {
     beginReview();
@@ -147,6 +226,7 @@ export function setupBackup(notify, downloadFile) {
 
   function reset() {
     clearReview();
+    field('incident-compare').hidden = true;
     field('audit-file').hidden = true;
     raw = plan = null;
     error();
@@ -173,6 +253,7 @@ export function setupBackup(notify, downloadFile) {
 
   field('open').onclick = () => {
     reset();
+    updateInterruption();
     field('scope').value = 'all';
     field('count').textContent = ['商品 ' + count(listProducts, ' 款'), '历史 ' + count(listOrders, ' 条'),
       '会员 ' + count(members, ' 位'), '成交 ' + count(transactions, ' 笔')].join('　');
@@ -215,6 +296,7 @@ export function setupBackup(notify, downloadFile) {
       const text = await file.text();
       if (!dialog.open || input.files[0] !== file) return;
       raw = text;
+      field('incident-compare').hidden = false;
       field('audit-file').hidden = false;
       field('name').textContent = file.name;
       field('mode').hidden = false;
