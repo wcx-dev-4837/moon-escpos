@@ -398,3 +398,79 @@ test "refund audit order is stable across file order, stores and external refere
   assert_eq(right.excess[0].store, "A")
   assert_eq(right.unmatched[0].refund_no, "X")
 }
+
+///|
+/// Each trade must fail independently, even with no other entries to match it.
+fn invalid_movements() -> Array[Trade] raise {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  [
+    Sale({ ..s, discount_cents: 1201, }),
+    Sale({ ..s, discount_cents: -1, }),
+    Sale({
+      ..s,
+      items: [{ ..s.items[0], unit_price_cents: -1, }],
+      discount_cents: 0,
+    }),
+    Sale({ ..s, items: [], discount_cents: 0, }),
+    Refund({
+      ..r,
+      returned_items: [{ ..r.returned_items[0], unit_price_cents: -1, }],
+    }),
+    Refund({
+      ..r,
+      exchange_items: [{ ..r.exchange_items[0], unit_price_cents: -1, }],
+    }),
+    Refund({ ..r, returned_items: [], }),
+  ]
+}
+
+///|
+test "stock planning rejects invalid amounts and missing sale or return lines" {
+  for trade in invalid_movements() {
+    assert_true(
+      (Some(plan_stock([shirt()], trade)) catch { _ => None }) is None,
+    )
+  }
+}
+
+///|
+test "ledger rejects invalid standalone trades without requiring a matched sale" {
+  for trade in invalid_movements() {
+    let row : Posting = { trade, member_id: "", changes: [], }
+    assert_true((Some(validate_ledger([row])) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "audit rejects invalid trades before classifying unmatched refunds" {
+  for trade in invalid_movements() {
+    let row : Posting = { trade, member_id: "", changes: [], }
+    assert_true((Some(audit_refunds([row])) catch { _ => None }) is None)
+  }
+}
+
+///|
+test "fully discounted sales and valid zero-price external returns still move stock" {
+  guard purchase(1) is Sale(s) && exchange("R") is Refund(r) else {
+    fail("fixtures")
+  }
+  let free : Trade = Sale({ ..s, discount_cents: 1200, })
+  let external : Trade = Refund({
+    ..r,
+    original_order_no: "external",
+    returned_items: [{ ..r.returned_items[0], unit_price_cents: 0, }],
+    exchange_items: [],
+  })
+  let a = plan_stock([shirt()], free)
+  let b = plan_stock([{ ..shirt(), stock: Some(4), }], external)
+  assert_eq(a.changes[0].after, 4)
+  assert_eq(b.changes[0].after, 5)
+  let rows : Array[Posting] = [
+    { trade: free, member_id: "", changes: a.changes, },
+    { trade: external, member_id: "", changes: b.changes, },
+  ]
+  validate_ledger(rows)
+  assert_eq(audit_refunds(rows).unmatched[0].original_no, "external")
+}

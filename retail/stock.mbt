@@ -55,10 +55,20 @@ fn Trade::deltas(
   self : Trade,
   fold : (String) -> String,
 ) -> Map[String, @bigint.BigInt] raise StoreError {
+  // Reject invalid amounts before planning stock or classifying external returns.
+  ignore(self.amounts())
   let result = Map([])
   match self {
-    Sale(order) => accumulate(result, order.items, -1N, fold)
+    Sale(order) => {
+      guard !order.items.is_empty() else {
+        raise InvalidRecord("销售明细不能为空")
+      }
+      accumulate(result, order.items, -1N, fold)
+    }
     Refund(order) => {
+      guard !order.returned_items.is_empty() else {
+        raise InvalidRecord("退回商品不能为空")
+      }
       accumulate(result, order.returned_items, 1N, fold)
       accumulate(result, order.exchange_items, -1N, fold)
     }
@@ -230,9 +240,6 @@ pub fn audit_refunds(
     for order in returns {
       let number = order.order_no.trim().to_owned()
       for item in order.returned_items {
-        guard item.unit_price_cents >= 0 else {
-          raise InvalidRecord("退货单价不能为负")
-        }
         returned.push(item)
         let key = fold(item.sku.trim().to_owned())
         let ids = references.get_or_default(key, [])
