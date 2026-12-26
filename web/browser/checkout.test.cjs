@@ -219,3 +219,27 @@ test('interrupted writes block checkout until a full replacement is explicitly c
   await button(page, '确认成交').click();
   assert.ok(await button(page, '确认入账').isEnabled());
 });
+
+test('pasted store and receipt padding never turn a linked refund into an external refund', async t => {
+  const page = await openShop(t);
+  const post = async () => {
+    await button(page, '确认成交').click();
+    await button(page, '确认入账').click();
+    await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  };
+  await post();
+  await page.locator('[data-value="return"]').click();
+  await page.getByLabel('原订单编号', { exact: true }).fill('\u3000POS-20261209-018');
+  await page.getByLabel('门店名称', { exact: true }).fill('月光服饰\u00a0');
+  await page.getByLabel('单价 (¥)', { exact: true }).first().fill('69.00');
+  await button(page, '确认成交').click();
+  assert.ok(await button(page, '确认入账').isDisabled());
+  assert.match(await page.locator('#checkout-error').textContent(), /可退金额/);
+  await page.keyboard.press('Escape');
+  await button(page, '按原单实付计算').click();
+  await post();
+  await button(page, '销售报表').click();
+  assert.equal(await page.locator('#report-store option').count(), 2);
+  await page.selectOption('#report-store', '月光服饰');
+  assert.equal(await page.locator('#report-net').textContent(), '¥204.95');
+});

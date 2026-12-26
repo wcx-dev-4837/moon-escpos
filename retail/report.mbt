@@ -97,7 +97,7 @@ pub fn sales_report(
   let mut exchanged = 0N
   let count = (items : Array[@escpos.ApparelItem], sign : @bigint.BigInt) => {
     for line in items {
-      let key = fold(line.sku.trim().to_owned())
+      let key = fold(@fields.trim(line.sku))
       let before = grouped.get_or_default(key, {
         sku: line.sku,
         name: line.name,

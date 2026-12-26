@@ -60,7 +60,9 @@ fn retail_subtotal(
 ) -> @bigint.BigInt raise RetailError {
   let mut amount = 0N
   for item in items {
-    guard !item.sku.is_blank() && !item.name.is_blank() && !item.spec.is_blank() else {
+    guard !@fields.blank(item.sku) &&
+      !@fields.blank(item.name) &&
+      !@fields.blank(item.spec) else {
       raise InvalidRetailData("sku, name and spec must not be blank")
     }
     guard item.qty > 0 && item.unit_price_cents >= 0 else {

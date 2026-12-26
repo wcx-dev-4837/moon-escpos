@@ -3,8 +3,9 @@ import test from 'node:test';
 import { pendingKey } from '../_build/site/storage.mjs';
 import * as api from '../_build/site/store.mjs';
 import { addProduct, saveProduct, listProducts, productKey } from '../_build/site/catalog.mjs';
-import { listOrders, saveOrder, deleteOrder } from '../_build/site/history.mjs';
-import { exportBackup, previewRestore } from '../_build/site/backup.mjs';
+import { listOrders, saveOrder, deleteOrder, parseImport } from '../_build/site/history.mjs';
+import { exportBackup, previewRestore, reviewBackupRefunds } from '../_build/site/backup.mjs';
+import { settle } from '../_build/site/reconcile.mjs';
 import examples from '../_build/site/examples.mjs';
 
 const form = { sku: 'Ts-M', name: '白衫', color: '白', size: 'M', barcode: '', stock: '5', price: '12.34' };
@@ -365,4 +366,66 @@ test('refund ceiling is checked per SKU, even when the order total still balance
   const before = db.dump();
   assert.throws(() => checkout(db, refund), /可退金额/);
   assert.deepEqual(db.dump(), before);
+});
+
+test('browser trim variants cannot convert linked refunds to unchecked external returns', () => {
+  for (const field of ['original_order_no', 'store_name']) {
+    const { db, sale, refund } = shop();
+    checkout(db, sale);
+    refund.order[field] = '\u3000' + refund.order[field] + '\uFEFF';
+    refund.order.returned_items[0].unit_price_cents = 1234;
+    const before = db.dump();
+    assert.throws(() => checkout(db, refund), /可退金额/);
+    assert.deepEqual(db.dump(), before);
+    refund.order.returned_items = api.priceReturn(db, refund.order);
+    checkout(db, refund);
+    refund.order.order_no = 'R2';
+    const posted = db.dump();
+    assert.throws(() => checkout(db, refund), /可退数量/);
+    assert.deepEqual(db.dump(), posted);
+    assert.deepEqual(stocks(db), [2, 5]);
+    const file = JSON.parse(exportBackup(db));
+    assert.equal(file.transactions[0].order[field], refund.order[field]);
+    file.transactions[0].order.returned_items[0].unit_price_cents = 1234;
+    const raw = JSON.stringify(file);
+    const audit = reviewBackupRefunds(raw);
+    assert.equal(audit.unmatched.length, 0);
+    assert.equal(audit.excess[0].excess_cents, '100');
+    for (const mode of ['merge', 'replace']) {
+      const dest = memory();
+      assert.throws(() => previewRestore(dest, raw, mode), /可退金额/);
+      assert.deepEqual(dest.dump(), {});
+    }
+  }
+});
+
+test('stock, return pricing and both reports use the same trimmed SKU and shop', () => {
+  const { db, sale, refund } = shop();
+  sale.order.items[0].sku = '\u00a0Ts-M\u3000';
+  checkout(db, sale);
+  assert.deepEqual(stocks(db), [2, 4]);
+  refund.order.store_name += '\u3000';
+  refund.order.cashier = '\uFEFF' + sale.order.cashier;
+  refund.order.returned_items = api.priceReturn(db, refund.order);
+  assert.equal(refund.order.returned_items[0].unit_price_cents, 1134);
+  refund.order.returned_items[0].sku = 'TS-M';
+  checkout(db, refund);
+  const ledger = api.transactions(db);
+  const r = api.report(ledger, { store: sale.order.store_name, cashier: sale.order.cashier });
+  assert.equal(r.net, 0n);
+  assert.deepEqual(r.products.map(p => p.units), [0n]);
+  assert.equal(settle(ledger).net, 0n);
+  assert.equal(ledger[1].order.items[0].sku, '\u00a0Ts-M\u3000');
+});
+
+test('order imports reject required fields that look empty after pasting', () => {
+  const { sale, refund } = shop();
+  const blank = '\u3000\u00A0\uFEFF';
+  for (const data of [
+    ...['store_name', 'cashier', 'order_no', 'payment_method'].map(field => ({ ...sale.order, [field]: blank })),
+    { ...refund.order, original_order_no: blank },
+    ...['sku', 'name', 'spec'].map(field => ({
+      ...sale.order, items: [{ ...sale.order.items[0], [field]: blank }],
+    })),
+  ]) assert.throws(() => parseImport(JSON.stringify(data)));
 });

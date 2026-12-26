@@ -234,7 +234,7 @@ function setupReport(downloadFile) {
       for (const [control, field, all] of [[shop, 'store_name', '全部门店'], [cashier, 'cashier', '全部收银员']]) {
         const value = control.value;
         control.replaceChildren(new Option(all, ''));
-        for (const name of new Set(ledger.map(r => r.order[field]))) control.add(new Option(name, name));
+        for (const name of new Set(ledger.map(r => r.order[field].trim()))) control.add(new Option(name, name));
         control.value = value;
         if (control.selectedIndex < 0) control.selectedIndex = 0;
       }

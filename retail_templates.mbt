@@ -115,16 +115,16 @@ pub fn CliConfig::build_receipt(self : CliConfig) -> Receipt raise RetailError {
   match self.template {
     Sale => {
       let order = self.order
-      guard !order.store_name.is_blank() &&
-        !order.order_no.is_blank() &&
-        !order.cashier.is_blank() &&
-        !order.payment_method.is_blank() else {
+      guard !@fields.blank(order.store_name) &&
+        !@fields.blank(order.order_no) &&
+        !@fields.blank(order.cashier) &&
+        !@fields.blank(order.payment_method) else {
         raise InvalidRetailData(
           "sale requires store_name, order_no, cashier and payment_method",
         )
       }
       ignore(sale_totals(order.items, order.discount_cents))
-      guard order.discount_cents == 0 || !order.discount_label.is_blank() else {
+      guard order.discount_cents == 0 || !@fields.blank(order.discount_label) else {
         raise InvalidRetailData("sale discount requires discount_label")
       }
       build_apparel_receipt(

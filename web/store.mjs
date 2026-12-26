@@ -163,10 +163,11 @@ export function previewCheckout(storage, snapshot) {
 
 export function report(ledger, { from, to, store, cashier, memberId } = {}) {
   if (from && to && from > to) throw new Error('结束日期不能早于开始日期');
+  const shop = store?.trim(), operator = cashier?.trim();
   const selected = [];
   for (const record of ledger) {
     const order = record.order;
-    if ((store && store !== order.store_name) || (cashier && cashier !== order.cashier) ||
+    if ((shop && shop !== order.store_name.trim()) || (operator && operator !== order.cashier.trim()) ||
         (memberId && memberId !== record.memberId)) continue;
     const day = localTime(record.savedAt).slice(0, 10);
     if ((from && day < from) || (to && day > to)) continue;

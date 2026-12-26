@@ -44,11 +44,11 @@ fn return_totals(
 pub fn ReturnExchangeOrder::totals(
   self : ReturnExchangeOrder,
 ) -> ReturnTotals raise RetailError {
-  guard !self.store_name.is_blank() &&
-    !self.cashier.is_blank() &&
-    !self.order_no.is_blank() &&
-    !self.original_order_no.is_blank() &&
-    !self.payment_method.is_blank() else {
+  guard !@fields.blank(self.store_name) &&
+    !@fields.blank(self.cashier) &&
+    !@fields.blank(self.order_no) &&
+    !@fields.blank(self.original_order_no) &&
+    !@fields.blank(self.payment_method) else {
     raise InvalidRetailData(
       "return requires store_name, cashier, order_no, original_order_no and payment_method",
     )

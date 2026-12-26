@@ -30,9 +30,9 @@ pub fn allocate_sale_discount(
   let gross_list : Array[@bigint.BigInt] = []
   let mut gross = 0N
   for item in order.items {
-    guard !item.sku.trim().is_empty() &&
-      !item.name.trim().is_empty() &&
-      !item.spec.trim().is_empty() else {
+    guard !@fields.blank(item.sku) &&
+      !@fields.blank(item.name) &&
+      !@fields.blank(item.spec) else {
       raise InvalidRecord("商品编号、名称和规格不能为空")
     }
     guard item.qty > 0 && item.unit_price_cents >= 0 else {
@@ -136,7 +136,7 @@ pub fn plan_refund_items(
   )
   let sold_totals : Map[String, @bigint.BigInt] = Map([])
   for index, line in allocations {
-    let key = fold(line.sku.trim().to_owned())
+    let key = fold(@fields.trim(line.sku))
     let buckets = pools.get_or_default(key, [])
     let base_units = line.qty - line.remainder_units
     if base_units > 0 {
