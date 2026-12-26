@@ -339,6 +339,31 @@ test('a marker arriving after preview invalidates both checkout and full replace
   }
 });
 
+test('a failed marker cleanup distinguishes completed writes from a completed rollback', () => {
+  for (const rollback of [false, true]) {
+    const db = memory();
+    seedDemoProducts(db);
+    const sale = { template: 'sale', paper: '58mm', order: examples.sale };
+    const write = db.setItem, remove = db.removeItem;
+    db.removeItem = key => {
+      if (key === pendingKey) throw new DOMException('denied', 'SecurityError');
+      remove(key);
+    };
+    db.setItem = (key, value) => {
+      if (rollback && key === transactionKey) throw Error('quota');
+      write(key, value);
+    };
+    assert.throws(() => previewCheckout(db, sale).apply(),
+      rollback ? /已回滚.*标记/ : /已写入.*标记.*勿重复/);
+    assert.equal(db.getItem(pendingKey), '1');
+    assert.equal(transactions(db).length, rollback ? 0 : 1);
+    assert.equal(listOrders(db).length, rollback ? 0 : 1);
+    const before = db.dump();
+    assert.throws(() => previewCheckout(db, sale), /写入/);
+    assert.deepEqual(db.dump(), before);
+  }
+});
+
 test('failed recovery preserves the warning until a verified full replacement succeeds', () => {
   const db = memory({ [pendingKey]: '1' });
   const backup = exportBackup(sample());
