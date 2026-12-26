@@ -1,10 +1,12 @@
-# 开发交接 · v0.4.1 之后
+# 开发交接 · 0.4.2
 
-## R03 · 本地改进
+本次将 R03 纳入 0.4.2。见[发版验收卡](../specs/completed/V042.md)和[发布与安装记录](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.2)。在项目外安装后用 `moon tree` 核对实际依赖，注册表记录可用 `moon view wcx-dev-4837/moon-escpos@0.4.2` 查询。
+
+## R03 · 发布前复查
 
 分支 `fix/v041-review` 基于 `7f88410`，功能提交截至 `6c9e525`。本轮新增写入中断现场副本与备份差异核对，修复本机 JSON 校验、标记清理、旧账定位、过期下载和历史误删。见[任务卡](../specs/completed/R03.md)、[复查结果](REVIEW.md)和[八个验收场景](VERIFICATION.md)。
 
-本地检查覆盖四后端各 390 项、Node 117 项、Chrome 12 项、独立对照 104 项、CLI 56 项、自审 7 项及独立验包。本轮没有推送、创建 PR、运行远端 CI、部署 Pages 或发布新版。验证开发版请在仓库运行 `node web/build.mjs`，使用静态服务器打开 `_build/site`。
+发布前的本地检查覆盖四后端各 390 项、Node 117 项、Chrome 12 项、独立对照 104 项、CLI 56 项、自审 7 项及独立验包。复验网页请在仓库运行 `node web/build.mjs`，使用静态服务器打开 `_build/site`。
 
 **后续**　人工解锁和修账需要先约定授权人及核实凭据。门店试用前，按实际机型验证中文、条码、切纸、蜂鸣器及钱箱行为。不要用真实账本模拟故障。
 

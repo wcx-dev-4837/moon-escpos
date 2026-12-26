@@ -63,7 +63,7 @@ moon run cmd/main -- --template zreport --paper 80mm --format text
 
 执行 `node --test web/browser/checkout.test.cjs`。Chrome 测试在独立环境中确认入账与单独编辑受阻，取消替换仍保留标记。即便四个集合与备份相同，明确确认完整替换后也应恢复入账能力。正常入账时，另一标签页下载的备份必须包含同一次库存变动与交易。
 
-### 场景八 · 留存中断现场与保护旧页面（开发版）
+### 场景八 · 留存中断现场与保护旧页面（0.4.2）
 
 构建页面后运行以下用例。Chrome 使用独立配置，页面和测试数据均来自本地。
 
@@ -115,7 +115,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.1` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.1，且未使用本地路径覆盖。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.2` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.2，且未使用本地路径覆盖。
 
 ## 实现边界与排错
 
