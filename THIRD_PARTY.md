@@ -8,7 +8,7 @@
 | ISO/IEC 18004、15420、15417、16388、16390 | 公开条码与二维码编码规则 | 标准算法规范 | 独立实现 SVG 预览用 QR Model 2（版本 1–40 及 UTF-8 ECI 26）与 EAN-13 / EAN-8 / UPC-A / CODE128 / CODE39 / ITF 条空模块计算 |
 | [escpos-rs](https://github.com/fabienbellanger/escpos-rs) | `46a82c3d54c9852b5717d3a2662096f69667391a` | MIT | 仅参考链式构建命名与基础控制码常量的语义取舍；本项目采用不可变 `Receipt` IR、CJK 双宽折行、反解析器、双模预览与 `retail` 核算包，无代码移植 |
 | [python-escpos](https://github.com/python-escpos/python-escpos) | `3.1` | MIT | 仅作 `scripts/differential.py` 外部开发测试依赖（通过 `Dummy` 打印机生成对照字节流），不随 Mooncakes 包分发，未复制源码或 fixture |
-| [python-qrcode](https://github.com/lincolnloop/python-qrcode) | `8.2` | BSD-3-Clause | 仅作 `scripts/differential.py` 与 `web/qr.test.mjs` 的独立 QR 矩阵像素对照预言机，非运行依赖 |
+| [python-qrcode](https://github.com/lincolnloop/python-qrcode) | `8.2` / `8.3.1` | BSD-3-Clause | `scripts/differential.py` 使用 8.2 生成二维码矩阵进行差分。`web/qr.test.mjs` 使用 8.3.1 生成的离线像素摘要，无需在浏览器中安装 Python。 |
 | [python-barcode](https://github.com/WhyNotHugo/python-barcode) | `0.15.1` | MIT | 仅作 `scripts/differential.py` 的一维条码模块序列独立对照预言机，非运行依赖 |
 | [Playwright](https://github.com/microsoft/playwright) | `web/browser/package-lock.json` 固定版本 | Apache-2.0 | 仅在 CI 与本地 `web/browser` 目录执行 Chrome 多标签页并发备份回归测试，核心包与静态站点构建均不依赖 |
 

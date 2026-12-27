@@ -9,7 +9,7 @@
 
 ---
 
-[安装与最小示例](#install) · [场景与验收步骤](docs/VERIFICATION.md) · [协议覆盖矩阵](docs/protocol-coverage.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
+[安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [八个场景与验收步骤](docs/VERIFICATION.md) · [协议覆盖矩阵](docs/protocol-coverage.md) · [协议库接口](pkg.generated.mbti) · [门店计算接口](retail/pkg.generated.mbti)
 
 核心库和 `retail` 包用 MoonBit 实现，支持 Native、Wasm、Wasm GC 和 JavaScript。网页复用这两个包，用 JavaScript 处理界面、浏览器存储和设备连接。可在没有打印机的环境中生成字节流并检查预览。
 
@@ -19,9 +19,10 @@
 
 ## 安装与最小示例
 
-安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，从源码运行以下命令。演示不需要注册表账号。
+安装 Git 和 [MoonBit 工具链](https://www.moonbitlang.com/download/)。十二月验收要求 `moonc` 至少为 `1.0.0-rc3`，本仓库 CI 固定为 `1.0.0-rc3+59b6157b9`。以下演示不需要注册表账号或打印机。
 
 ```sh
+moonc -v
 git clone https://github.com/wcx-dev-4837/moon-escpos.git
 cd moon-escpos
 moon run cmd/main -- --paper 80mm --format text
@@ -330,9 +331,13 @@ moon-escpos/
 
 ## 4. 快速上手与运行验证
 
+<a id="ci-checks"></a>
+
 ### CI 与发布前检查
 
-[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在推送和拉取请求时安装最新稳定版 MoonBit，使用 Node.js 24 运行 JS 测试。提交前可从仓库根目录执行同一组检查。
+[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在 Linux、macOS 和 Windows 上核验固定的工具链，检查和构建四个后端，分别运行普通与 Release 测试。三组示例也在各后端运行。独立差分、验包和网页测试在 Linux 上执行。
+
+从完整的 Git 克隆根目录执行以下 Bash 命令。准备 Node.js 24、原生编译工具链和 Python 3.11 或更新版本（自审使用 `tomllib`）。在 Linux 或 macOS 上用 `python3 -m venv .venv && source .venv/bin/activate` 创建并激活隔离环境。Windows Git Bash 用户可用 `py -3 -m venv .venv && source .venv/Scripts/activate`。
 
 ```bash
 moon fmt --check
@@ -340,16 +345,21 @@ moon info --target all
 git diff --exit-code HEAD -- '*.mbti'
 test -z "$(git ls-files --others --exclude-standard -- '*.mbti')"
 moon check --deny-warn --target all
+moon build --deny-warn --target all
 moon test --deny-warn --target all
-moon run examples/checkout --deny-warn --target js
-moon run examples/gateway --deny-warn --target js
-moon run examples/refund_audit --deny-warn --target js
-moon package
+moon test --release --deny-warn --target all
+for target in wasm-gc wasm js native; do
+  moon run examples/checkout --deny-warn --target "$target"
+  moon run examples/gateway --deny-warn --target "$target"
+  moon run examples/refund_audit --deny-warn --target "$target"
+done
 python -m pip install python-escpos==3.1 qrcode==8.2 python-barcode==0.15.1
 python scripts/differential.py
 python scripts/cli_smoke.py
 python scripts/test_audit.py
 python scripts/audit.py
+moon clean
+moon package
 ```
 
 若主动调整公共 API，请审阅并一并提交生成的签名。CI 还会解压发布包、比对三张预览并在独立模块中验证三个纯公开接口下游工作流（`examples/checkout`、`examples/gateway`、`examples/refund_audit`）。[发布检查](docs/DESIGN.md#release)说明如何核对注册表版本与独立安装结果。
@@ -544,7 +554,7 @@ let json_str : String = receipt.to_json_string()
 - [x] **M24 流水恢复**　导入和入账共用同店退货、会员归属及库存变化校验。
 - [x] **M25 独立引用**　[公开接口](retail/pkg.generated.mbti)、[可运行示例](examples/checkout/)与消费模块测试。
 - [x] **M26 注册表发布**　[0.3.1](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 已发布，在独立项目中安装并通过四个后端的[小票测试与结账示例](#install)。
-- [x] **M27 复现与验收**　[三类场景和验证步骤](docs/VERIFICATION.md)。
+- [x] **M27 复现与验收**　[八个场景和验证步骤](docs/VERIFICATION.md)。
 - [x] **M28–M31 纯 MoonBit 核心深度扩展**　灰度图像 Floyd-Steinberg / Atkinson 抖动与 PGM 解析、整单优惠最大余数法精确分摊与防套利部分退货核算、EAN-8 / UPC-A / ITF 条码与 `ESC t` / `FS &` 指令闭环、多关键词商品检索/扫码与防公式注入 CSV 导出下沉至 `retail` 包。
 
 ## 6. 开源合规与参考标准

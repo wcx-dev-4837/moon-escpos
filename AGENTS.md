@@ -17,9 +17,12 @@ moon fmt --check
 moon info --target all
 git status --short
 moon check --deny-warn --target all
+moon build --deny-warn --target all
 moon test --deny-warn --target all
+moon test --release --deny-warn --target all
 node web/build.mjs
 node --test web/*.test.mjs
+npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 node --test web/browser/*.test.cjs
 ```
 
