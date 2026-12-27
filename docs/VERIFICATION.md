@@ -2,6 +2,24 @@
 
 本指南面向需要验证库行为与评审交付范围的开发者。项目交付物包括 ESC/POS 协议库、门店计算包、CLI 和[浏览器演示](https://wcx-dev-4837.github.io/moon-escpos/)。可以先验证字节流和业务计算，再连接实体设备。
 
+<a id="checklist"></a>
+
+## 十二月验收对照
+
+复验时先执行 `git rev-parse HEAD`，在 [Actions](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 选择同一提交的运行记录。仓库快照和已发布模块可分别验证。
+
+| 要求 | 核对方式 |
+|---|---|
+| 1. MoonBit 与编译器 | [协议库](../pkg.generated.mbti)与 [retail](../retail/pkg.generated.mbti) 均用 MoonBit 实现。`moonc -v` 至少为 `1.0.0-rc3`，CI 在三个系统核对工具链并记录实际版本。 |
+| 2. 公开仓库和历史 | 无需登录即可访问[源码](https://github.com/wcx-dev-4837/moon-escpos)和[主线提交](https://github.com/wcx-dev-4837/moon-escpos/commits/main/)。 |
+| 3. 结构与核心功能 | 对照[设计说明](DESIGN.md)运行下方场景，核对票据字节、预览、库存、退换与交班结果。 |
+| 4. 可复现 README | [安装与最小示例](../README.md#install)提供源码运行和外部模块引用两条路径，含预期输出。 |
+| 5. 持续集成 | [工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml)在 Linux、macOS、Windows 上执行 `moon check`、`moon build`、`moon test` 和 `moon test --release`，均覆盖四后端。 |
+| 6. 可运行示例 | `moon run examples/checkout` 应输出 `TS-M 5 -> 3 \| net 2200 cents \| 2 units`。另有[补打](../examples/gateway/main.mbt)与[退款](../examples/refund_audit/main.mbt)示例。 |
+| 7. 核心测试 | [交付物与检查入口](#evidence)列出协议、异常输入、金额、差分和浏览器并发测试。 |
+| 8. Mooncakes | 在仓库之外按 README 安装 [0.4.2](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |
+| 9. 开源许可 | 对照仓库 [MIT 许可证](../LICENSE)、[OSI 条目](https://opensource.org/license/mit)与[第三方使用说明](../THIRD_PARTY.md)。 |
+
 ## 初审申报与终审交付对照
 
 对照[项目申报书](PROJECT_PROPOSAL.md)声明的功能范围与初审通过后（2026-12-11 起）的集中开发记录，交付完成度如下：
@@ -16,15 +34,22 @@
 
 ## 从源码运行
 
-安装 [MoonBit 稳定版工具链](https://www.moonbitlang.com/download/)，用 `moon version --all` 记录版本。核心检查与示例只需 MoonBit 工具链；若运行 `--target all` 跨后端测试或构建浏览器页面，另需 Node.js 24 与原生编译工具链。请从仓库根目录执行以下命令。
+安装 Git 和 [MoonBit 工具链](https://www.moonbitlang.com/download/)。要复现 CI 的版本，在运行官方安装脚本前设置环境变量 `MOONBIT_INSTALL_VERSION=1.0.0-rc3+59b6157b9`。用 `moon version --all` 核对 `moonc` 版本和 `moon`、`moonrun` 的构建号 `0.1.20261218 (6ec65ea 2026-12-18)`。请从仓库根目录执行以下命令。
 
 ```sh
-moon check --deny-warn --target all
+moon check --deny-warn
 moon test
 moon run examples/checkout
 moon run cmd/main -- --template sale --paper 80mm --format text
 moon run cmd/main -- --template return --paper 80mm --format text
 moon run cmd/main -- --template zreport --paper 80mm --format text
+```
+
+网页场景可直接打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
+
+```sh
+node web/build.mjs
+npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 ```
 
 ### 场景一 · 无打印机调试
@@ -84,6 +109,8 @@ moon test retail/retail_wbtest.mbt --target all
 
 实现细节和恢复边界见 [R03 现场核对决策](../specs/decisions/R03-interruption.md)。
 
+<a id="evidence"></a>
+
 ## 交付物与检查入口
 
 | 能力 | 代码与验证 |
@@ -98,10 +125,17 @@ moon test retail/retail_wbtest.mbt --target all
 
 ### 构建与独立引用
 
+四后端检查需要 Node.js 24 和原生编译工具链。独立差分与自审的 Python 环境见 [README](../README.md#ci-checks)。
+
 ```sh
 moon fmt --check
 moon info --target all
 git diff --exit-code HEAD -- '*.mbti'
+moon check --deny-warn --target all
+moon build --deny-warn --target all
+moon test --deny-warn --target all
+moon test --release --deny-warn --target all
+moon clean
 moon package
 node web/build.mjs
 node --test web/*.test.mjs
@@ -109,7 +143,7 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 node --test web/browser/*.test.cjs
 ```
 
-Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依赖 Playwright。在 PowerShell 7 里执行以下命令验证打包结果。
+Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依赖 Playwright。在 PowerShell 7.3 或更新版本里执行以下命令验证打包结果。
 
 ```powershell
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())

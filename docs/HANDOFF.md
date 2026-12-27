@@ -1,5 +1,13 @@
 # 开发交接 · 0.4.2
 
+## 十二月验收准备
+
+从 v0.4.2（`9e9fe9c`）升级仓库 CI 至 `moonc 1.0.0-rc3+59b6157b9`。复验时先检查 `moonc -v`，再按[九项对照](VERIFICATION.md#checklist)运行。旧工具链会将八份接口文件的生成注释改回旧格式。详见[任务卡](../specs/completed/RC3.md)和[本地复核](REVIEW.md)。
+
+本轮保持已发布的 GitHub Release 与 Mooncakes 0.4.2 不变。核对远端时分别查看[合并请求](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr+head%3Aci%2Fcontest-rc3)、[主线运行](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Amain)和[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。
+
+## 0.4.2 发布记录
+
 本次将 R03 纳入 0.4.2。见[发版验收卡](../specs/completed/V042.md)和[发布与安装记录](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.2)。在项目外安装后用 `moon tree` 核对实际依赖，注册表记录可用 `moon view wcx-dev-4837/moon-escpos@0.4.2` 查询。
 
 ## R03 · 发布前复查
