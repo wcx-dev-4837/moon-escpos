@@ -10,8 +10,14 @@ permissions:
 
 jobs:
   verify:
-    name: MoonBit stable
-    runs-on: ubuntu-latest
+    name: MoonBit (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      MOONBIT_INSTALL_VERSION: '1.0.0-rc3+59b6157b9'
     timeout-minutes: 15
     defaults:
       run:
@@ -26,18 +32,30 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Install and attest pinned MoonBit toolchain
+      - name: Install MoonBit on Linux and macOS
+        if: runner.os != 'Windows'
         run: |
           curl --retry 3 -fsSL https://cli.moonbitlang.com/install/unix.sh -o /tmp/install-moonbit.sh
-          bash /tmp/install-moonbit.sh '1.0.0-rc2+ca74ebe6d'
+          bash /tmp/install-moonbit.sh "$MOONBIT_INSTALL_VERSION"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.moon/bin:$PATH"
+
+      - name: Install MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'install-moonbit.ps1'
+          Invoke-WebRequest https://cli.moonbitlang.com/install/powershell.ps1 -OutFile $installer -MaximumRetryCount 3
+          & $installer
+          "$HOME\.moon\bin" >> $env:GITHUB_PATH
+
+      - name: Attest pinned MoonBit toolchain
+        run: |
           versions="$(moon version --all)"
           compiler="$(moonc -v)"
           printf '%s\n%s\n' "$versions" "$compiler"
-          grep -Eq '^moon 0\.1\.20261207 \(454d7df ' <<<"$versions"
-          grep -Eq '^moonrun 0\.1\.20261207 \(454d7df ' <<<"$versions"
-          grep -Fq 'v1.0.0-rc2+ca74ebe6d' <<<"$compiler"
+          grep -Eq '^moon 0\.1\.20261218 \(6ec65ea ' <<<"$versions"
+          grep -Eq '^moonrun 0\.1\.20261218 \(6ec65ea ' <<<"$versions"
+          [[ "$compiler" == "v$MOONBIT_INSTALL_VERSION "* ]]
           {
             echo '### Validated MoonBit toolchain'
             echo '```text'
@@ -62,8 +80,14 @@ jobs:
       - name: Reject compiler warnings
         run: moon check --deny-warn --target all
 
+      - name: Build all backends without warnings
+        run: moon build --deny-warn --target all
+
       - name: Test all backends without warnings
         run: moon test --deny-warn --target all
+
+      - name: Test optimized builds on all backends
+        run: moon test --release --deny-warn --target all
 
       - name: Verify downstream workflows on all four backends
         run: |
@@ -74,6 +98,7 @@ jobs:
           done
 
       - name: Independent differential oracles, CLI contracts and source audit
+        if: runner.os == 'Linux'
         run: |
           python3 -m venv "$RUNNER_TEMP/oracle-venv"
           "$RUNNER_TEMP/oracle-venv/bin/python" -m pip install --quiet python-escpos==3.1 qrcode==8.2 python-barcode==0.15.1
@@ -83,27 +108,31 @@ jobs:
           "$RUNNER_TEMP/oracle-venv/bin/python" scripts/audit.py
 
       - name: Build release archive
+        if: runner.os == 'Linux'
         run: |
           moon clean
           moon package
 
       - name: Verify archive, receipt previews and external import
+        if: runner.os == 'Linux'
         shell: pwsh
         run: ./.github/scripts/check-package.ps1 -Scratch $env:RUNNER_TEMP
 
       - name: Build Playground and compare browser output with CLI
+        if: runner.os == 'Linux'
         run: |
           node web/build.mjs
           node --check _build/site/app.mjs
           node --test web/*.test.mjs
 
       - name: Test inventory and concurrent backups in Chrome
+        if: runner.os == 'Linux'
         run: |
           npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
           node --test web/browser/*.test.cjs
 
       - name: Upload static Playground
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _build/site
