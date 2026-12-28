@@ -253,13 +253,15 @@ pub fn disassemble_escpos(data : Bytes) -> String {
       EvCut(mode) => sb.write_string("CUT \{mode}")
       EvBarcodeHeight(h) => sb.write_string("BARCODE_HEIGHT \{h}")
       EvBarcode(sys, payload) =>
-        sb.write_string("BARCODE \{sys} \"\{payload}\"")
+        sb.write_string("BARCODE \{sys} \{Json::string(payload).stringify()}")
       EvQrModel(model) => sb.write_string("QR_MODEL \{model}")
       EvQrSize(size) => sb.write_string("QR_SIZE \{size}")
       EvQrEc(level) => sb.write_string("QR_EC \{level}")
-      EvQrStore(payload) => sb.write_string("QR_STORE \"\{payload}\"")
+      EvQrStore(payload) =>
+        sb.write_string("QR_STORE \{Json::string(payload).stringify()}")
       EvQrPrint => sb.write_string("QR_PRINT")
-      EvTextLine(line) => sb.write_string("TEXT \"\{line}\"")
+      EvTextLine(line) =>
+        sb.write_string("TEXT \{Json::string(line).stringify()}")
       EvPulseDrawer(pin, on_ms, off_ms) =>
         sb.write_string("PULSE_DRAWER \{pin} on=\{on_ms}ms off=\{off_ms}ms")
       EvBeep(count, dur) =>

@@ -466,3 +466,33 @@ test "invalid bytes and empty CODE128 set preserve command synchronization" {
     EvInit,
   ])
 }
+
+///|
+test "disassembly quotes binary CODE128 C pairs without adding log lines" {
+  let receipt : Receipt = {
+    paper: Mm58,
+    ops: [Barcode(Code128, "{C\u000A\u0022", 64)],
+  }
+  let bytes = receipt.encode_escpos_checked()
+  assert_eq(bytes_to_hex(bytes), "1D 68 40 1D 6B 49 04 7B 43 0A 22")
+  assert_eq(inspect_escpos(bytes), [
+    EvBarcodeHeight(64),
+    EvBarcode(Code128, "{C\n\""),
+  ])
+  assert_eq(
+    disassemble_escpos(bytes),
+    "BARCODE_HEIGHT 64\nBARCODE Code128 \"{C\\n\\\"\"\n",
+  )
+}
+
+///|
+test "disassembly escapes text and QR delimiters and keeps printable Unicode" {
+  assert_eq(disassemble_escpos(b"A\"\\\r\tB\n"), "TEXT \"A\\\"\\\\\\r\\tB\"\n")
+  let bytes = ReceiptBuilder::new(Mm58)
+    .qrcode("小票\n\"\\")
+    .build()
+    .encode_escpos_checked()
+  assert_true(
+    disassemble_escpos(bytes).contains("QR_STORE \"小票\\n\\\"\\\\\"\n"),
+  )
+}
