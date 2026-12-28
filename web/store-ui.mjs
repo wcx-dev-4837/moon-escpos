@@ -1,4 +1,4 @@
-import { members, saveMember, deleteMember, previewCheckout, transactions, report, reportCsv } from './store.mjs';
+import { members, saveMember, deleteMember, returnChoices, previewCheckout, transactions, report, reportCsv } from './store.mjs';
 import { money } from './reconcile.mjs';
 import { exclusive } from './storage.mjs';
 import { bindEditForm } from './edit-form.mjs';
@@ -23,6 +23,79 @@ function pair(label, value) {
   const row = node('div', '', 'store-pair');
   row.append(node('span', label), node('strong', value));
   return row;
+}
+
+export function openReturnPicker(order, apply) {
+  const dialog = $('return-picker');
+  const form = $('return-form');
+  const list = $('return-lines');
+  const button = $('return-apply');
+  const total = $('return-total');
+  $('return-source').textContent = order.store_name.trim() + ' · 原单 ' + order.original_order_no.trim();
+  $('return-cancel').onclick = () => dialog.close();
+  button.disabled = true;
+  total.textContent = yuan(0n);
+  list.replaceChildren();
+  form.oninput = form.onsubmit = null;
+  error('return');
+  try {
+    const plan = returnChoices(localStorage, order);
+    const inputs = plan.lines.map(line => {
+      const row = node('div', '', 'return-line');
+      const detail = node('div', '');
+      for (const { item, number } of line.rows) {
+        detail.append(node('strong', number + '. ' + item.name + ' · ' + item.spec),
+          node('small', '原单价 ' + yuan(BigInt(item.unit_price_cents)) + ' × ' + item.qty));
+      }
+      detail.append(node('small', line.sku), node('div',
+        '原售 ' + line.sold + ' · 已退 ' + line.returned + ' · 可退 ' + line.remaining));
+      const label = node('label', '本次退回');
+      const input = node('input', '');
+      input.inputMode = 'numeric';
+      input.placeholder = '0';
+      input.autocomplete = 'off';
+      input.disabled = line.remaining === 0n;
+      input.setAttribute('aria-label', '本次退回 · 第 ' + line.rows[0].number + ' 行 · ' + line.rows[0].item.name);
+      label.append(input);
+      row.append(detail, label);
+      list.append(row);
+      return input;
+    });
+    if (inputs.every(input => input.disabled)) throw new Error('原单商品已全部退回');
+    function preview() {
+      button.disabled = true;
+      total.textContent = yuan(0n);
+      error('return');
+      try {
+        const quantities = inputs.map(input => /^\d*$/.test(input.value.trim()) ? Number(input.value) : NaN);
+        if (quantities.every(q => q === 0)) return;
+        const quote = plan.quote(quantities);
+        total.textContent = yuan(quote.total);
+        button.disabled = false;
+        return quote.items;
+      } catch (e) {
+        total.textContent = '—';
+        error('return', e);
+      }
+    }
+    form.oninput = preview;
+    form.onsubmit = event => {
+      event.preventDefault();
+      const items = preview();
+      if (!items) return;
+      dialog.close();
+      apply(items);
+    };
+  } catch (e) {
+    error('return', e);
+  }
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    form.oninput = form.onsubmit = null;
+    list.replaceChildren();
+  };
+  dialog.showModal();
+  list.querySelector('input:enabled')?.focus();
 }
 
 function setupCheckout(snapshot, notify) {

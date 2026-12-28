@@ -380,6 +380,13 @@ h2 .box { color: var(--accent); font-weight: 600 }
 .store-total { padding: 16px; background: #eef3ff; border-radius: 12px; margin: 16px 0; font-weight: 600 }
 .store-total small { margin-top: 3px; font-weight: 400 }
 .store-total strong { font-size: 24px; color: var(--accent); text-align: right }
+.return-tools { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: -5px 0 10px }
+.return-tools button:first-child { color: var(--accent); font-weight: 600 }
+#return-lines { margin-top: 12px; max-height: 39dvh; overflow: auto; overscroll-behavior: contain }
+.return-line { display: grid; grid-template-columns: minmax(0, 1fr) 76px; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 12px 4px; font-size: 13px }
+.return-line strong { font-size: 14px }
+.return-line small { margin: 2px 0 }
+.return-line input:disabled { background: #f0f3f8 }
 #checkout-stock, #member-rows, #report-results { max-height: 33dvh; overflow: auto; overscroll-behavior: contain }
 #checkout-stock .store-pair, #report-results details, #member-rows article { border-bottom: 1px solid var(--line) }
 #member-form label + label { margin-top: 14px }

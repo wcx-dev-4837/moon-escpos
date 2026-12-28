@@ -111,12 +111,57 @@ function relatedRows(ledger, order, sale) {
     (template === 'sale' ? data.order_no : data.original_order_no).trim() === number);
 }
 
-export function priceReturn(storage, order) {
-  const related = relatedRows(transactions(storage), order, false);
+function refundSource(ledger, order) {
+  const related = relatedRows(ledger, order, false);
   const sale = related.find(r => r.template === 'sale');
   if (!sale) throw new Error('未找到同店原销售流水，请核对原订单编号');
   const prior = related.filter(r => r.template === 'return').flatMap(r => r.order.returned_items);
-  return runRetail('priceReturn', [sale.order, prior, order.returned_items]);
+  return { sale: sale.order, prior };
+}
+
+export function priceReturn(storage, order) {
+  const { sale, prior } = refundSource(transactions(storage), order);
+  return runRetail('priceReturn', [sale, prior, order.returned_items]);
+}
+
+// Only the display groups quantities here. MoonBit prices the actual lines,
+// including mixed prices for the same SKU and split cents after discounts.
+export function returnChoices(storage, order) {
+  if (!order.store_name.trim() || !order.original_order_no.trim()) {
+    throw new Error('请先填写门店名称和原订单编号');
+  }
+  requireSettled(storage);
+  const raw = storage.getItem(transactionKey);
+  const ledger = read({ getItem: () => raw }, transactionKey, reviewTransactions);
+  const { sale, prior } = refundSource(ledger, order);
+  const bySku = new Map();
+  for (const [index, item] of sale.items.entries()) {
+    const key = item.sku.trim().toLowerCase();
+    if (!bySku.has(key)) bySku.set(key, { sku: item.sku, sold: 0n, returned: 0n, rows: [] });
+    const line = bySku.get(key);
+    line.sold += BigInt(item.qty);
+    line.rows.push({ item, number: index + 1 });
+  }
+  for (const item of prior) bySku.get(item.sku.trim().toLowerCase()).returned += BigInt(item.qty);
+  const lines = [...bySku.values()];
+  for (const line of lines) line.remaining = line.sold - line.returned;
+  function quote(quantities) {
+    requireSettled(storage);
+    if (storage.getItem(transactionKey) !== raw || order.store_name.trim() !== sale.store_name.trim() ||
+        order.original_order_no.trim() !== sale.order_no.trim()) {
+      throw new Error('原单或流水已变化，请关闭后重新选品');
+    }
+    if (quantities.length !== lines.length ||
+        quantities.some(q => !Number.isInteger(q) || q < 0 || q > 2147483647)) {
+      throw new Error('请填写 0 至 2147483647 之间的整数数量');
+    }
+    const requested = lines.flatMap((line, i) => quantities[i] ? [{ ...line.rows[0].item, qty: quantities[i] }] : []);
+    const items = runRetail('priceReturn', [sale, prior, requested]);
+    const totals = runRetail('amounts', { template: 'return',
+      order: { ...order, returned_items: items, exchange_items: [] } });
+    return { items, total: BigInt(totals.returned) };
+  }
+  return { lines: structuredClone(lines), quote };
 }
 
 export function previewCheckout(storage, snapshot) {

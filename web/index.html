@@ -115,6 +115,17 @@
       <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
     </section>
   </main>
+  <dialog class="store-dialog" id="return-picker" aria-labelledby="return-title">
+    <h2><svg class="icon"><use href="#receipt"/></svg><span id="return-title">从原单选品</span><button class="quiet close" aria-label="关闭">×</button></h2>
+    <p id="return-source"></p>
+    <form id="return-form">
+      <small>相同编号合并计数，按原单实付计算。只替换退回商品，保留换入商品。</small>
+      <div id="return-lines"></div>
+      <div class="store-total"><span>退回金额<small>未抵扣换入商品</small></span><strong id="return-total" aria-live="polite"></strong></div>
+      <p id="return-error" role="alert" hidden></p>
+      <div class="store-actions"><button type="button" id="return-cancel">取消</button><button class="primary" id="return-apply" disabled>替换退回商品</button></div>
+    </form>
+  </dialog>
   <dialog class="store-dialog" id="checkout-dialog" aria-labelledby="checkout-title">
     <h2><svg class="icon"><use href="#check"/></svg><span id="checkout-title">核对成交</span><button class="quiet close" aria-label="关闭">×</button></h2>
     <p id="checkout-order"></p>

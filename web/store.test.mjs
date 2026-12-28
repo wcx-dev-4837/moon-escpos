@@ -489,3 +489,64 @@ for (const [kind, damage, reason] of [
     assert.equal(api.transactions(db).length, 2);
   });
 }
+
+test('original picker prices only the selected manual SKU, without changing the draft or stock', () => {
+  const { db, sale, refund } = shop();
+  const shirt = { ...sale.order.items[0], sku: '~manual-0123456789abcdef', qty: 3, unit_price_cents: 1000 };
+  sale.order.items = [shirt];
+  checkout(db, sale);
+  refund.order.returned_items = [];
+  const before = db.dump();
+  const pick = api.returnChoices(db, refund.order);
+  assert.equal(pick.lines[0].remaining, 3n);
+  assert.throws(() => pick.quote([]), /数量/);
+  for (const qty of [-1, 1.5, 2147483648]) assert.throws(() => pick.quote([qty]), /数量/);
+  assert.throws(() => pick.quote([0]), /不能为空/);
+  assert.throws(() => pick.quote([4]), /可退数量/);
+  const first = pick.quote([1]);
+  assert.deepEqual(first.items, [{ ...shirt, qty: 1, unit_price_cents: 966 }]);
+  assert.equal(first.total, 966n);
+  assert.equal(pick.quote([3]).total, 2900n);
+  assert.deepEqual(refund.order.returned_items, []);
+  assert.deepEqual(db.dump(), before);
+  refund.order.returned_items = first.items;
+  checkout(db, refund);
+  assert.throws(() => pick.quote([1]), /已变化/);
+  refund.order.order_no = 'R2';
+  const next = api.returnChoices(db, refund.order);
+  const { sold, returned, remaining } = next.lines[0];
+  assert.deepEqual([sold, returned, remaining], [3n, 1n, 2n]);
+  assert.throws(() => next.quote([3]), /可退数量/);
+  const last = next.quote([2]);
+  assert.equal(last.total, 1934n);
+  refund.order.returned_items = last.items;
+  checkout(db, refund);
+  const done = api.returnChoices(db, refund.order);
+  assert.equal(done.lines[0].remaining, 0n);
+  assert.throws(() => done.quote([1]), /可退数量/);
+  assert.deepEqual(stocks(db), [2, 5]);
+  assert.equal(api.report(api.transactions(db)).net, 0n);
+});
+
+test('original picker groups only matching SKU keys, checks the store and refuses unsettled reads', () => {
+  const { db, sale, refund } = shop();
+  sale.order.discount_cents = 0;
+  const first = sale.order.items[0];
+  sale.order.items.push({ ...first, sku: 'ts-m', unit_price_cents: 5 },
+    { ...first, sku: '~manual-0000000000000001', unit_price_cents: 50 });
+  checkout(db, sale);
+  const draft = refund.order;
+  assert.throws(() => api.returnChoices(db, { ...draft, store_name: '别店' }), /同店/);
+  assert.throws(() => api.returnChoices(db, { ...draft, original_order_no: '' }), /请先填写/);
+  draft.original_order_no = ' S1 ';
+  const pick = api.returnChoices(db, draft);
+  assert.deepEqual(pick.lines.map(l => [l.sku, l.sold]), [['Ts-M', 2n], ['~manual-0000000000000001', 1n]]);
+  assert.equal(pick.quote([1, 1]).total, 55n);
+  assert.equal(pick.quote([0, 1]).items[0].sku, sale.order.items[2].sku);
+  draft.original_order_no = 'S2';
+  assert.throws(() => pick.quote([1, 0]), /已变化/);
+  draft.original_order_no = 'S1';
+  db.setItem(pendingKey, '1');
+  assert.throws(() => api.returnChoices(db, draft), /写入尚未完成/);
+  assert.throws(() => pick.quote([1, 0]), /写入尚未完成/);
+});

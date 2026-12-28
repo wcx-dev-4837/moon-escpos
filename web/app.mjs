@@ -2,7 +2,7 @@ import { renderWithOptions } from './bridge.mjs';
 import examples from './examples.mjs';
 import { addProduct, cents, scanProduct } from './catalog.mjs';
 import { priceReturn } from './store.mjs';
-import { setupStore } from './store-ui.mjs';
+import { openReturnPicker, setupStore } from './store-ui.mjs';
 import { exclusive } from './storage.mjs';
 import { setupReconcile } from './reconcile-ui.mjs';
 import { setupBackup } from './backup-ui.mjs';
@@ -164,20 +164,33 @@ function items(parent, data, key, title, allowEmpty = false) {
   };
   block.append(scanner);
   if (template === 'return' && key === 'returned_items') {
+    function replaceReturns(items) {
+      rows.length = 0;
+      list.replaceChildren();
+      for (const item of items) {
+        rows.push(item);
+        addRow(item);
+      }
+      refresh();
+      notify('已按原单实付重算退回商品，请核对后确认成交');
+    }
+    const chooseOriginal = element('button', 'quiet', '从原单选品');
+    chooseOriginal.type = 'button';
+    chooseOriginal.onclick = () => openReturnPicker(data, replaceReturns);
     const price = element('button', 'quiet', '按原单实付计算');
     price.type = 'button';
     price.onclick = () => {
       try {
         const invalid = validateFields();
         if (invalid) throw new Error(invalid);
-        data.returned_items = priceReturn(localStorage, data);
-        editor();
-        notify('已按原单实付重算退回商品，请核对后确认成交');
+        replaceReturns(priceReturn(localStorage, data));
       } catch (e) {
         notify(e.message, true);
       }
     };
-    block.append(price);
+    const tools = element('div', 'return-tools');
+    tools.append(chooseOriginal, price);
+    block.append(tools);
   }
   const labels = ['商品名称', '颜色 / 尺码', '数量', '单价 (¥)'];
   const head = element('div', 'item head');
