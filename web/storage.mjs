@@ -1,5 +1,11 @@
 import { isStrictJson } from './bridge.mjs';
 
+// The shift ledger accepts YYYY-MM-DD. Use the same local calendar as the
+// report and keep the original backup rule that timestamps start at the epoch.
+export function validTimestamp(ms) {
+  return Number.isSafeInteger(ms) && ms >= 0 && new Date(ms).getFullYear() <= 9999;
+}
+
 // Check the original text before JS can drop duplicate keys or round a
 // fractional value. Only a missing collection represents an empty list.
 export function parseCollection(raw) {

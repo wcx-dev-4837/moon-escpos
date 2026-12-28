@@ -1,5 +1,5 @@
 import { members, transactions, reviewTransactions, checkMembers, checkTransactions, memberKey, transactionKey } from './store.mjs';
-import { commit, parseCollection, pendingKey, requireSettled } from './storage.mjs';
+import { commit, parseCollection, pendingKey, requireSettled, validTimestamp } from './storage.mjs';
 import { isStrictJson, render } from './bridge.mjs';
 import { productKey, validProducts, listProducts } from './catalog.mjs';
 import { orderKey, orderLimit, listOrders, validRecord, sameSnapshot, sameOrder } from './history.mjs';
@@ -10,7 +10,6 @@ const keys = { products: productKey, orders: orderKey, members: memberKey, trans
 const productFields = ['sku', 'name', 'color', 'size', 'stock', 'barcode', 'unit_price_cents'];
 const orderFields = ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order'];
 const only = (object, fields) => Object.keys(object).every(k => fields.includes(k));
-const timestamp = n => Number.isSafeInteger(n) && n >= 0 && n <= 8640000000000000;
 
 function checkCollection(type, rows) {
   if (!Array.isArray(rows)) throw new Error('备份中的数据列表无效');
@@ -25,9 +24,10 @@ function checkCollection(type, rows) {
   const ids = new Set();
   for (const [i, row] of rows.entries()) {
     if (!validRecord(row) || !only(row, orderFields) || !row.id.trim() ||
-        !timestamp(row.savedAt) || ids.has(row.id) ||
+        ids.has(row.id) ||
         JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error) {
-      throw new Error('第 ' + (i + 1) + ' 条历史订单无效或记录编号重复');
+      const reason = row && !validTimestamp(row.savedAt) ? '保存时间无效，请核对本地日期' : '无效或记录编号重复';
+      throw new Error('第 ' + (i + 1) + ' 条历史订单' + reason);
     }
     ids.add(row.id);
   }
@@ -148,12 +148,13 @@ function readEnvelope(raw) {
   if (file?.format === interruptionFormat) throw new Error('这是只读中断现场副本，不能用于恢复或退款核对');
   if (file?.format === auditFormat) throw new Error('这是只读退款核对文件，不能用于恢复');
   const fields = file?.version === 2 ? Object.keys(keys) : ['products', 'orders'];
-  if (file?.format !== format || ![1, 2].includes(file.version) || !timestamp(file.exportedAt) ||
+  if (file?.format !== format || ![1, 2].includes(file.version) ||
       !only(file, ['format', 'version', 'exportedAt', ...fields]) ||
       (file.version === 2 && !fields.every(k => k in file)) ||
       !('orders' in file || 'products' in file)) {
     throw new Error('请选择本应用导出的备份文件。单张小票请使用「导入 JSON」。');
   }
+  if (!validTimestamp(file.exportedAt)) throw new Error('备份导出时间无效，请核对本地日期');
   return file;
 }
 

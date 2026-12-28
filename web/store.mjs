@@ -3,7 +3,7 @@ import { amounts, runRetail } from './retail.mjs';
 import { listProducts, productKey } from './catalog.mjs';
 import { createId, prepareOrder, orderKey, sameOrder, validRecord } from './history.mjs';
 import { localTime, movement, csv } from './reconcile.mjs';
-import { commit, parseCollection, requireSettled, writeCollection } from './storage.mjs';
+import { commit, parseCollection, requireSettled, validTimestamp, writeCollection } from './storage.mjs';
 
 export const memberKey = 'moon-escpos.members.v1';
 export const transactionKey = 'moon-escpos.transactions.v1';
@@ -70,14 +70,14 @@ function checkRows(rows, validateReceipt) {
   for (const [index, row] of rows.entries()) {
     if (!validRecord(row) || row.template === 'zreport' || !text(row.id, 80) ||
         !only(row, ['id', 'savedAt', 'template', 'paper', 'withLogo', 'beep', 'order', 'memberId', 'changes']) ||
-        row.savedAt < 0 || row.savedAt > 8640000000000000 ||
         (row.memberId !== '' && !text(row.memberId, 80)) || !Array.isArray(row.changes) ||
         row.changes.some(c => !c || !only(c, ['sku', 'before', 'after']) || !text(c.sku, 64) ||
           ![c.before, c.after].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) ||
         (validateReceipt && !runRetail('canPrint', [row.template, row.paper, row.order]))) {
       const number = row?.order?.order_no;
       const ref = typeof number === 'string' && text(number.trim(), 100) ? ' · 单号 ' + number.trim() + ' ' : '';
-      throw new Error('第 ' + (index + 1) + ' 笔成交流水' + ref + '格式异常');
+      const reason = row && !validTimestamp(row.savedAt) ? '保存时间无效，请核对本地日期' : '格式异常';
+      throw new Error('第 ' + (index + 1) + ' 笔成交流水' + ref + reason);
     }
     const event = identity(row);
     const at = first => '第 ' + first + ' 笔和第 ' + (index + 1) + ' 笔流水';

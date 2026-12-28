@@ -1,6 +1,6 @@
 import { render } from './bridge.mjs';
 import examples from './examples.mjs';
-import { parseCollection, writeCollection } from './storage.mjs';
+import { parseCollection, validTimestamp, writeCollection } from './storage.mjs';
 
 const key = 'moon-escpos.orders.v1';
 const limit = 100;
@@ -62,7 +62,7 @@ export function parseImport(raw, paper = '58mm') {
 }
 
 export function validRecord(record) {
-  return record && typeof record.id === 'string' && Number.isSafeInteger(record.savedAt) &&
+  return record && typeof record.id === 'string' && validTimestamp(record.savedAt) &&
     ['58mm', '80mm'].includes(record.paper) &&
     (record.withLogo === undefined || typeof record.withLogo === 'boolean') &&
     (record.beep === undefined || typeof record.beep === 'boolean') &&
