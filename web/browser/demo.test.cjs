@@ -60,3 +60,23 @@ test('guided demo runs on the built site, preserves the shop and fits a mobile s
   assert.equal(await storage(), before);
   assert.deepEqual(errors, []);
 });
+
+test('the standalone file completes a shift with networking disabled', async t => {
+  const { pathToFileURL } = require('node:url');
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true });
+  page.setDefaultTimeout(5000);
+  const requests = [], errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('request', r => { if (!r.isNavigationRequest()) requests.push(r.url().split(':')[0]); });
+  await page.goto(pathToFileURL('_build/demo.html').href);
+  await page.locator('#receipt').evaluate(img => img.decode());
+  await page.getByRole('button', { name: '80 mm' }).click();
+  await page.getByRole('button', { name: '查看退换' }).click();
+  await page.getByRole('button', { name: '核对日结' }).click();
+  await page.getByRole('button', { name: '验证备份恢复' }).click();
+  assert.match(await page.locator('#result').textContent(), /2 笔.*204\.95/);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
+});
