@@ -461,8 +461,8 @@ test('order imports reject required fields that look empty after pasting', () =>
 });
 
 for (const [kind, damage, reason] of [
-  ['zero quantity', row => { row.order.items[0].qty = 0; }, /第 1 笔.*格式异常/],
-  ['missing payment', row => { row.order.payment_method = '　'; }, /第 1 笔.*格式异常/],
+  ['zero quantity', row => { row.order.items[0].qty = 0; }, /第 1 笔.*S1.*格式异常/],
+  ['missing payment', row => { row.order.payment_method = '　'; }, /第 1 笔.*S1.*格式异常/],
   ['inconsistent stock', row => { row.changes[0].after += 10; }, /第 1 笔.*S1.*库存变化与成交明细不符/],
 ]) {
   test('checkout refuses an unrelated ledger row with ' + kind + ' before writing anything', () => {

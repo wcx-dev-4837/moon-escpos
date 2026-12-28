@@ -64,7 +64,7 @@ function identity({ template, order }) {
   return JSON.stringify([order.store_name.trim(), template, order.order_no.trim()]);
 }
 
-function checkRows(rows, imported) {
+function checkRows(rows, validateReceipt) {
   if (!Array.isArray(rows)) throw new Error('成交流水无效');
   const ids = new Map(), events = new Map();
   for (const [index, row] of rows.entries()) {
@@ -74,8 +74,10 @@ function checkRows(rows, imported) {
         (row.memberId !== '' && !text(row.memberId, 80)) || !Array.isArray(row.changes) ||
         row.changes.some(c => !c || !only(c, ['sku', 'before', 'after']) || !text(c.sku, 64) ||
           ![c.before, c.after].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) ||
-        (imported && !runRetail('canPrint', [row.template, row.paper, row.order]))) {
-      throw new Error('第 ' + (index + 1) + ' 笔成交流水格式异常');
+        (validateReceipt && !runRetail('canPrint', [row.template, row.paper, row.order]))) {
+      const number = row?.order?.order_no;
+      const ref = typeof number === 'string' && text(number.trim(), 100) ? ' · 单号 ' + number.trim() + ' ' : '';
+      throw new Error('第 ' + (index + 1) + ' 笔成交流水' + ref + '格式异常');
     }
     const event = identity(row);
     const at = first => '第 ' + first + ' 笔和第 ' + (index + 1) + ' 笔流水';
