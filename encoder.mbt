@@ -392,7 +392,19 @@ pub fn Receipt::encode_escpos_checked(
         buf.write_byte(m.to_byte())
         buf.write_uint16_le(x.to_uint16())
         buf.write_uint16_le(y.to_uint16())
-        buf.write_bytesview(bmp.data)
+        // GS v 0 carries a byte width. Only the high bits of the last byte
+        // belong to the image when its pixel width is not byte aligned.
+        let used = bmp.width % 8
+        if used == 0 {
+          buf.write_bytesview(bmp.data)
+        } else {
+          let mask = 0xFF << (8 - used)
+          for row in 0..<y {
+            let last = (row + 1) * x - 1
+            buf.write_bytesview(bmp.data[row * x:last])
+            buf.write_byte((bmp.data[last].to_int() & mask).to_byte())
+          }
+        }
       }
       SelectCodePage(page) => {
         guard page >= 0 && page <= 255 else {
