@@ -220,6 +220,11 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
 }
 
 ///|
+fn beep_parameters(count : Int32, duration : Int32) -> (Int32, Int32) {
+  (count.clamp(min=1, max=9), duration.clamp(min=1, max=9))
+}
+
+///|
 /// Each ESC p timing byte counts two-millisecond intervals.
 fn drawer_ticks(ms : Int32) -> Int32 {
   (ms / 2).clamp(min=1, max=255)
@@ -367,8 +372,9 @@ pub fn Receipt::encode_escpos_checked(
       }
       Beep(count, dur) => {
         buf.write_bytesview(b"\x1B\x42")
-        buf.write_byte(count.clamp(min=1, max=9).to_byte())
-        buf.write_byte(dur.clamp(min=1, max=9).to_byte())
+        let (times, unit) = beep_parameters(count, dur)
+        buf.write_byte(times.to_byte())
+        buf.write_byte(unit.to_byte())
       }
       RasterImage(bmp, mode) => {
         let m = match mode {

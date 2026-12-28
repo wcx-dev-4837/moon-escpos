@@ -206,8 +206,7 @@ pub fn ReceiptBuilder::beep(
   count~ : Int32 = 2,
   duration_unit~ : Int32 = 2,
 ) -> ReceiptBuilder {
-  let c = count.clamp(min=1, max=9)
-  let d = duration_unit.clamp(min=1, max=9)
+  let (c, d) = beep_parameters(count, duration_unit)
   self.push(Beep(c, d))
 }
 

@@ -1,4 +1,10 @@
 ///|
+fn beep_caption(count : Int32, duration : Int32) -> String {
+  let (times, unit) = beep_parameters(count, duration)
+  "[BEEP: \{times}x (unit \{unit})]"
+}
+
+///|
 fn drawer_caption(pin : DrawerPin, on_ms : Int32, off_ms : Int32) -> String {
   let on = drawer_ticks(on_ms) * 2
   let off = drawer_ticks(off_ms) * 2
@@ -33,7 +39,7 @@ pub fn render_text(receipt : Receipt) -> String {
       | SetChineseMode(_) => continue
       PulseDrawer(pin, on_ms, off_ms) =>
         caption(drawer_caption(pin, on_ms, off_ms))
-      Beep(count, dur) => caption("[BEEP: \{count}x (unit \{dur})]")
+      Beep(count, dur) => caption(beep_caption(count, dur))
       RasterImage(bmp, mode) => {
         let (mw, mh) = mode.multipliers()
         let out_cols = (bmp.width * mw).min(cols)
