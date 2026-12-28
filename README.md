@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Language: MoonBit](https://img.shields.io/badge/Language-MoonBit-ff69b4.svg)](https://www.moonbitlang.com/)
 
-[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#demo) · [安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#ci-checks)
+[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#demo) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#ci-checks)
 
 **从源码试用**　安装 [MoonBit](https://www.moonbitlang.com/download/) 和 Git。验收要求 `moonc` 至少为 `1.0.0-rc3`，本仓库 CI 固定为 `1.0.0-rc3+59b6157b9`。已有源码时，直接在项目根目录从 `moonc -v` 开始。
 
@@ -37,7 +37,7 @@ node web/build.mjs
 | ② 点「查看退换」 | 白色 T 恤按原单折后价退回 62.95 元，换入 59.90 元的黑色 T 恤，顾客应收回 **3.05 元**。 |
 | ③ 点「核对日结」再点「验证备份恢复」 | 本班净收 **204.95 元**。备份恢复到空店后，两笔流水、库存和净额与原记录一致。 |
 
-切换「字节」检查初始化指令 `1B 40`，再改为 80 mm，对比小票换行。点「重新开始」，选「整单九折」和「只退不换」，净收应为 **143.10 元**。[查看复现过程与计算依据](docs/VERIFICATION.md#demo)。
+点小票可放大。切换「字节」检查初始化指令 `1B 40`，再改为 80 mm，对比小票换行。点「重新开始」，选「整单九折」和「只退不换」，净收应为 **143.10 元**。[查看复现过程与计算依据](docs/VERIFICATION.md#demo)。
 
 **版本与入口**　[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)随主线部署。演示取自本次检出的源码，网页上若没有「三分钟演示」，请用上面的本地构建。[已发布的 0.4.2](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.2) 与当前源码的差异见[变更记录](CHANGELOG.md)。
 
@@ -93,4 +93,4 @@ test "receipt bytes and sale" {
 | 复现验收与测试 | [八个业务场景](docs/VERIFICATION.md) · [完整检查命令](docs/REFERENCE.md#ci-checks) · [CI 记录](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) |
 | 了解项目历史与许可 | [开发里程碑](docs/REFERENCE.md#milestones) · [协作约定](AGENTS.md) · [第三方许可](THIRD_PARTY.md) · [选题查重](docs/competition/duplicate-check.md) · [AI 使用说明](AI_USE.md) |
 
-**使用边界**　这里的小票用于零售交易记录，不提供税务发票开具或支付清算。设计器将数据保存在当前浏览器，请定期备份。实机中文字符、切刀和钱箱需在目标机型上验证。本项目采用 [MIT 许可证](LICENSE)。
+**使用边界**　这里的小票用于零售交易记录，不提供税务发票开具或支付清算。设计器将数据保存在当前浏览器，请定期备份。实机中文字符、切刀和钱箱需在[目标机型上验证](docs/VERIFICATION.md#device-check)。本项目采用 [MIT 许可证](LICENSE)。
