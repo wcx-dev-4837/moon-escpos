@@ -396,19 +396,29 @@ for (const kind of ['product', 'member']) {
     const fill = async fields => {
       for (const [name, value] of Object.entries(fields)) await form.locator('[name="' + name + '"]').fill(value);
     };
-    await page.click(open);
-    for (const cancel of ['cancel', 'close']) {
-      await page.click('#' + kind + '-new');
-      await fill(data);
+    async function queueSave() {
       await writer.evaluate(() => new Promise(ready => {
         navigator.locks.request('moon-escpos.store', () => new Promise(release => {
           window.release = release;
           ready();
         }));
       }));
-      await submit.click();
+      await submit.dblclick();
+      assert.ok(await submit.isDisabled());
       assert.equal(await page.evaluate(async () =>
-        (await navigator.locks.query()).pending.some(lock => lock.name === 'moon-escpos.store')), true);
+        (await navigator.locks.query()).pending.filter(lock => lock.name === 'moon-escpos.store').length), 1);
+    }
+    async function releaseWriter() {
+      await writer.evaluate(async () => {
+        window.release();
+        await navigator.locks.request('moon-escpos.store', () => {});
+      });
+    }
+    await page.click(open);
+    for (const cancel of ['cancel', 'close']) {
+      await page.click('#' + kind + '-new');
+      await fill(data);
+      await queueSave();
       if (cancel === 'cancel') await page.click('#' + kind + '-cancel');
       else {
         await page.keyboard.press('Escape');
@@ -416,10 +426,7 @@ for (const kind of ['product', 'member']) {
       }
       await page.click('#' + kind + '-new');
       await fill({ ...data, name: '新草稿' });
-      await writer.evaluate(async () => {
-        window.release();
-        await navigator.locks.request('moon-escpos.store', () => {});
-      });
+      await releaseWriter();
       assert.equal(await read(), before);
       assert.equal(await form.isVisible(), true);
       assert.equal(await form.locator('[name="name"]').inputValue(), '新草稿');
@@ -428,7 +435,25 @@ for (const kind of ['product', 'member']) {
     }
     await submit.click();
     await form.waitFor({ state: 'hidden' });
-    assert.equal(JSON.parse(await read())[0].name, '新草稿');
+    const saved = await read();
+    assert.equal(JSON.parse(saved)[0].name, '新草稿');
+
+    const entry = page.locator('article').filter({ hasText: '新草稿' });
+    const edit = button(entry, kind === 'product' ? '编辑' : '编辑会员');
+    await edit.click();
+    await fill({ name: '取消的修改' });
+    await queueSave();
+    await page.click('#' + kind + '-cancel');
+    await edit.click();
+    await fill({ name: '最新修改' });
+    await releaseWriter();
+    assert.equal(await read(), saved);
+    assert.equal(await form.locator('[name="name"]').inputValue(), '最新修改');
+    await submit.click();
+    await form.waitFor({ state: 'hidden' });
+    const updated = JSON.parse(await read());
+    assert.equal(updated.length, JSON.parse(saved).length);
+    assert.equal(updated[0].name, '最新修改');
   });
 }
 
