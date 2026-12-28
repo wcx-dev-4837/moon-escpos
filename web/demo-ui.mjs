@@ -87,7 +87,7 @@ function showReceipt() {
   const data = JSON.parse(render(row.template, state.paper, JSON.stringify(row.order)));
   if (data.error) throw new Error(data.error);
   const image = state.views === 'svg';
-  $('receipt').hidden = !image;
+  $('zoom').hidden = !image;
   $('code').hidden = image;
   if (image) {
     $('receipt').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.svg);
@@ -124,5 +124,11 @@ function reset() {
   demo = null;
   update(initial);
 }
+$('zoom').onclick = () => {
+  $('large').src = $('receipt').src;
+  $('large').alt = $('receipt').alt;
+  $('preview').showModal();
+  $('preview').scrollTop = 0;
+};
 $('reset').onclick = reset;
 reset();

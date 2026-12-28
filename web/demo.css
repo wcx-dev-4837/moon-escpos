@@ -101,3 +101,26 @@ h1 { outline: 0; gap: 16px; margin: 9px 0; flex-wrap: wrap; font-size: 20px; lin
   #total { font-size: 33px }
   h1 { font-size: 18px; gap: 10px }
 }
+
+#zoom { cursor: zoom-in; min-width: 0; position: relative; width: 100% }
+#zoom span {
+  position: absolute; right: -7px; bottom: -7px; background: white; color: var(--blue); border: 1px solid var(--line);
+  border-radius: 7px; font-size: 13px; padding: 5px 9px; display: flex; gap: 4px; align-items: center;
+}
+#zoom:hover span { border-color: currentColor }
+#zoom svg { width: 15px; height: 15px }
+dialog { width: min(580px, 94vw); max-height: 92dvh; border: 0; padding: 0; border-radius: 14px; background: #edf1f7; color: inherit }
+dialog::backdrop { background: #121f3eb3 }
+dialog form { position: sticky; top: 0; background: white; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between }
+dialog button { padding: 5px 8px; color: var(--blue) }
+dialog img { display: block; width: calc(100% - 24px); margin: 12px auto }
+@media (min-width: 791px) and (max-height: 830px) {
+  header .wrap { min-height: 58px }
+  main.wrap { margin: 14px auto }
+  .flow { padding: 20px 26px }
+  nav { margin-bottom: 16px }
+  .options { margin-top: 14px }
+  #details { margin: 10px 0 16px }
+  #details > div { padding: 10px 0 }
+  #receipt, #code { max-height: clamp(410px, 60vh, 500px) }
+}
