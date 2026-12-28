@@ -377,3 +377,57 @@ test('pasted store and receipt padding never turn a linked refund into an extern
   await page.selectOption('#report-store', '月光服饰');
   assert.equal(await page.locator('#report-net').textContent(), '¥204.95');
 });
+
+for (const kind of ['product', 'member']) {
+  test(kind + ' saves queued before cancel or close cannot change the next edit', async t => {
+    const page = await openShop(t);
+    const writer = await page.context().newPage();
+    await writer.goto(url);
+    await page.bringToFront();
+    const open = kind === 'product' ? '#catalog-open' : '#member-open';
+    const form = page.locator('#' + kind + '-form');
+    const submit = form.locator('.primary');
+    const key = 'moon-escpos.' + kind + 's.v1';
+    const read = () => page.evaluate(k => localStorage.getItem(k), key);
+    const before = await read();
+    const data = kind === 'product'
+      ? { sku: 'ITEM-2', name: '旧草稿', color: '白', size: 'M', price: '12', stock: '4' }
+      : { code: 'M2', name: '旧草稿' };
+    const fill = async fields => {
+      for (const [name, value] of Object.entries(fields)) await form.locator('[name="' + name + '"]').fill(value);
+    };
+    await page.click(open);
+    for (const cancel of ['cancel', 'close']) {
+      await page.click('#' + kind + '-new');
+      await fill(data);
+      await writer.evaluate(() => new Promise(ready => {
+        navigator.locks.request('moon-escpos.store', () => new Promise(release => {
+          window.release = release;
+          ready();
+        }));
+      }));
+      await submit.click();
+      assert.equal(await page.evaluate(async () =>
+        (await navigator.locks.query()).pending.some(lock => lock.name === 'moon-escpos.store')), true);
+      if (cancel === 'cancel') await page.click('#' + kind + '-cancel');
+      else {
+        await page.keyboard.press('Escape');
+        await page.click(open);
+      }
+      await page.click('#' + kind + '-new');
+      await fill({ ...data, name: '新草稿' });
+      await writer.evaluate(async () => {
+        window.release();
+        await navigator.locks.request('moon-escpos.store', () => {});
+      });
+      assert.equal(await read(), before);
+      assert.equal(await form.isVisible(), true);
+      assert.equal(await form.locator('[name="name"]').inputValue(), '新草稿');
+      assert.equal(await submit.isEnabled(), true);
+      if (cancel === 'cancel') await page.click('#' + kind + '-cancel');
+    }
+    await submit.click();
+    await form.waitFor({ state: 'hidden' });
+    assert.equal(JSON.parse(await read())[0].name, '新草稿');
+  });
+}

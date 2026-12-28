@@ -1,6 +1,7 @@
 import { members, saveMember, deleteMember, previewCheckout, transactions, report, reportCsv } from './store.mjs';
 import { money } from './reconcile.mjs';
 import { exclusive } from './storage.mjs';
+import { bindEditForm } from './edit-form.mjs';
 
 const $ = id => document.getElementById(id);
 const yuan = amount => '¥' + money(amount);
@@ -88,9 +89,12 @@ function setupMembers(openReport) {
   const form = $('member-form');
   const search = $('member-search');
   const list = $('member-rows');
-  let editing;
+  const editor = bindEditForm(form, saveMember, () => {
+    search.value = '';
+    display();
+  }, e => error('member', e));
   function edit(member) {
-    editing = member;
+    editor.begin(member);
     $('member-title').textContent = member ? '编辑会员' : '新增会员';
     $('member-list').hidden = true;
     form.hidden = false;
@@ -104,6 +108,7 @@ function setupMembers(openReport) {
     return button;
   }
   function display() {
+    editor.cancel();
     $('member-title').textContent = '会员管理';
     $('member-list').hidden = false;
     form.hidden = true;
@@ -147,22 +152,6 @@ function setupMembers(openReport) {
   $('member-new').onclick = () => edit(null);
   $('member-cancel').onclick = display;
   search.oninput = display;
-  form.onsubmit = async event => {
-    event.preventDefault();
-    const data = Object.fromEntries(new FormData(form));
-    const original = editing;
-    const submit = form.querySelector('.primary');
-    submit.disabled = true;
-    try {
-      const saved = await exclusive(() => {
-        if (dialog.open && !form.hidden && original === editing) return saveMember(localStorage, data, original);
-      });
-      if (!saved) return;
-      search.value = '';
-      display();
-    } catch (e) { error('member', e); }
-    finally { submit.disabled = false; }
-  };
   window.addEventListener('storage', () => { if (dialog.open && form.hidden) display(); });
 }
 
