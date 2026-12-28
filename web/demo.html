@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>三分钟门店演示 · moon-escpos</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="stylesheet" href="./demo.css">
+  <script type="module" src="./demo-ui.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="brand"><img src="./logo.svg" width="34" height="34" alt="">moon-escpos<span>三分钟演示</span></div>
+      <button id="reset" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3.5 11a9 9 0 1 1 2 7"/></svg>重新开始
+      </button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="flow" aria-label="门店业务">
+      <nav aria-label="演示步骤" id="steps">
+        <button data-step="sale" aria-current="step"><span>1</span>销售开单</button>
+        <button data-step="refund"><span>2</span>原单退换</button>
+        <button data-step="shift"><span>3</span>日结核对</button>
+      </nav>
+      <div class="summary">
+        <div id="source"></div>
+        <h1 tabindex="-1"><span id="caption"></span><strong id="total" aria-live="polite"></strong></h1>
+        <p id="guide"></p>
+      </div>
+      <div class="options" id="discount" role="group" aria-label="选择优惠">
+        <button data-value="2000" aria-pressed="true">立减 20 元</button>
+        <button data-value="2280" aria-pressed="false">整单九折</button>
+      </div>
+      <div class="options" id="exchange" role="group" aria-label="选择退换方式" hidden>
+        <button data-value="yes" aria-pressed="true">换成黑色 L 码</button>
+        <button data-value="no" aria-pressed="false">只退不换</button>
+      </div>
+      <div id="details"></div>
+      <p id="result" hidden role="status"></p>
+      <button id="next" class="primary" type="button"></button>
+      <div class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4-4 8-8 9-4-1-8-5-8-9V6zM9 12l2 2 4-4"/></svg>仅用内存样例，不读写门店数据，不连接设备</div>
+      <p id="error" hidden role="alert"></p>
+    </section>
+    <section class="inspector" aria-label="小票与打印数据">
+      <div class="toolbar">
+        <div id="views" role="group" aria-label="查看输出">
+          <button data-value="svg" aria-pressed="true">小票</button>
+          <button data-value="disasm" aria-pressed="false">指令</button>
+          <button data-value="hex" aria-pressed="false">字节</button>
+        </div>
+        <div id="paper" role="group" aria-label="选择纸宽">
+          <button data-value="58mm" aria-pressed="true">58 mm</button>
+          <button data-value="80mm" aria-pressed="false">80 mm</button>
+        </div>
+      </div>
+      <div class="canvas">
+        <img id="receipt" alt="演示小票">
+        <pre id="code" tabindex="0" hidden></pre>
+      </div>
+      <div class="footer"><span id="stats"></span><span>MoonBit · ESC/POS</span></div>
+    </section>
+  </main>
+  <noscript>请启用 JavaScript 后运行演示。</noscript>
+</body>
+</html>
