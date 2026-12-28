@@ -4,17 +4,17 @@ fn failure(message : String) -> String {
 }
 
 ///|
-/// Browser entry point with optional peripheral toggles (`--logo` and `--beep`).
-#export_name("renderWithOptions")
-pub fn render_with_options(
+// Ledger validation must check the same order and bytes as printing,
+// without rendering SVG, QR matrices or disassembly for every past sale.
+fn compile_order(
   template : String,
   paper : String,
   order : String,
   with_logo : Bool,
   beep_on_print : Bool,
-) -> String {
+) -> Result[(@escpos.Receipt, Bytes), String] {
   guard paper == "58mm" || paper == "80mm" else {
-    return failure("请选择 58mm 或 80mm 纸宽")
+    return Err("请选择 58mm 或 80mm 纸宽")
   }
   let args : Array[String] = [
     "--template", template, "--paper", paper, "--order-json", order,
@@ -26,13 +26,31 @@ pub fn render_with_options(
     args.push("--beep")
   }
   let config = @escpos.parse_cli_args(args[:]) catch {
-    InvalidCliArg(message) => return failure(message)
+    InvalidCliArg(message) => return Err(message)
   }
   let receipt = config.build_receipt() catch {
-    InvalidRetailData(message) => return failure(message)
+    InvalidRetailData(message) => return Err(message)
   }
   let bytes = receipt.encode_escpos_checked() catch {
-    InvalidEscposData(message) => return failure(message)
+    InvalidEscposData(message) => return Err(message)
+  }
+  Ok((receipt, bytes))
+}
+
+///|
+/// Browser entry point with optional peripheral toggles (`--logo` and `--beep`).
+#export_name("renderWithOptions")
+pub fn render_with_options(
+  template : String,
+  paper : String,
+  order : String,
+  with_logo : Bool,
+  beep_on_print : Bool,
+) -> String {
+  let (receipt, bytes) = match
+    compile_order(template, paper, order, with_logo, beep_on_print) {
+    Ok(pair) => pair
+    Err(message) => return failure(message)
   }
   // Reprints must never open a cash drawer. Filter operations before encoding
   // so a QR payload cannot be mistaken for an ESC/POS command.

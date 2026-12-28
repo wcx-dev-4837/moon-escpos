@@ -542,3 +542,18 @@ test "invalid barcodes never render invented bars or emit partial commands" {
     assert_false(svg.contains("barcode-bar"))
   }
 }
+
+///|
+test "JSON beep previews show the same effective limits as the encoded frame" {
+  let raw =
+    #|{"paper":{"kind":"mm58"},"ops":[{"op":"beep","count":0,"duration":11},{"op":"beep","count":10,"duration":-1}]}
+  let r = receipt_from_json_string(raw)
+  assert_eq(bytes_to_hex(r.encode_escpos_checked()), "1B 42 01 09 1B 42 09 01")
+  let text = r.render_text()
+  let svg = r.render_svg()
+  for label in ["[BEEP: 1x (unit 9)]", "[BEEP: 9x (unit 1)]"] {
+    assert_true(text.contains(label))
+    assert_true(svg.contains(label))
+  }
+  assert_eq(r.operations(), [Beep(0, 11), Beep(10, -1)])
+}

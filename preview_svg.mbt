@@ -212,7 +212,7 @@ pub fn render_svg(receipt : Receipt) -> String {
         y += line_h
       }
       Beep(count, dur) => {
-        let text = "[BEEP: \{count}x (unit \{dur})]"
+        let text = beep_caption(count, dur)
         emit_caption_badge(body, text, paper_w, y - line_h + 4)
         y += line_h
       }

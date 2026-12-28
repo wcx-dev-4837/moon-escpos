@@ -1,4 +1,5 @@
 import { exclusive } from './storage.mjs';
+import { bindEditForm } from './edit-form.mjs';
 import { listProducts, saveProduct, deleteProduct, seedDemoProducts } from './catalog.mjs';
 
 const dialog = document.querySelector('#catalog-dialog');
@@ -8,7 +9,11 @@ const form = $('#product-form');
 const search = $('#catalog-search');
 const products = $('#products');
 const error = $('#catalog-error');
-let editing = null;
+const editor = bindEditForm(form, saveProduct, () => {
+  search.value = '';
+  showList();
+  products.scrollTop = 0;
+}, report);
 let pick = null;
 
 function report(e) {
@@ -18,7 +23,7 @@ function report(e) {
 }
 
 function edit(product) {
-  editing = product;
+  editor.begin(product);
   list.hidden = true;
   form.hidden = false;
   error.hidden = true;
@@ -106,7 +111,7 @@ function display() {
 }
 
 function showList() {
-  editing = null;
+  editor.cancel();
   form.hidden = true;
   list.hidden = false;
   $('#catalog-title').textContent = '商品库';
@@ -125,20 +130,7 @@ export function openCatalog(target = '', onPick = null) {
 $('#product-new').onclick = () => edit(null);
 $('#product-cancel').onclick = showList;
 search.oninput = display;
-form.onsubmit = async event => {
-  event.preventDefault();
-  try {
-    const original = editing;
-    const data = Object.fromEntries(new FormData(form));
-    await exclusive(() => saveProduct(localStorage, data, original));
-    search.value = '';
-    showList();
-    products.scrollTop = 0;
-  } catch (e) {
-    report(e);
-  }
-};
-dialog.addEventListener('close', () => { pick = null; editing = null; });
+dialog.addEventListener('close', () => { if (!dialog.open) pick = null; });
 window.addEventListener('storage', () => {
   if (dialog.open && !list.hidden) display();
 });

@@ -1527,3 +1527,28 @@ test "MonoBitmap::from_pgm scales P2 samples and rejects malformed headers or sa
     is None,
   )
 }
+
+///|
+test "packed raster masks every partial row without changing its JSON or aligned pixels" {
+  for
+    (width, source, expected) in [
+      (1, b"\x7F\xFF", b"\x00\x80"),
+      (7, b"\xAB\x01", b"\xAA\x00"),
+      (8, b"\x7F\xFF", b"\x7F\xFF"),
+      (9, b"\xA5\x7F\x3C\xFF", b"\xA5\x00\x3C\x80"),
+    ] {
+    let bmp = MonoBitmap::from_packed_bytes(width, 2, source)
+    let receipt : Receipt = {
+      paper: Mm58,
+      ops: [RasterImage(bmp, DoubleWidth)],
+    }
+    let persisted = receipt.to_json_string()
+    let loaded = receipt_from_json_string(persisted)
+    let bytes = loaded.encode_escpos_checked()
+    assert_eq(inspect_escpos(bytes), [
+      EvRasterImage(DoubleWidth, (width + 7) / 8, 2, expected),
+    ])
+    assert_eq(loaded.to_json_string(), persisted)
+    assert_eq(bmp.data, source)
+  }
+}

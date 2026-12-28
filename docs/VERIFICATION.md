@@ -45,7 +45,7 @@ moon run cmd/main -- --template return --paper 80mm --format text
 moon run cmd/main -- --template zreport --paper 80mm --format text
 ```
 
-网页场景可直接打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
+已部署的场景可打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。标注「当前源码」的场景请用包含相应改动的提交构建。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
 
 ```sh
 node web/build.mjs
@@ -70,6 +70,13 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 在空白浏览器环境中，将示例销售单优惠改为 22.80 元并确认入账。切到示例退换单，原价 69 元的短袖按整单九折应退 62.10 元。按示例预填的 62.95 元入账应被拒绝。点击「按原单实付计算」，核对退回单价 62.10 元、换入单价 59.90 元、应退差额 2.20 元。入账后导出完整备份，恢复到空白环境，核对净收 203 元。更改原单金额后，应重新按实付计算。
 
+**手工商品分批退回（当前源码）**　在另一个空白环境中按以下步骤验证。
+
+1. 新建销售单，手工添加两行同名短袖。第一行 1 件，每件 5 元。第二行 2 件，每件 12 元。无优惠，确认入账并记下单号。
+2. 切到退换货，填写同店原订单编号和新的退换单号。点「从原单选品」，第二行填 3 应提示超量。改填 1，金额应为 12 元。取消后原草稿不变。
+3. 重新选择第二行 1 件，点击「替换退回商品」。核对换入行未变，再删除示例换入行并完成入账。手工商品不改变库存。
+4. 换一个新的退换单号，再次选品。第二行应显示原售 2、已退 1、可退 1。退完最后一件后，这行不能再选。第一行仍可退 1 件。
+
 ### 场景五 · 旧版超额退款
 
 使用 [v0.3.1 合成样例](../web/fixtures/v031-overrefund.json)，只在空白浏览器配置中验证。选择备份文件后，正常恢复应被阻止。点击「核对所选文件」，可看到月光服饰的原单 POS-20261209-018 和退货单 RT-20261210-003，超额 2.00 元。下载副本，再尝试恢复该副本，应显示不可恢复。核对前后本机商品、会员和流水不变。
@@ -88,13 +95,13 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 执行 `node --test web/browser/checkout.test.cjs`。Chrome 测试在独立环境中确认入账与单独编辑受阻，取消替换仍保留标记。即便四个集合与备份相同，明确确认完整替换后也应恢复入账能力。正常入账时，另一标签页下载的备份必须包含同一次库存变动与交易。
 
-### 场景八 · 留存中断现场与保护旧页面（0.4.2）
+### 场景八 · 留存中断现场与保护旧页面（0.4.2 及当前源码）
 
 构建页面后运行以下用例。Chrome 使用独立配置，页面和测试数据均来自本地。
 
 ```sh
 node web/build.mjs
-node --test web/backup.test.mjs web/refund-audit.test.mjs
+node --test web/backup.test.mjs web/refund-audit.test.mjs web/store.test.mjs
 node --test web/browser/checkout.test.cjs
 moon test retail/retail_wbtest.mbt --target all
 ```
@@ -106,6 +113,8 @@ moon test retail/retail_wbtest.mbt --target all
 | 另一标签页更改现场，或在等待下载时关闭并重新打开备份窗口 | 过期副本不再可下载，旧请求不会在新窗口下载。重新发起的正常下载可完成 |
 | 另一标签页恢复同一记录编号、不同单号的历史订单，再从旧页面删除 | 提示记录已变化，保留新订单并刷新列表 |
 | 以旧版样例生成同店重复单号、原售 1 件累计退 2 件或会员不一致的流水 | 提示冲突位置、原单与商品数量或关联单号。核对和恢复均拒绝异常记录，本机原文不变 |
+| 当前源码中，另一页持有写锁，双击保存商品或会员，取消或关闭后重新编辑，再释放锁 | 只有一次排队请求，原记录与新草稿不变。再次保存可生效 |
+| 在隔离测试中将旧单数量设为 0、清空支付方式或改动库存变化，再尝试入账 | 指出异常流水位置。库存、历史、流水、会员和写入标记均未改动。有效完整备份替换后可入账 |
 
 实现细节和恢复边界见 [R03 现场核对决策](../specs/decisions/R03-interruption.md)。
 

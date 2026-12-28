@@ -94,3 +94,13 @@ test('concurrent refund previews cannot both post against one remaining unit', (
   assert.throws(() => previewCheckout(db, refund), /可退数量/);
   assert.deepEqual(db.dump(), before);
 });
+
+test('a known legacy excess stays reviewable without blocking an unrelated valid sale', () => {
+  const ledger = JSON.parse(fixture).transactions;
+  const db = memory({ [transactionKey]: JSON.stringify(ledger) });
+  const snapshot = { template: 'sale', paper: '58mm', order: { ...ledger[1].order, order_no: 'OTHER' } };
+  previewCheckout(db, snapshot).apply();
+  assert.deepEqual(transactions(db).slice(1), ledger);
+  assert.equal(localAudit(db).excess[0].excess_cents, '200');
+  assert.throws(() => backup.exportBackup(db), /可退金额/);
+});

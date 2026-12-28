@@ -220,6 +220,11 @@ pub fn encode_escpos(receipt : Receipt) -> Bytes {
 }
 
 ///|
+fn beep_parameters(count : Int32, duration : Int32) -> (Int32, Int32) {
+  (count.clamp(min=1, max=9), duration.clamp(min=1, max=9))
+}
+
+///|
 /// Each ESC p timing byte counts two-millisecond intervals.
 fn drawer_ticks(ms : Int32) -> Int32 {
   (ms / 2).clamp(min=1, max=255)
@@ -367,8 +372,9 @@ pub fn Receipt::encode_escpos_checked(
       }
       Beep(count, dur) => {
         buf.write_bytesview(b"\x1B\x42")
-        buf.write_byte(count.clamp(min=1, max=9).to_byte())
-        buf.write_byte(dur.clamp(min=1, max=9).to_byte())
+        let (times, unit) = beep_parameters(count, dur)
+        buf.write_byte(times.to_byte())
+        buf.write_byte(unit.to_byte())
       }
       RasterImage(bmp, mode) => {
         let m = match mode {
@@ -392,7 +398,19 @@ pub fn Receipt::encode_escpos_checked(
         buf.write_byte(m.to_byte())
         buf.write_uint16_le(x.to_uint16())
         buf.write_uint16_le(y.to_uint16())
-        buf.write_bytesview(bmp.data)
+        // GS v 0 carries a byte width. Only the high bits of the last byte
+        // belong to the image when its pixel width is not byte aligned.
+        let used = bmp.width % 8
+        if used == 0 {
+          buf.write_bytesview(bmp.data)
+        } else {
+          let mask = 0xFF << (8 - used)
+          for row in 0..<y {
+            let last = (row + 1) * x - 1
+            buf.write_bytesview(bmp.data[row * x:last])
+            buf.write_byte((bmp.data[last].to_int() & mask).to_byte())
+          }
+        }
       }
       SelectCodePage(page) => {
         guard page >= 0 && page <= 255 else {

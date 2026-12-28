@@ -377,3 +377,181 @@ test('pasted store and receipt padding never turn a linked refund into an extern
   await page.selectOption('#report-store', '月光服饰');
   assert.equal(await page.locator('#report-net').textContent(), '¥204.95');
 });
+
+for (const kind of ['product', 'member']) {
+  test(kind + ' saves queued before cancel or close cannot change the next edit', async t => {
+    const page = await openShop(t);
+    const writer = await page.context().newPage();
+    await writer.goto(url);
+    await page.bringToFront();
+    const open = kind === 'product' ? '#catalog-open' : '#member-open';
+    const form = page.locator('#' + kind + '-form');
+    const submit = form.locator('.primary');
+    const key = 'moon-escpos.' + kind + 's.v1';
+    const read = () => page.evaluate(k => localStorage.getItem(k), key);
+    const before = await read();
+    const data = kind === 'product'
+      ? { sku: 'ITEM-2', name: '旧草稿', color: '白', size: 'M', price: '12', stock: '4' }
+      : { code: 'M2', name: '旧草稿' };
+    const fill = async fields => {
+      for (const [name, value] of Object.entries(fields)) await form.locator('[name="' + name + '"]').fill(value);
+    };
+    async function queueSave() {
+      await writer.evaluate(() => new Promise(ready => {
+        navigator.locks.request('moon-escpos.store', () => new Promise(release => {
+          window.release = release;
+          ready();
+        }));
+      }));
+      await submit.dblclick();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await page.evaluate(async () =>
+        (await navigator.locks.query()).pending.filter(lock => lock.name === 'moon-escpos.store').length), 1);
+    }
+    async function releaseWriter() {
+      await writer.evaluate(async () => {
+        window.release();
+        await navigator.locks.request('moon-escpos.store', () => {});
+      });
+    }
+    await page.click(open);
+    for (const cancel of ['cancel', 'close']) {
+      await page.click('#' + kind + '-new');
+      await fill(data);
+      await queueSave();
+      if (cancel === 'cancel') await page.click('#' + kind + '-cancel');
+      else {
+        await page.keyboard.press('Escape');
+        await page.click(open);
+      }
+      await page.click('#' + kind + '-new');
+      await fill({ ...data, name: '新草稿' });
+      await releaseWriter();
+      assert.equal(await read(), before);
+      assert.equal(await form.isVisible(), true);
+      assert.equal(await form.locator('[name="name"]').inputValue(), '新草稿');
+      assert.equal(await submit.isEnabled(), true);
+      if (cancel === 'cancel') await page.click('#' + kind + '-cancel');
+    }
+    await submit.click();
+    await form.waitFor({ state: 'hidden' });
+    const saved = await read();
+    assert.equal(JSON.parse(saved)[0].name, '新草稿');
+
+    const entry = page.locator('article').filter({ hasText: '新草稿' });
+    const edit = button(entry, kind === 'product' ? '编辑' : '编辑会员');
+    await edit.click();
+    await fill({ name: '取消的修改' });
+    await queueSave();
+    await page.click('#' + kind + '-cancel');
+    await edit.click();
+    await fill({ name: '最新修改' });
+    await releaseWriter();
+    assert.equal(await read(), saved);
+    assert.equal(await form.locator('[name="name"]').inputValue(), '最新修改');
+    await submit.click();
+    await form.waitFor({ state: 'hidden' });
+    const updated = JSON.parse(await read());
+    assert.equal(updated.length, JSON.parse(saved).length);
+    assert.equal(updated[0].name, '最新修改');
+  });
+}
+
+test('cashier explicitly picks a same-name manual line for a partial refund and preserves exchanges', async t => {
+  const page = await openShop(t);
+  const field = name => page.getByLabel(name, { exact: true });
+  await button(page, '新建销售单').click();
+  const number = await field('订单编号').inputValue();
+  for (const price of ['5', '12']) {
+    await button(page, '添加商品').click();
+    await field('商品名称').last().fill('同名短袖');
+    await field('单价 (¥)').last().fill(price);
+  }
+  await field('数量').last().fill('2');
+  await button(page, '确认成交').click();
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.locator('[data-value="return"]').click();
+  await field('原订单编号').fill(number);
+  const pick = button(page, '从原单选品');
+  assert.equal(await pick.count(), 1);
+  const dialog = page.locator('#return-picker');
+  const apply = button(page, '替换退回商品');
+  const quantities = dialog.locator('input');
+  await field('商品名称').last().fill('保留换入');
+  const names = () => field('商品名称').evaluateAll(fields => fields.map(f => f.value));
+  const before = await names();
+  await pick.click();
+  assert.equal(await quantities.count(), 2);
+  assert.ok(await apply.isDisabled());
+  await quantities.last().fill('1');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await names(), before);
+  await button(page, '删除商品').first().click();
+  await page.setViewportSize({ width: 375, height: 740 });
+  await pick.click();
+  assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth));
+  await quantities.last().fill('3');
+  assert.match(await dialog.getByRole('alert').textContent(), /可退数量/);
+  assert.ok(await apply.isDisabled());
+  await quantities.last().fill('1');
+  assert.equal(await page.locator('#return-total').textContent(), '¥12.00');
+  await apply.click();
+  assert.equal(await field('商品名称').first().inputValue(), '同名短袖');
+  assert.equal(await field('商品名称').last().inputValue(), '保留换入');
+  await button(page, '删除商品').last().click();
+  await button(page, '确认成交').click();
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  const [refund, sale] = await page.evaluate(() => JSON.parse(localStorage.getItem('moon-escpos.transactions.v1')));
+  assert.deepEqual(refund.order.returned_items, [{ ...sale.order.items[1], qty: 1 }]);
+  assert.deepEqual(refund.changes, []);
+  await pick.click();
+  assert.match(await dialog.textContent(), /原售 2 · 已退 1 · 可退 1/);
+});
+
+test('a stale return selection cannot replace a draft, a fresh exchange moves only catalog stock', async t => {
+  const page = await openShop(t);
+  await button(page, '新建销售单').click();
+  const number = await page.getByLabel('订单编号', { exact: true }).inputValue();
+  await button(page, '添加商品').click();
+  await page.getByLabel('单价 (¥)', { exact: true }).fill('12');
+  await button(page, '确认成交').click();
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  await page.locator('[data-value="return"]').click();
+  await page.getByLabel('原订单编号').fill(number);
+  await button(page, '删除商品').last().click();
+  const scan = page.getByLabel('换入商品扫码');
+  await scan.fill('ITEM-1');
+  await scan.press('Enter');
+  const pick = button(page, '从原单选品');
+  const apply = button(page, '替换退回商品');
+  const quantity = page.locator('#return-lines input');
+  await pick.click();
+  await quantity.fill('1');
+  const other = await page.context().newPage();
+  await other.goto(url);
+  await button(other, '确认成交').click();
+  await button(other, '确认入账').click();
+  await other.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  await page.bringToFront();
+  await apply.click();
+  assert.match(await page.locator('#return-error').textContent(), /已变化/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByLabel('商品名称', { exact: true }).first().inputValue(), '纯棉T恤');
+  await pick.click();
+  await quantity.fill('1');
+  await apply.click();
+  await button(page, '确认成交').click();
+  assert.equal(await page.locator('#checkout-net').textContent(), '¥238.00');
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem('moon-escpos.transactions.v1'))[0]);
+  assert.deepEqual(row.changes, [{ sku: 'ITEM-1', before: 8, after: 7 }]);
+  await pick.click();
+  assert.ok(await quantity.isDisabled());
+  assert.ok(await apply.isDisabled());
+  assert.match(await page.locator('#return-error').textContent(), /全部退回/);
+});

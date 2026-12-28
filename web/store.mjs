@@ -64,7 +64,7 @@ function identity({ template, order }) {
   return JSON.stringify([order.store_name.trim(), template, order.order_no.trim()]);
 }
 
-function checkRows(rows, imported) {
+function checkRows(rows, validateReceipt) {
   if (!Array.isArray(rows)) throw new Error('成交流水无效');
   const ids = new Map(), events = new Map();
   for (const [index, row] of rows.entries()) {
@@ -74,8 +74,10 @@ function checkRows(rows, imported) {
         (row.memberId !== '' && !text(row.memberId, 80)) || !Array.isArray(row.changes) ||
         row.changes.some(c => !c || !only(c, ['sku', 'before', 'after']) || !text(c.sku, 64) ||
           ![c.before, c.after].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) ||
-        (imported && JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error)) {
-      throw new Error('第 ' + (index + 1) + ' 笔成交流水格式异常');
+        (validateReceipt && !runRetail('canPrint', [row.template, row.paper, row.order]))) {
+      const number = row?.order?.order_no;
+      const ref = typeof number === 'string' && text(number.trim(), 100) ? ' · 单号 ' + number.trim() + ' ' : '';
+      throw new Error('第 ' + (index + 1) + ' 笔成交流水' + ref + '格式异常');
     }
     const event = identity(row);
     const at = first => '第 ' + first + ' 笔和第 ' + (index + 1) + ' 笔流水';
@@ -103,8 +105,7 @@ export function transactions(storage) {
   return read(storage, transactionKey, checkTransactions);
 }
 
-// Keep only the relevant store and original receipt for interactive validation.
-// Backup verification passes the entire ledger to the same MoonBit rules.
+// Price and enforce refund ceilings against this store and original receipt only.
 function relatedRows(ledger, order, sale) {
   const number = (sale ? order.order_no : order.original_order_no).trim();
   return ledger.filter(({ order: data, template }) =>
@@ -112,12 +113,57 @@ function relatedRows(ledger, order, sale) {
     (template === 'sale' ? data.order_no : data.original_order_no).trim() === number);
 }
 
-export function priceReturn(storage, order) {
-  const related = relatedRows(transactions(storage), order, false);
+function refundSource(ledger, order) {
+  const related = relatedRows(ledger, order, false);
   const sale = related.find(r => r.template === 'sale');
   if (!sale) throw new Error('未找到同店原销售流水，请核对原订单编号');
   const prior = related.filter(r => r.template === 'return').flatMap(r => r.order.returned_items);
-  return runRetail('priceReturn', [sale.order, prior, order.returned_items]);
+  return { sale: sale.order, prior };
+}
+
+export function priceReturn(storage, order) {
+  const { sale, prior } = refundSource(transactions(storage), order);
+  return runRetail('priceReturn', [sale, prior, order.returned_items]);
+}
+
+// Only the display groups quantities here. MoonBit prices the actual lines,
+// including mixed prices for the same SKU and split cents after discounts.
+export function returnChoices(storage, order) {
+  if (!order.store_name.trim() || !order.original_order_no.trim()) {
+    throw new Error('请先填写门店名称和原订单编号');
+  }
+  requireSettled(storage);
+  const raw = storage.getItem(transactionKey);
+  const ledger = read({ getItem: () => raw }, transactionKey, reviewTransactions);
+  const { sale, prior } = refundSource(ledger, order);
+  const bySku = new Map();
+  for (const [index, item] of sale.items.entries()) {
+    const key = item.sku.trim().toLowerCase();
+    if (!bySku.has(key)) bySku.set(key, { sku: item.sku, sold: 0n, returned: 0n, rows: [] });
+    const line = bySku.get(key);
+    line.sold += BigInt(item.qty);
+    line.rows.push({ item, number: index + 1 });
+  }
+  for (const item of prior) bySku.get(item.sku.trim().toLowerCase()).returned += BigInt(item.qty);
+  const lines = [...bySku.values()];
+  for (const line of lines) line.remaining = line.sold - line.returned;
+  function quote(quantities) {
+    requireSettled(storage);
+    if (storage.getItem(transactionKey) !== raw || order.store_name.trim() !== sale.store_name.trim() ||
+        order.original_order_no.trim() !== sale.order_no.trim()) {
+      throw new Error('原单或流水已变化，请关闭后重新选品');
+    }
+    if (quantities.length !== lines.length ||
+        quantities.some(q => !Number.isInteger(q) || q < 0 || q > 2147483647)) {
+      throw new Error('请填写 0 至 2147483647 之间的整数数量');
+    }
+    const requested = lines.flatMap((line, i) => quantities[i] ? [{ ...line.rows[0].item, qty: quantities[i] }] : []);
+    const items = runRetail('priceReturn', [sale, prior, requested]);
+    const totals = runRetail('amounts', { template: 'return',
+      order: { ...order, returned_items: items, exchange_items: [] } });
+    return { items, total: BigInt(totals.returned) };
+  }
+  return { lines: structuredClone(lines), quote };
 }
 
 export function previewCheckout(storage, snapshot) {
@@ -131,7 +177,9 @@ export function previewCheckout(storage, snapshot) {
   }
   const before = new Map([productKey, transactionKey, memberKey].map(k => [k, storage.getItem(k)]));
   const source = { getItem: k => before.get(k) };
-  const ledger = transactions(source);
+  // Audit the exact snapshot guarded by commit(). Broken rows or deltas must
+  // block new writes, but a legacy excess on another sale remains reviewable.
+  const ledger = read(source, transactionKey, reviewTransactions);
   if (ledger.some(r => identity(r) === identity(record))) throw new Error('该单号已成交，请勿重复入账');
   const customers = members(source);
   const products = listProducts(source);
