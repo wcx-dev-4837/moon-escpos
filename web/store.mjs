@@ -74,7 +74,7 @@ function checkRows(rows, imported) {
         (row.memberId !== '' && !text(row.memberId, 80)) || !Array.isArray(row.changes) ||
         row.changes.some(c => !c || !only(c, ['sku', 'before', 'after']) || !text(c.sku, 64) ||
           ![c.before, c.after].every(n => Number.isInteger(n) && n >= 0 && n <= 2147483647)) ||
-        (imported && JSON.parse(render(row.template, row.paper, JSON.stringify(row.order))).error)) {
+        (imported && !runRetail('canPrint', [row.template, row.paper, row.order]))) {
       throw new Error('第 ' + (index + 1) + ' 笔成交流水格式异常');
     }
     const event = identity(row);
@@ -103,8 +103,7 @@ export function transactions(storage) {
   return read(storage, transactionKey, checkTransactions);
 }
 
-// Keep only the relevant store and original receipt for interactive validation.
-// Backup verification passes the entire ledger to the same MoonBit rules.
+// Price and enforce refund ceilings against this store and original receipt only.
 function relatedRows(ledger, order, sale) {
   const number = (sale ? order.order_no : order.original_order_no).trim();
   return ledger.filter(({ order: data, template }) =>
@@ -131,7 +130,9 @@ export function previewCheckout(storage, snapshot) {
   }
   const before = new Map([productKey, transactionKey, memberKey].map(k => [k, storage.getItem(k)]));
   const source = { getItem: k => before.get(k) };
-  const ledger = transactions(source);
+  // Audit the exact snapshot guarded by commit(). Broken rows or deltas must
+  // block new writes, but a legacy excess on another sale remains reviewable.
+  const ledger = read(source, transactionKey, reviewTransactions);
   if (ledger.some(r => identity(r) === identity(record))) throw new Error('该单号已成交，请勿重复入账');
   const customers = members(source);
   const products = listProducts(source);

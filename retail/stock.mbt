@@ -194,7 +194,9 @@ pub fn audit_refunds(
         c.after >= 0 &&
         c.after != c.before &&
         delta.get(sku) == Some(@bigint.BigInt::from_int(c.after - c.before)) else {
-        raise InvalidRecord("库存变化与成交明细不符")
+        raise InvalidRecord(
+          "第 \{index + 1} 笔流水 · \{key.0} · \{key.1} · 商品 \{sku} 库存变化与成交明细不符",
+        )
       }
       delta.remove(sku)
     }

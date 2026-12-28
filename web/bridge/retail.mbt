@@ -110,6 +110,14 @@ fn retail_request(operation : String, input : Json) -> Json raise {
         ),
       )
     }
+    "canPrint" => {
+      let (template, paper, order) : (String, String, Json) = @json.from_json(
+        input,
+      )
+      Json::boolean(
+        compile_order(template, paper, order.stringify(), false, false) is Ok(_),
+      )
+    }
     "priceReturn" => {
       let (sale, prior, items) : (
         @escpos.ApparelOrder,

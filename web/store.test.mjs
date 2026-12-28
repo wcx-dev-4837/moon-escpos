@@ -459,3 +459,33 @@ test('order imports reject required fields that look empty after pasting', () =>
     })),
   ]) assert.throws(() => parseImport(JSON.stringify(data)));
 });
+
+for (const [kind, damage, reason] of [
+  ['zero quantity', row => { row.order.items[0].qty = 0; }, /第 1 笔.*格式异常/],
+  ['missing payment', row => { row.order.payment_method = '　'; }, /第 1 笔.*格式异常/],
+  ['inconsistent stock', row => { row.changes[0].after += 10; }, /第 1 笔.*S1.*库存变化与成交明细不符/],
+]) {
+  test('checkout refuses an unrelated ledger row with ' + kind + ' before writing anything', () => {
+    const { db, sale, refund } = shop();
+    const member = api.saveMember(db, person);
+    checkout(db, sale, member.id);
+    const good = exportBackup(db);
+    const ledger = api.transactions(db);
+    damage(ledger[0]);
+    db.setItem(api.transactionKey, JSON.stringify(ledger));
+    const before = db.dump();
+    const writes = [];
+    const watched = { getItem: db.getItem, setItem: k => writes.push(k), removeItem: k => writes.push(k) };
+    sale.order.order_no = 'S2';
+    refund.order.original_order_no = 'EXTERNAL';
+    for (const record of [sale, refund]) {
+      assert.throws(() => checkout(watched, record), reason);
+      assert.deepEqual(writes, []);
+      assert.deepEqual(db.dump(), before);
+    }
+    previewRestore(db, good, 'replace').apply();
+    checkout(db, sale);
+    assert.deepEqual(stocks(db), [2, 3]);
+    assert.equal(api.transactions(db).length, 2);
+  });
+}
