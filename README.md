@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Language: MoonBit](https://img.shields.io/badge/Language-MoonBit-ff69b4.svg)](https://www.moonbitlang.com/)
 
-[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#demo) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#ci-checks)
+[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#三分钟演示) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#安装与最小示例) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#验证与深入使用)
 
 **从源码试用**　安装 [MoonBit](https://www.moonbitlang.com/download/) 和 Git。验收要求 `moonc` 至少为 `1.0.0-rc3`，本仓库 CI 固定为 `1.0.0-rc3+59b6157b9`。已有源码时，直接在项目根目录从 `moonc -v` 开始。
 
