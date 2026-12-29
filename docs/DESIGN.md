@@ -155,9 +155,9 @@
 
 ## 8. mooncakes.io 发布前检查
 
-模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.4.3`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
+模块名为 `wcx-dev-4837/moon-escpos`。模块版本为 `0.4.4`，采用 MIT 许可证。支持的四个后端写入 [moon.mod](../moon.mod)。依赖仅来自 MoonBit 核心库。参见 [MoonBit 模块配置](https://docs.moonbitlang.com/en/latest/toolchain/moon/module.html) 和 [命令参考](https://docs.moonbitlang.com/en/latest/toolchain/moon/commands.html)。
 
 1. 在干净检出目录运行[完整检查命令](REFERENCE.md#ci-checks)。用 `moon package --list` 核实源码、公共签名、许可证、文档、示例和三张预览完整。默认打包规则会排除隐藏目录与根目录的 `_build`。本地验包可在仓库根目录用 PowerShell 7.3 及以上版本运行 `./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())`。
 2. 维护者运行 `moon whoami` 确认注册表身份。若尚未登录，运行 `moon login`。确认账号有权发布该命名空间，目标版本未占用，且发布内容与已通过 CI 的提交一致。
 3. 运行 `moon publish --dry-run` 做注册表预检。预检要求登录，不会创建版本。仅在预检通过并决定正式发布后，由维护者手动执行 `moon publish`。CI 不会上传模块。
-4. 发布后在未配置本地工作区依赖的独立项目中，按 [README 安装说明](../README.md#install) 指定发布版本并导入两个包。运行 `moon check --deny-warn --target all` 和 `moon test --target all`，确认注册表下载的版本能通过示例测试。
+4. 发布后在未配置本地工作区依赖的独立项目中，按 [README 安装说明](../README.md#安装与最小示例) 指定发布版本并导入两个包。运行 `moon check --deny-warn --target all` 和 `moon test --target all`，确认注册表下载的版本能通过示例测试。
