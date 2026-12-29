@@ -70,6 +70,9 @@ h1 { outline: 0; gap: 16px; margin: 9px 0; flex-wrap: wrap; font-size: 20px; lin
 #receipt { display: block; max-width: 100%; max-height: clamp(448px, 60vh, 650px); height: auto; margin: auto; box-shadow: 0 6px 20px #233b5e1f }
 #code { width: 100%; height: clamp(448px, 60vh, 650px); overflow: auto; padding: 16px; color: #dfe9ff; background: #182337; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.75 Consolas, monospace }
 .footer { border-top: 1px solid var(--line); font-size: 12px; padding: 12px 20px }
+@media (max-width: 360px) {
+  .footer .engine { display: none }
+}
 @media (max-width: 940px) {
   .wrap { width: 95% }
   main.wrap { gap: 14px }

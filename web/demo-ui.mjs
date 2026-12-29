@@ -130,5 +130,6 @@ $('zoom').onclick = () => {
   $('preview').showModal();
   $('preview').scrollTop = 0;
 };
+$('licenses-open').onclick = () => $('licenses').showModal();
 $('reset').onclick = reset;
 reset();

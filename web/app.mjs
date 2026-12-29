@@ -570,6 +570,7 @@ async function print() {
 for (const close of document.querySelectorAll('dialog .close')) {
   close.onclick = () => close.closest('dialog').close();
 }
+$('#licenses-open').onclick = () => $('#licenses').showModal();
 $('#save').onclick = () => store(snapshot());
 $('#history-open').onclick = () => {
   $('#search').value = '';
