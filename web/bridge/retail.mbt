@@ -88,7 +88,7 @@ fn retail_request(operation : String, input : Json) -> Json raise {
       let products = decode_catalog(input)
       if operation == "saveProduct" &&
         products.last() is Some(p) &&
-        @retail.is_manual_sku(p.sku) {
+        @retail.is_manual_sku(browser_lower(p.sku)) {
         raise @retail.InvalidRecord(
           "此编号保留给手工录入的商品，请更换商品编号",
         )

@@ -1,10 +1,16 @@
 # 开发交接 · 0.4.2
 
-## R04 · 已完成本地回归，尚未发布
+## R05 · 本地修复与验收演示
 
-`fix/r04-preflight` 从 PR #37 合并后的 `dd6e605` 开始，功能和测试截至 `ae1911d`。六项修复及回归结果见[任务卡](../specs/completed/R04.md)与[复核记录](REVIEW.md)。复现原单选品请从该分支构建网页，按[场景四](VERIFICATION.md#场景四--按原单退款)操作。取消排队保存、异常旧流水和恢复见场景八。
+`fix/r05-acceptance` 基于 `e81b046`。修复商品保留编号与备份日期两处问题，新增[三分钟验收演示](VERIFICATION.md#demo)，整理[README](../README.md)、[设计器手册](USER_GUIDE.md)和[命令行与协议参考](REFERENCE.md)。见[任务卡](../specs/completed/R05.md)和[复核记录](REVIEW.md)。
 
-本轮仅本地提交与回归，未推送、创建 PR、合并或部署。GitHub Release 和 Mooncakes 保持 0.4.2。比赛按远端仓库快照验收，本地提交需要进入远端主线后才会体现在主线快照中。交付时另核对 PR 复审、三系统 CI、合并提交及 Pages 对应版本。硬件兼容性仍需在实际机型上确认。
+运行 `node web/build.mjs`，用 Chrome 打开 `_build/demo.html`。默认路径应退 3.05 元、日结净收 204.95 元。离线演示在内存中完成恢复验证。完整设计器需从 `_build/site` 启动静态站点。实机兼容性待验证。
+
+当前记录仅涵盖本地提交和回归。R05 未推送、创建 PR、合并、部署或发布。验收依据远端仓库快照，后续交付需核对同一提交的审查、三系统 CI 和 Pages。GitHub Release 与 Mooncakes 保持 0.4.2。
+
+## R04 · 已合并并部署
+
+[PR #38](https://github.com/wcx-dev-4837/moon-escpos/pull/38) 合入 `main`，提交 `e81b046`。[主线 CI](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52291559133) 三系统通过，[Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52291559133/job/161728116846) 部署成功。六项修复见[任务卡](../specs/completed/R04.md)与[复核记录](REVIEW.md)。原单选品见[场景四](VERIFICATION.md#场景四--按原单退款)。
 
 ## 十二月验收准备
 

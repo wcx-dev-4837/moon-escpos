@@ -1,11 +1,12 @@
 import { render } from './bridge.mjs';
 import { amounts, runRetail } from './retail.mjs';
+import { validTimestamp } from './storage.mjs';
 
 const pad = value => String(value).padStart(2, '0');
 
 export function localTime(timestamp) {
+  if (!validTimestamp(timestamp)) throw new Error('历史订单保存时间无效，请核对本地日期');
   const d = new Date(timestamp);
-  if (!Number.isFinite(d.getTime())) throw new Error('历史订单保存时间无效');
   return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-') + ' ' +
     [d.getHours(), d.getMinutes(), d.getSeconds()].map(pad).join(':');
 }

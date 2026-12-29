@@ -423,3 +423,9 @@ h2 .box { color: var(--accent); font-weight: 600 }
   .store-total { padding: 12px }
   .store-total strong { font-size: 20px }
 }
+
+.demo-entry { font-size: 13px; gap: 0; letter-spacing: normal; padding: 0 10px; height: 30px; color: var(--accent); background: #eff3ff; border: 0 }
+.demo-entry b { font-weight: inherit }
+@media (max-width: 1320px) { .brand span { display: none } }
+@media (max-width: 940px) { .demo-entry b { display: none } .demo-entry { padding: 0 6px } }
+@media (max-width: 360px) { .brand img { display: none } }

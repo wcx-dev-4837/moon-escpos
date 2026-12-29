@@ -550,3 +550,37 @@ test('original picker groups only matching SKU keys, checks the store and refuse
   assert.throws(() => api.returnChoices(db, draft), /写入尚未完成/);
   assert.throws(() => pick.quote([1, 0]), /写入尚未完成/);
 });
+
+test('the catalog reserves manual SKUs after the same Unicode folding used at checkout', () => {
+  const { db, sale } = shop();
+  const original = listProducts(db).find(item => item.sku === form.sku);
+  const alias = '~MANUAL-0123456789ABCDE\u212A'; // Kelvin sign folds to ASCII k.
+  const before = db.dump();
+  for (const old of [null, original]) {
+    assert.throws(() => saveProduct(db, { ...form, sku: '　' + alias + ' ' }, old), /保留给手工/);
+    assert.deepEqual(db.dump(), before);
+  }
+
+  // Preserve the original spelling and case-insensitive matching outside that namespace.
+  const good = saveProduct(db, { ...form, sku: 'J\u212A-7' }, original);
+  assert.equal(good.sku, 'J\u212A-7');
+  sale.order.items[0].sku = 'jk-7';
+  assert.deepEqual(checkout(db, sale).changes, [{ sku: good.sku, before: 5, after: 4 }]);
+});
+
+test('an old Unicode alias can be restored and renamed without changing historical manual receipts', () => {
+  const { db, sale } = shop();
+  const products = listProducts(db);
+  const old = products.find(item => item.sku === form.sku);
+  old.sku = '~MANUAL-0123456789ABCDE\u212A';
+  db.setItem(productKey, JSON.stringify(products));
+  const dest = memory();
+  previewRestore(dest, exportBackup(db)).apply();
+  const before = dest.dump();
+  sale.order.items[0].sku = old.sku.toLowerCase();
+  assert.throws(() => checkout(dest, sale), /改号/);
+  assert.deepEqual(dest.dump(), before);
+  saveProduct(dest, form, old);
+  assert.deepEqual(checkout(dest, sale).changes, []);
+  assert.deepEqual(stocks(dest), [5, 2]);
+});

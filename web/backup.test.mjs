@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { captureInterruption, exportBackup, previewRestore, reviewBackupRefunds } from '../_build/site/backup.mjs';
 import { pendingKey } from '../_build/site/storage.mjs';
-import { memberKey, previewCheckout, transactionKey, transactions } from '../_build/site/store.mjs';
+import { localTime, settle } from '../_build/site/reconcile.mjs';
+import { memberKey, previewCheckout, report, transactionKey, transactions } from '../_build/site/store.mjs';
 import { productKey, seedDemoProducts, listProducts, saveProduct, deleteProduct } from '../_build/site/catalog.mjs';
 import { deleteOrder, listOrders, orderKey, saveOrder } from '../_build/site/history.mjs';
 import examples from '../_build/site/examples.mjs';
@@ -470,4 +471,69 @@ test('failed recovery preserves the warning until a verified full replacement su
   plan.apply();
   assert.equal(db.getItem(pendingKey), null);
   assert.deepEqual(JSON.parse(exportBackup(db)).transactions, []);
+});
+
+test('restore rejects unreportable local years in v1, v2 and backup metadata without writing', () => {
+  const source = memory();
+  previewCheckout(source, { template: 'sale', paper: '58mm', order: examples.sale }).apply();
+  const full = exportBackup(source);
+  const old = exportBackup(source, 'orders');
+  const firstBad = new Date(10000, 0, 1).getTime();
+  for (const [raw, field, why] of [
+    [old, 'orders', /第 1 条历史订单.*时间/],
+    [full, 'orders', /第 1 条历史订单.*时间/],
+    [full, 'transactions', /第 1 笔成交流水.*时间/],
+    [old, 'exportedAt', /备份.*时间/],
+    [full, 'exportedAt', /备份.*时间/],
+  ]) {
+    for (const stamp of [firstBad, 8640000000000000, -1]) {
+      const file = JSON.parse(raw);
+      if (field === 'exportedAt') file.exportedAt = stamp;
+      else file[field][0].savedAt = stamp;
+      const invalid = JSON.stringify(file);
+      const dest = memory({ other: 'keep' });
+      const calls = [];
+      const watched = { getItem: dest.getItem, setItem: k => calls.push(k), removeItem: k => calls.push(k) };
+      for (const mode of ['merge', 'replace']) assert.throws(() => previewRestore(watched, invalid, mode), why);
+      if (field === 'transactions') {
+        assert.throws(() => reviewBackupRefunds(invalid), why);
+        dest.setItem(pendingKey, '1');
+        assert.throws(() => previewRestore(watched, invalid, 'replace'), why);
+        assert.equal(dest.getItem(pendingKey), '1');
+      }
+      assert.deepEqual(calls, []);
+    }
+  }
+});
+
+test('the last local millisecond of year 9999 round-trips, the next cannot enter sales or history', () => {
+  const firstBad = new Date(10000, 0, 1).getTime();
+  const sale = { template: 'sale', paper: '58mm', order: examples.sale };
+  const source = memory();
+  previewCheckout(source, sale).apply('', firstBad - 1);
+  const data = JSON.parse(exportBackup(source));
+  data.orders[0].savedAt = data.exportedAt = firstBad - 1;
+  const good = JSON.stringify(data);
+  const db = memory();
+  previewRestore(db, good).apply();
+  assert.equal(localTime(listOrders(db)[0].savedAt), '9999-12-31 23:59:59');
+  assert.deepEqual([...report(transactions(db)).days.keys()], ['9999-12-31']);
+  const later = { ...sale, order: { ...sale.order, order_no: 'LATER' } };
+  const before = db.dump();
+  assert.throws(() => previewCheckout(db, later).apply('', firstBad), /时间/);
+  assert.deepEqual(db.dump(), before);
+
+  // Previously accepted local data must not silently group two days together.
+  const corrupt = { ...data.transactions[0], savedAt: firstBad };
+  assert.throws(() => report([corrupt]), /时间/);
+  assert.throws(() => settle([corrupt]), /时间/);
+  db.setItem(transactionKey, JSON.stringify([corrupt]));
+  db.setItem(orderKey, JSON.stringify([{ ...data.orders[0], savedAt: firstBad }]));
+  const broken = db.dump();
+  assert.throws(() => listOrders(db), /历史订单/);
+  assert.throws(() => exportBackup(db));
+  assert.throws(() => previewCheckout(db, later), /时间/);
+  assert.deepEqual(db.dump(), broken);
+  previewRestore(db, good, 'replace').apply();
+  assert.deepEqual(db.dump(), before);
 });

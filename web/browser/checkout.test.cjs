@@ -555,3 +555,26 @@ test('a stale return selection cannot replace a draft, a fresh exchange moves on
   assert.ok(await apply.isDisabled());
   assert.match(await page.locator('#return-error').textContent(), /全部退回/);
 });
+
+test('an out-of-range local date invalidates an open restore preview without altering the shop', async t => {
+  const page = await openShop(t);
+  await button(page, '确认成交').click();
+  await button(page, '确认入账').click();
+  await page.locator('#checkout-dialog').waitFor({ state: 'hidden' });
+  const file = await page.evaluate(async () => {
+    const { exportBackup } = await import('./backup.mjs');
+    return JSON.parse(exportBackup(localStorage));
+  });
+  const before = await page.evaluate(() => JSON.stringify(localStorage));
+  const choose = () => page.setInputFiles('#backup-file', {
+    name: 'snapshot.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await button(page, '备份与恢复').click();
+  await choose();
+  await page.locator('#backup-preview').waitFor();
+  file.transactions[0].savedAt = Date.UTC(10001, 0, 1);
+  await choose();
+  await page.locator('#backup-error').filter({ hasText: /第 1 笔成交流水.*时间/ }).waitFor();
+  assert.equal(await page.locator('#backup-apply').isVisible(), false);
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage)), before);
+});
