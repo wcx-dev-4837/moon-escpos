@@ -23,11 +23,11 @@
 
 | 要求 | 核对方式 |
 |---|---|
-| 1. MoonBit 与编译器 | [协议库](../pkg.generated.mbti)与 [retail](../retail/pkg.generated.mbti) 均用 MoonBit 实现。`moonc -v` 至少为 `1.0.0-rc3`，CI 在三个系统核对工具链并记录实际版本。 |
+| 1. MoonBit 与编译器 | [协议库](../pkg.generated.mbti)与 [retail](../retail/pkg.generated.mbti) 均用 MoonBit 实现。`moonc -v` 至少为 `1.0.0-rc3`，CI 在每个运行平台核对工具链并记录实际版本。 |
 | 2. 公开仓库和历史 | 无需登录即可访问[源码](https://github.com/wcx-dev-4837/moon-escpos)和[主线提交](https://github.com/wcx-dev-4837/moon-escpos/commits/main/)。 |
 | 3. 结构与核心功能 | 对照[设计说明](DESIGN.md)运行下方场景，核对票据字节、预览、库存、退换与交班结果。 |
 | 4. 可复现 README | [安装与最小示例](../README.md#安装与最小示例)提供源码运行和外部模块引用两条路径，含预期输出。 |
-| 5. 持续集成 | [工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml)在 Linux、macOS、Windows 上执行 `moon check`、`moon build`、`moon test` 和 `moon test --release`，均覆盖四后端。 |
+| 5. 持续集成 | [工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml)自动验证 Linux 和 Windows，可[手动加跑 macOS](REFERENCE.md#ci-checks)。每个平台执行 `moon check`、`moon build`、`moon test` 和 `moon test --release`，均覆盖四后端。 |
 | 6. 可运行示例 | `moon run examples/checkout` 应输出 `TS-M 5 -> 3 \| net 2200 cents \| 2 units`。另有[补打](../examples/gateway/main.mbt)与[退款](../examples/refund_audit/main.mbt)示例。 |
 | 7. 核心测试 | [交付物与检查入口](#evidence)列出协议、异常输入、金额、差分和浏览器并发测试。 |
 | 8. Mooncakes | 在仓库之外按 README 安装 [0.4.4](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |

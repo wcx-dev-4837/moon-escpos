@@ -1,5 +1,12 @@
 # 独立复核记录
 
+## R07 · macOS 手动选项 · 2026-12-29
+
+Codex 在 [v0.4.4](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.4) 上复现并自查[调度规则](../specs/completed/R07.md)，未另行安排第三方复审。原[标签任务](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52481487274/job/162356887543)等待 15 分钟后仍未获得 macOS 运行器。[重跑](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52481487274/job/162364977277)等待 5 分 05 秒，执行 1 分 43 秒。
+
+- **调度**　在仓库外使用 `@actions/workflow-parser` 和 `@actions/expressions` 0.3.62 校验工作流并求值。原配置在分支、主线、标签和 PR 上都会调度 macOS。调整后，只有 `workflow_dispatch` 且 `include_macos` 为真时才增加该平台。省略或关闭选项均保留 Linux 和 Windows。
+- **检查范围**　对照原工作流，全部步骤、权限、工具链、超时、部署条件与依赖关系不变。本地四后端普通与 Release 测试各 394 项，三组示例、104 项差分、56 项 CLI、7 项自审单测、129 项 Node 与 23 项 Chrome 测试通过。
+
 ## R06 · 网页分发与文档导航 · 2026-12-29
 
 Codex 对照 [v0.4.3](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.3) 复现两处问题并自查[修复](../specs/completed/R06.md)。本轮没有另行安排独立审查。
