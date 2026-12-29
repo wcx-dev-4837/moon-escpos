@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Language: MoonBit](https://img.shields.io/badge/Language-MoonBit-ff69b4.svg)](https://www.moonbitlang.com/)
 
-[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#三分钟演示) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#安装与最小示例) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#验证与深入使用)
+[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#demo) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#ci-checks)
 
 **从源码试用**　安装 [MoonBit](https://www.moonbitlang.com/download/) 和 Git。验收要求 `moonc` 至少为 `1.0.0-rc3`，本仓库 CI 固定为 `1.0.0-rc3+59b6157b9`。已有源码时，直接在项目根目录从 `moonc -v` 开始。
 
@@ -19,11 +19,11 @@ moon run examples/checkout
 
 预期输出为 `TS-M 5 -> 3 | net 2200 cents | 2 units`。两件短袖各 12 元，整单减 2 元，库存从 5 件变为 3 件，净收 2200 分。这个[独立示例](examples/checkout/main.mbt)只用公开 API，无需 Node.js。
 
-<a id="demo"></a>
+<a id="三分钟演示"></a>
 
-## 三分钟演示
+## Demo
 
-想看一笔优惠如何影响换货和日结？在含 `web/demo.html` 的源码根目录用 Node.js 24 构建，无需安装 npm 依赖。
+**三分钟演示**　想看一笔优惠如何影响换货和日结？在含 `web/demo.html` 的源码根目录用 Node.js 24 构建，无需安装 npm 依赖。
 
 ```sh
 node web/build.mjs
@@ -41,11 +41,11 @@ node web/build.mjs
 
 **0.4.4 版本**　可直接打开[在线演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或从 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 下载离线 HTML 和独立安装示例。在设计器或演示的小票下方点「开源许可」，可查看项目和 MoonBit Core 的许可及署名。离线文件也可查阅。详见[变更记录](CHANGELOG.md)。
 
-<a id="install"></a>
+<a id="安装与最小示例"></a>
 
-## 安装与最小示例
+## Install
 
-在仓库根目录运行 `moon run cmd/main -- --paper 80mm --format text` 可打印终端预览。CLI 内置订单实付 **636.00 元**。运行 `moon test` 可验证默认后端，运行 `moon test --target all` 还需 Node.js 和原生编译工具链。
+**安装与最小示例**　在仓库根目录运行 `moon run cmd/main -- --paper 80mm --format text` 可打印终端预览。CLI 内置订单实付 **636.00 元**。运行 `moon test` 可验证默认后端，运行 `moon test --target all` 还需 Node.js 和原生编译工具链。
 
 ### 在其他 MoonBit 项目中引用
 
@@ -79,11 +79,11 @@ test "receipt bytes and sale" {
 }
 ```
 
-<a id="ci-checks"></a>
+<a id="验证与深入使用"></a>
 
-## 验证与深入使用
+## CI checks
 
-[协议库](pkg.generated.mbti)与[门店计算包](retail/pkg.generated.mbti)用 MoonBit 实现，支持 Wasm、Wasm GC、JavaScript 和 Native。网页用 JavaScript 处理交互、本地存储和设备连接。金额以整数分计算。
+**验证与深入使用**　[协议库](pkg.generated.mbti)与[门店计算包](retail/pkg.generated.mbti)用 MoonBit 实现，支持 Wasm、Wasm GC、JavaScript 和 Native。网页用 JavaScript 处理交互、本地存储和设备连接。金额以整数分计算。
 
 | 你想做什么 | 从这里开始 |
 |---|---|

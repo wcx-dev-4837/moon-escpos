@@ -2,7 +2,7 @@
 
 ## 安装和复验
 
-[GitHub Release v0.4.4](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 对应本版独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#安装与最小示例) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.4`，用 `moon view wcx-dev-4837/moon-escpos@0.4.4` 核对注册表。详见[任务卡](../specs/completed/R06.md)和[变更记录](../CHANGELOG.md)。
+[GitHub Release v0.4.4](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 对应本版独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#install) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.4`，用 `moon view wcx-dev-4837/moon-escpos@0.4.4` 核对注册表。详见[任务卡](../specs/completed/R06.md)和[变更记录](../CHANGELOG.md)。
 
 打开[三分钟演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或用 Chrome 离线打开单文件。默认销售 208.00 元，退差额 3.05 元，日结净收 204.95 元。恢复后应有两笔流水。演示只使用内存数据。从源码构建请执行 `node web/build.mjs`，离线版位于 `_build/demo.html`，完整站点位于 `_build/site`。
 
