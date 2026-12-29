@@ -26,14 +26,20 @@
 | 1. MoonBit 与编译器 | [协议库](../pkg.generated.mbti)与 [retail](../retail/pkg.generated.mbti) 均用 MoonBit 实现。`moonc -v` 至少为 `1.0.0-rc3`，CI 在每个运行平台核对工具链并记录实际版本。 |
 | 2. 公开仓库和历史 | 无需登录即可访问[源码](https://github.com/wcx-dev-4837/moon-escpos)和[主线提交](https://github.com/wcx-dev-4837/moon-escpos/commits/main/)。 |
 | 3. 结构与核心功能 | 对照[设计说明](DESIGN.md)运行下方场景，核对票据字节、预览、库存、退换与交班结果。 |
-| 4. 可复现 README | [安装与最小示例](../README.md#安装与最小示例)提供源码运行和外部模块引用两条路径，含预期输出。 |
+| 4. 可复现 README | [安装与最小示例](../README.md#install)提供源码运行和外部模块引用两条路径，含预期输出。 |
 | 5. 持续集成 | [工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml)自动验证 Linux 和 Windows，可[手动加跑 macOS](REFERENCE.md#ci-checks)。每个平台执行 `moon check`、`moon build`、`moon test` 和 `moon test --release`，均覆盖四后端。 |
 | 6. 可运行示例 | `moon run examples/checkout` 应输出 `TS-M 5 -> 3 \| net 2200 cents \| 2 units`。另有[补打](../examples/gateway/main.mbt)与[退款](../examples/refund_audit/main.mbt)示例。 |
 | 7. 核心测试 | [交付物与检查入口](#evidence)列出协议、异常输入、金额、差分和浏览器并发测试。 |
-| 8. Mooncakes | 在仓库之外按 README 安装 [0.4.4](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |
+| 8. Mooncakes | 在仓库之外按 README 安装 [0.4.5](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |
 | 9. 开源许可 | 对照仓库 [MIT 许可证](../LICENSE)、[OSI 条目](https://opensource.org/license/mit)与[第三方使用说明](../THIRD_PARTY.md)。按下方步骤核对网页随附文本。 |
 
-在 GitHub 和 Mooncakes 的 README 顶部分别点击「三分钟演示」「安装与最小示例」「测试与协议范围」。页面应滚动到对应标题，最后一项定位到「验证与深入使用」。
+在 GitHub 和 Mooncakes 分别打开本版 README。每次返回顶部后，用鼠标左键单击一个目录项。核对地址末尾的片段，并确认相应标题已滚动到可见区域上方。
+
+| 中文目录 | 地址片段 | 到达的标题 |
+|---|---|---|
+| 三分钟演示 | `#demo` | Demo |
+| 安装与最小示例 | `#install` | Install |
+| 测试与协议范围 | `#ci-checks` | CI checks |
 
 分别在设计器、在线演示和断网打开的单文件中点击小票下方的「开源许可」。展开三段文字，核对项目 MIT、MoonBit Core 的 Apache 2.0 许可与 `NOTICE`。关闭弹窗后继续原来的操作。构建后运行 `node --test web/browser/licenses.test.cjs` 可在 Chrome 中逐一比对原文。
 
@@ -62,7 +68,7 @@ moon run cmd/main -- --template return --paper 80mm --format text
 moon run cmd/main -- --template zreport --paper 80mm --format text
 ```
 
-可打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)验证主线。要复现本版场景，请使用 [v0.4.4 源码](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.4)。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
+可打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)验证主线。要复现本版场景，请使用 [v0.4.5 源码](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.5)。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
 
 ```sh
 node web/build.mjs
@@ -102,7 +108,7 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 ### 场景六 · 复制单号后核对退款
 
-使用 0.4.4 构建的页面和空白浏览器配置。按场景一入账，在退换单的原单号前加一个全角空格，在门店名末尾加一个不换行空格，退回单价填 69 元。确认成交时应提示金额超限，不能入账。按原单实付计算后才可入账。打开销售报表，应只显示一个实际门店，选中它仍应看到净收 204.95 元。
+使用 0.4.5 构建的页面和空白浏览器配置。按场景一入账，在退换单的原单号前加一个全角空格，在门店名末尾加一个不换行空格，退回单价填 69 元。确认成交时应提示金额超限，不能入账。按原单实付计算后才可入账。打开销售报表，应只显示一个实际门店，选中它仍应看到净收 204.95 元。
 
 运行 `node --test web/store.test.mjs web/reconcile.test.mjs` 验证库存、第二次退款、备份恢复和报表。手工核对时还可在退换单支付方式末尾加空格，销售报表和日结的同名渠道应合并，导出的 CSV 应保留每笔原始文字。
 
@@ -175,7 +181,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#安装与最小示例)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.4` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.4，且未使用本地路径覆盖。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.5` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.5，且未使用本地路径覆盖。
 
 <a id="device-check"></a>
 

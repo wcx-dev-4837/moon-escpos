@@ -1,10 +1,18 @@
-# 开发交接 · 0.4.4
+# 开发交接 · 0.4.5
 
 ## 安装和复验
 
-[GitHub Release v0.4.4](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 对应本版独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#安装与最小示例) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.4`，用 `moon view wcx-dev-4837/moon-escpos@0.4.4` 核对注册表。详见[任务卡](../specs/completed/R06.md)和[变更记录](../CHANGELOG.md)。
+[GitHub Release v0.4.5](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.5) 对应本版独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#install) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.5`，用 `moon view wcx-dev-4837/moon-escpos@0.4.5` 核对注册表。详见[任务卡](../specs/completed/R08.md)和[变更记录](../CHANGELOG.md)。
 
 打开[三分钟演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或用 Chrome 离线打开单文件。默认销售 208.00 元，退差额 3.05 元，日结净收 204.95 元。恢复后应有两笔流水。演示只使用内存数据。从源码构建请执行 `node web/build.mjs`，离线版位于 `_build/demo.html`，完整站点位于 `_build/site`。
+
+## R08 · 中文目录跳转
+
+在 [GitHub](https://github.com/wcx-dev-4837/moon-escpos/blob/v0.4.5/README.md) 和 [Mooncakes 0.4.5](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos@0.4.5) 逐项单击「三分钟演示」「安装与最小示例」「测试与协议范围」。[验收指南](VERIFICATION.md#checklist)列出了三个目标标题。核对标题是否滚动到可见区域，不能只看网址变化。
+
+[0.4.4 复现页](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos@0.4.4)的中文标题链接触发了 [Mooncakes #216](https://github.com/moonbitlang/mooncakes.io/issues/216)。本版通过英文标题自动生成链接目标。手写中文锚点只用于兼容旧 GitHub 链接。平台修复后，仍需在两个站点实测再决定是否更换标题。
+
+交付记录见[本地复核](REVIEW.md)、[修复分支的 PR](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr+head%3Afix%2Fr08-readme-navigation)、[主线 CI 与 Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Amain)和[标签 CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Av0.4.5)。[上版附件](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4)可用于对照。
 
 ## R07 · 按需验证 macOS
 
@@ -12,7 +20,7 @@
 
 ## R06 · 网页许可与 README 导航
 
-设计器和演示都可从小票下方打开「开源许可」。换用其他工具链后，请重新执行构建及[验收步骤](VERIFICATION.md#checklist)，确认离线版和站点使用本次构建的许可文本。README 使用中文标题链接，保留旧 GitHub 锚点。
+设计器和演示都可从小票下方打开「开源许可」。换用其他工具链后，请重新执行构建及[验收步骤](VERIFICATION.md#checklist)，确认离线版和站点使用本次构建的许可文本。0.4.4 使用中文标题链接，0.4.5 的目录调整见 R08。
 
 本地复核见[记录](REVIEW.md)。通过[修复分支的合并请求](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr+head%3Afix%2Fr06-distribution)、[主线与 Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Amain)、[版本检查](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Av0.4.4)和上方发布入口分别核对交付状态。保留 [v0.4.3](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.3) 供版本对照。
 

@@ -1,6 +1,6 @@
 name = "wcx-dev-4837/moon-escpos"
 
-version = "0.4.4"
+version = "0.4.5"
 
 readme = "README.md"
 

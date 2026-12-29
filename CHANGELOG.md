@@ -1,9 +1,15 @@
 # 变更记录
 
+## 0.4.5（2026-12-29）
+
+- README 保留中文目录和正文，使用 `#demo`、`#install` 和 `#ci-checks` 定位到三个英文标题。在 GitHub 上也保留旧的中文链接。详见 [Mooncakes 中文锚点问题](https://github.com/moonbitlang/mooncakes.io/issues/216)。
+- 自动检查覆盖 Linux 和 Windows，手动运行时可以加选 macOS。检查、构建和测试项目保持不变。
+- 相对 0.4.4，MoonBit 公开接口、打印字节、交易计算和备份格式均未改变。
+
 ## 0.4.4（2026-12-29）
 
 - 设计器、在线演示和离线单文件提供「开源许可」，可展开项目 MIT 许可、构建所用 MoonBit Core 的 Apache 2.0 许可及完整 `NOTICE`。离线查看无需联网。
-- README 顶部的演示、安装和验证链接使用标题锚点，兼容 Mooncakes 和 GitHub。原有 GitHub 锚点继续保留。
+- README 顶部的演示、安装和验证链接使用中文标题锚点，保留原有 GitHub 锚点。后续复验发现 Mooncakes 单击中文链接时无法滚动，0.4.5 已调整目录。
 - 相对 0.4.3，MoonBit 公开接口、打印指令、金额计算和备份格式保持不变。
 
 ## 0.4.3（2026-12-29）
