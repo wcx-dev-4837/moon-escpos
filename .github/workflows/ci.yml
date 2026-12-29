@@ -18,7 +18,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MOONBIT_INSTALL_VERSION: '1.0.0-rc3+59b6157b9'
-    timeout-minutes: 15
+    # Hosted macOS arm64 jobs can wait more than 15 minutes for a runner.
+    timeout-minutes: ${{ startsWith(matrix.os, 'macos-') && 60 || 15 }}
     defaults:
       run:
         shell: bash
