@@ -1,5 +1,13 @@
 # 独立复核记录
 
+## R08 · README 目录定位 · 2026-12-29
+
+Codex 根据[任务卡](../specs/completed/R08.md)复现并自查[目录修复](https://github.com/wcx-dev-4837/moon-escpos/commit/71fde90dd6b41578a6fa504be3a4fbf78c60e894)，未另行安排独立审查。
+
+- **复现**　在 [Mooncakes 0.4.4](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos@0.4.4) 顶部单击三处中文目录，网址变化，滚动位置均为 0。浏览器记录显示，页面直接使用编码后的片段查找中文 ID，未找到标题。复现与对照已提交至 [Mooncakes #216](https://github.com/moonbitlang/mooncakes.io/issues/216)。
+- **定位测试**　旧版静态检查通过，但新增的两个断言组都能在旧 README 上复现失败。改用三个英文二级标题，保留中文目录、正文和 GitHub 别名后，两个断言组均通过。用 Mooncakes 的前端脚本在隔离环境里重新渲染 0.4.5 README，Chrome 宽度 1360 和 390 像素时，三个链接均将目标标题滚动至距视口顶部 36 像素处。公开站点按[验收指南](VERIFICATION.md#checklist)另行复测。
+- **本地回归**　四后端检查、构建及普通和优化测试均通过，每组 394 项。另通过三组示例、104 项差分、56 项 CLI、7 项自审单测、130 项 Node 和 23 项 Chrome 测试。未改 MoonBit 实现和公开接口。
+
 ## R07 · macOS 手动选项 · 2026-12-29
 
 Codex 在 [v0.4.4](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.4) 上复现并自查[调度规则](../specs/completed/R07.md)，未另行安排第三方复审。原[标签任务](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52481487274/job/162356887543)等待 15 分钟后仍未获得 macOS 运行器。[重跑](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52481487274/job/162364977277)等待 5 分 05 秒，执行 1 分 43 秒。

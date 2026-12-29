@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [三分钟演示](VERIFICATION.md#demo) · [商品与开单](#商品库与开单) · [库存与退换](#确认成交与库存) · [备份与恢复](#备份与恢复) · [打印与补打](#连接打印机与补打)
 
-本手册对应 0.4.4。用 [README 的命令](../README.md#demo)构建后，在仓库根目录启动静态服务器，打开 [本地设计器](http://127.0.0.1:8000/)。Windows 可将下方的 `python` 换成 `py`。
+本手册对应 0.4.5。用 [README 的命令](../README.md#demo)构建后，在仓库根目录启动静态服务器，打开 [本地设计器](http://127.0.0.1:8000/)。Windows 可将下方的 `python` 换成 `py`。
 
 ```sh
 python -m http.server 8000 --bind 127.0.0.1 --directory _build/site

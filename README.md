@@ -39,7 +39,7 @@ node web/build.mjs
 
 点小票可放大。切换「字节」检查初始化指令 `1B 40`，再改为 80 mm，对比小票换行。点「重新开始」，选「整单九折」和「只退不换」，净收应为 **143.10 元**。[查看复现过程与计算依据](docs/VERIFICATION.md#demo)。
 
-**0.4.4 版本**　可直接打开[在线演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或从 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 下载离线 HTML 和独立安装示例。在设计器或演示的小票下方点「开源许可」，可查看项目和 MoonBit Core 的许可及署名。离线文件也可查阅。详见[变更记录](CHANGELOG.md)。
+**0.4.5 版本**　可直接打开[在线演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或从 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.5) 下载离线 HTML 和独立安装示例。在设计器或演示的小票下方点「开源许可」，可查看项目和 MoonBit Core 的许可及署名。离线文件也可查阅。详见[变更记录](CHANGELOG.md)。
 
 <a id="安装与最小示例"></a>
 
@@ -49,11 +49,11 @@ node web/build.mjs
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.4 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.5 版。
 
 ```sh
 moon update
-moon add wcx-dev-4837/moon-escpos@0.4.4
+moon add wcx-dev-4837/moon-escpos@0.4.5
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
