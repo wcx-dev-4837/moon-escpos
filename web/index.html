@@ -114,7 +114,11 @@
         <pre hidden></pre>
         <p id="error" role="alert">正在加载 MoonBit 模块…</p>
       </div>
-      <footer><span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span><span class="engine">Powered by MoonBit</span></footer>
+      <footer>
+        <span id="status">本地渲染</span><span id="size"></span><span id="bytes"></span>
+        <span class="engine">Powered by MoonBit</span>
+        <button id="licenses-open" type="button" aria-haspopup="dialog">开源许可</button>
+      </footer>
     </section>
   </main>
   <dialog class="store-dialog" id="return-picker" aria-labelledby="return-title">
@@ -316,6 +320,7 @@
       <button class="primary" id="settle-create" disabled>生成日结单</button>
     </div>
   </dialog>
+  <!-- licenses -->
   <div id="notice" role="status" hidden></div>
   <datalist id="payments"><option>微信支付</option><option>支付宝</option><option>现金</option><option>银行卡</option></datalist>
 </body>

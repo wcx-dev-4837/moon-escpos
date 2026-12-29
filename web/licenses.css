@@ -1,0 +1,44 @@
+#licenses-open {
+  font: 500 12px system-ui, sans-serif;
+  color: #3458cf;
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-height: 28px;
+  white-space: nowrap;
+}
+#licenses-open:hover { text-decoration: underline }
+@media (max-width: 1080px) {
+  footer #licenses-open { margin-left: auto }
+}
+#licenses { width: min(800px, 94vw); padding: 0; background: white; color: #182237 }
+#licenses form {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  padding: 12px 20px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+#licenses button { padding: 4px 10px; height: 32px; color: #3458cf }
+#licenses details { margin: 0 20px; border-bottom: 1px solid var(--line) }
+#licenses details:last-child { border: none }
+#licenses summary { cursor: pointer; font-weight: 600; padding: 16px 0 }
+#licenses pre {
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
+  margin: 0 0 16px;
+  border-radius: 8px;
+  color: inherit;
+  background: #f4f6fa;
+  font: 13px/1.6 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 400px) {
+  footer { height: auto; min-height: 42px; flex-wrap: wrap; row-gap: 2px }
+  .footer { flex-wrap: wrap; gap: 6px }
+}

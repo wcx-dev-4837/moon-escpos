@@ -1,6 +1,14 @@
 # 参考标准与第三方许可边界
 
-`wcx-dev-4837/moon-escpos`（含子包 `wcx-dev-4837/moon-escpos/retail`）是原创 MoonBit 实现，运行期仅依赖 `moonbitlang/core`（Apache-2.0）。仓库整体采用 MIT 许可证发布，未复制、派生或重新授权任何第三方实现源码与测试样本。
+`wcx-dev-4837/moon-escpos`（含子包 `wcx-dev-4837/moon-escpos/retail`）是原创 MoonBit 实现，项目代码按 [MIT](LICENSE) 发布，运行期仅依赖 [MoonBit Core](https://github.com/moonbitlang/core)（Apache-2.0）。
+
+## 网页分发
+
+设计器与演示包含编译后的 MoonBit Core 代码。点击小票预览下方的「开源许可」，可分别展开项目 MIT 许可、Core 的 [Apache 2.0 许可](https://www.apache.org/licenses/LICENSE-2.0)与完整 `NOTICE`。离线单文件内嵌相同文本。第三方组件保留各自的许可和署名。
+
+[构建脚本](web/build.mjs)从本次 JS 构建记录定位 Core，读取其 `LICENSE`、`NOTICE` 和项目根目录的 `LICENSE`。缺少文件或内容为空会中止构建。升级工具链时请重新构建，并运行[浏览器测试](web/browser/licenses.test.cjs)核对三个入口。
+
+## 参考资料与开发依赖
 
 | 参考规范或软件 | 版本 / 固定提交 | 许可证 | 用途与洁净室边界 |
 | --- | --- | --- | --- |

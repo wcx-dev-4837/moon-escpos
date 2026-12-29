@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Language: MoonBit](https://img.shields.io/badge/Language-MoonBit-ff69b4.svg)](https://www.moonbitlang.com/)
 
-[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#demo) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#install) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#ci-checks)
+[在线小票设计器](https://wcx-dev-4837.github.io/moon-escpos/) · [三分钟演示](#三分钟演示) · [从原单选品](docs/VERIFICATION.md#场景四--按原单退款) · [安装与最小示例](#安装与最小示例) · [九项验收对照](docs/VERIFICATION.md#checklist) · [测试与协议范围](#验证与深入使用)
 
 **从源码试用**　安装 [MoonBit](https://www.moonbitlang.com/download/) 和 Git。验收要求 `moonc` 至少为 `1.0.0-rc3`，本仓库 CI 固定为 `1.0.0-rc3+59b6157b9`。已有源码时，直接在项目根目录从 `moonc -v` 开始。
 
@@ -39,7 +39,7 @@ node web/build.mjs
 
 点小票可放大。切换「字节」检查初始化指令 `1B 40`，再改为 80 mm，对比小票换行。点「重新开始」，选「整单九折」和「只退不换」，净收应为 **143.10 元**。[查看复现过程与计算依据](docs/VERIFICATION.md#demo)。
 
-**0.4.3 版本**　可直接打开[在线演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或从 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.3) 下载离线 HTML 和独立安装示例。[变更记录](CHANGELOG.md)列出原单退换、备份校验和打印指令的改动。
+**0.4.4 版本**　可直接打开[在线演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或从 [GitHub Release](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.4) 下载离线 HTML 和独立安装示例。在设计器或演示的小票下方点「开源许可」，可查看项目和 MoonBit Core 的许可及署名。离线文件也可查阅。详见[变更记录](CHANGELOG.md)。
 
 <a id="install"></a>
 
@@ -49,11 +49,11 @@ node web/build.mjs
 
 ### 在其他 MoonBit 项目中引用
 
-在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.3 版。
+在使用方模块根目录执行以下命令，从 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 安装 0.4.4 版。
 
 ```sh
 moon update
-moon add wcx-dev-4837/moon-escpos@0.4.3
+moon add wcx-dev-4837/moon-escpos@0.4.4
 ```
 
 以下示例只在测试文件中调用库。在测试所在包的 `moon.pkg` 中加入以下导入。若在应用代码中使用这两个包，去掉末尾的 `for "test"`，可参照 [checkout 的配置](examples/checkout/moon.pkg)。
