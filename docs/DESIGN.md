@@ -144,7 +144,7 @@
 
 ## 7. 持续集成与公共接口
 
-[CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 在 Linux、macOS 与 Windows 上固定 `moonc 1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun 0.1.20261218`（`6ec65ea`），使用 Node.js 24。每个任务在检查前核对实际版本并写入日志。验证任务只读仓库，Linux 负责差分、验包和网页测试。三个系统全部通过后，只有主线的非 PR 运行可部署 Pages。
+[CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml) 自动验证 Linux 和 Windows。手动运行时可[勾选 macOS](REFERENCE.md#ci-checks)。各平台共用验证步骤，固定 `moonc 1.0.0-rc3+59b6157b9`、`moon` 和 `moonrun 0.1.20261218`（`6ec65ea`），使用 Node.js 24。每个任务在检查前核对实际版本并写入日志。验证任务只读仓库，Linux 另负责差分、验包和网页测试。本次选中的平台全部通过后，只有主线的非 PR 运行可部署 Pages。
 
 1. `moon fmt --check` 检查源文件与包配置。
 2. `moon info --target all` 检查各后端的公开接口。将生成的 `.mbti` 与 HEAD 比较，并检查未纳入 Git 的新签名文件。接口变化时一起审阅 [核心库签名](../pkg.generated.mbti) 、[零售计算签名](../retail/pkg.generated.mbti) 和 [CLI 签名](../cmd/main/pkg.generated.mbti)。不要手工改写生成文件。

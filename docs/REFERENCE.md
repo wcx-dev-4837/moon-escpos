@@ -136,7 +136,15 @@ moon-escpos/
 
 ### CI 与发布前检查
 
-[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在 Linux、macOS 和 Windows 上核验固定的工具链，检查和构建四个后端，分别运行普通与 Release 测试。三组示例也在各后端运行。独立差分、验包和网页测试在 Linux 上执行。
+[CI 工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml) 在分支推送、标签推送和 PR 时自动验证 Linux、Windows。各平台核验固定工具链，在四个后端执行检查、构建、普通测试、Release 测试和三组示例。Linux 另行执行独立差分、验包和网页测试。
+
+需要验证 Apple Silicon 时，打开 [Actions → CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml)，点击 **Run workflow**，选择包含此变更的分支，勾选「同时运行 macOS 检查（Apple Silicon）」后运行。也可以在仓库根目录执行
+
+```sh
+gh workflow run ci.yml --ref main -f include_macos=true
+```
+
+不勾选或省略 `include_macos` 时，只运行 Linux 和 Windows。勾选后，作业列表应多出 `MoonBit (macos-latest)`。主线手动运行也会在所选平台全部通过后部署 Pages。若只想验证代码，请选非主线分支。重新运行旧任务会使用原提交的工作流。
 
 从完整的 Git 克隆根目录执行以下 Bash 命令。准备 Node.js 24、npm、Google Chrome、PowerShell 7.3 或更新版本、原生编译工具链和 Python 3.11 或更新版本（自审使用 `tomllib`）。在 Linux 或 macOS 上用 `python3 -m venv .venv && source .venv/bin/activate` 创建并激活隔离环境。Windows Git Bash 用户可用 `py -3 -m venv .venv && source .venv/Scripts/activate`。
 
