@@ -30,7 +30,7 @@
 | 5. 持续集成 | [工作流](https://github.com/wcx-dev-4837/moon-escpos/blob/main/.github/workflows/ci.yml)在 Linux、macOS、Windows 上执行 `moon check`、`moon build`、`moon test` 和 `moon test --release`，均覆盖四后端。 |
 | 6. 可运行示例 | `moon run examples/checkout` 应输出 `TS-M 5 -> 3 \| net 2200 cents \| 2 units`。另有[补打](../examples/gateway/main.mbt)与[退款](../examples/refund_audit/main.mbt)示例。 |
 | 7. 核心测试 | [交付物与检查入口](#evidence)列出协议、异常输入、金额、差分和浏览器并发测试。 |
-| 8. Mooncakes | 在仓库之外按 README 安装 [0.4.2](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |
+| 8. Mooncakes | 在仓库之外按 README 安装 [0.4.3](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)，用 `moon tree` 确认解析版本，再运行 `moon test`。 |
 | 9. 开源许可 | 对照仓库 [MIT 许可证](../LICENSE)、[OSI 条目](https://opensource.org/license/mit)与[第三方使用说明](../THIRD_PARTY.md)。 |
 
 ## 初审申报与终审交付对照
@@ -58,7 +58,7 @@ moon run cmd/main -- --template return --paper 80mm --format text
 moon run cmd/main -- --template zreport --paper 80mm --format text
 ```
 
-已部署的场景可打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。标注「当前源码」的场景请用包含相应改动的提交构建。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
+可打开[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)验证主线。要复现本版场景，请使用 [v0.4.3 源码](https://github.com/wcx-dev-4837/moon-escpos/tree/v0.4.3)。本地构建需要 Node.js 24，执行 `node web/build.mjs` 后用静态服务器打开 `_build/site`。自动化浏览器用例另需 Google Chrome 和 npm，首次运行前先准备本地页面和锁定的测试依赖。
 
 ```sh
 node web/build.mjs
@@ -83,7 +83,7 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 在空白浏览器环境中，将示例销售单优惠改为 22.80 元并确认入账。切到示例退换单，原价 69 元的短袖按整单九折应退 62.10 元。按示例预填的 62.95 元入账应被拒绝。点击「按原单实付计算」，核对退回单价 62.10 元、换入单价 59.90 元、应退差额 2.20 元。入账后导出完整备份，恢复到空白环境，核对净收 203 元。更改原单金额后，应重新按实付计算。
 
-**手工商品分批退回（当前源码）**　在另一个空白环境中按以下步骤验证。
+**手工商品分批退回（0.4.3）**　在另一个空白环境中按以下步骤验证。
 
 1. 新建销售单，手工添加两行同名短袖。第一行 1 件，每件 5 元。第二行 2 件，每件 12 元。无优惠，确认入账并记下单号。
 2. 切到退换货，填写同店原订单编号和新的退换单号。点「从原单选品」，第二行填 3 应提示超量。改填 1，金额应为 12 元。取消后原草稿不变。
@@ -98,7 +98,7 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 ### 场景六 · 复制单号后核对退款
 
-使用当前源码构建的页面和空白浏览器配置。按场景一入账，在退换单的原单号前加一个全角空格，在门店名末尾加一个不换行空格，退回单价填 69 元。确认成交时应提示金额超限，不能入账。按原单实付计算后才可入账。打开销售报表，应只显示一个实际门店，选中它仍应看到净收 204.95 元。
+使用 0.4.3 构建的页面和空白浏览器配置。按场景一入账，在退换单的原单号前加一个全角空格，在门店名末尾加一个不换行空格，退回单价填 69 元。确认成交时应提示金额超限，不能入账。按原单实付计算后才可入账。打开销售报表，应只显示一个实际门店，选中它仍应看到净收 204.95 元。
 
 运行 `node --test web/store.test.mjs web/reconcile.test.mjs` 验证库存、第二次退款、备份恢复和报表。手工核对时还可在退换单支付方式末尾加空格，销售报表和日结的同名渠道应合并，导出的 CSV 应保留每笔原始文字。
 
@@ -108,7 +108,7 @@ npm ci --prefix web/browser --ignore-scripts --no-audit --no-fund
 
 执行 `node --test web/browser/checkout.test.cjs`。Chrome 测试在独立环境中确认入账与单独编辑受阻，取消替换仍保留标记。即便四个集合与备份相同，明确确认完整替换后也应恢复入账能力。正常入账时，另一标签页下载的备份必须包含同一次库存变动与交易。
 
-### 场景八 · 留存中断现场与保护旧页面（0.4.2 及当前源码）
+### 场景八 · 留存中断现场与保护旧页面（0.4.2 起）
 
 构建页面后运行以下用例。Chrome 使用独立配置，页面和测试数据均来自本地。
 
@@ -126,7 +126,7 @@ moon test retail/retail_wbtest.mbt --target all
 | 另一标签页更改现场，或在等待下载时关闭并重新打开备份窗口 | 过期副本不再可下载，旧请求不会在新窗口下载。重新发起的正常下载可完成 |
 | 另一标签页恢复同一记录编号、不同单号的历史订单，再从旧页面删除 | 提示记录已变化，保留新订单并刷新列表 |
 | 以旧版样例生成同店重复单号、原售 1 件累计退 2 件或会员不一致的流水 | 提示冲突位置、原单与商品数量或关联单号。核对和恢复均拒绝异常记录，本机原文不变 |
-| 当前源码中，另一页持有写锁，双击保存商品或会员，取消或关闭后重新编辑，再释放锁 | 只有一次排队请求，原记录与新草稿不变。再次保存可生效 |
+| 0.4.3 中，另一页持有写锁，双击保存商品或会员，取消或关闭后重新编辑，再释放锁 | 只有一次排队请求，原记录与新草稿不变。再次保存可生效 |
 | 在隔离测试中将旧单数量设为 0、清空支付方式或改动库存变化，再尝试入账 | 指出异常流水位置。库存、历史、流水、会员和写入标记均未改动。有效完整备份替换后可入账 |
 
 实现细节和恢复边界见 [R03 现场核对决策](../specs/decisions/R03-interruption.md)。
@@ -171,7 +171,7 @@ Chrome 测试需要本机有 Google Chrome。网页构建和 Node 测试不依�
 ./.github/scripts/check-package.ps1 -Scratch ([IO.Path]::GetTempPath())
 ```
 
-脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.2` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.2，且未使用本地路径覆盖。
+脚本只从归档中取文件，逐张比对三类票据的 SVG，然后新建独立消费模块。在四个后端各执行 4 项外部测试和 3 个示例，核对库存和实收金额、补打去除钱箱指令以及分次退款金额。此步骤使用本地归档依赖。要确认注册表交付，请在项目外新建模块，执行 [README 的安装步骤](../README.md#install)，检查 `moon view wcx-dev-4837/moon-escpos@0.4.3` 与 `moon test` 的输出。使用 `moon tree` 确认消费项目解析到 0.4.3，且未使用本地路径覆盖。
 
 <a id="device-check"></a>
 

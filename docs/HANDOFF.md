@@ -1,12 +1,18 @@
-# 开发交接 · 0.4.2
+# 开发交接 · 0.4.3
 
-## R05 · 本地修复与验收演示
+## 安装和复验
 
-`fix/r05-acceptance` 基于 `e81b046`。修复商品保留编号与备份日期两处问题，新增[三分钟验收演示](VERIFICATION.md#demo)，整理[README](../README.md)、[设计器手册](USER_GUIDE.md)和[命令行与协议参考](REFERENCE.md)。见[任务卡](../specs/completed/R05.md)和[复核记录](REVIEW.md)。
+[GitHub Release v0.4.3](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.3) 提供独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#install) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.3`，用 `moon view wcx-dev-4837/moon-escpos@0.4.3` 核对注册表。详见[发布验收卡](../specs/completed/V043.md)和[变更记录](../CHANGELOG.md)。
 
-运行 `node web/build.mjs`，用 Chrome 打开 `_build/demo.html`。默认路径应退 3.05 元、日结净收 204.95 元。离线演示在内存中完成恢复验证。完整设计器需从 `_build/site` 启动静态站点。实机兼容性待验证。
+打开[三分钟演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或用 Chrome 离线打开单文件。默认销售 208.00 元，退差额 3.05 元，日结净收 204.95 元。恢复后应有两笔流水。演示只使用内存数据。从源码构建请执行 `node web/build.mjs`，离线版位于 `_build/demo.html`，完整站点位于 `_build/site`。
 
-当前记录仅涵盖本地提交和回归。R05 未推送、创建 PR、合并、部署或发布。验收依据远端仓库快照，后续交付需核对同一提交的审查、三系统 CI 和 Pages。GitHub Release 与 Mooncakes 保持 0.4.2。
+## R05 · 商品编号、备份日期与验收演示
+
+[PR #39](https://github.com/wcx-dev-4837/moon-escpos/pull/39) 从 `fix/r05-acceptance` 合入 `main`，合并提交为 [`c8831ad`](https://github.com/wcx-dev-4837/moon-escpos/commit/c8831ad439e7ba76e15a46cfbbc388521f5b45b3)。[PR 检查](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52433029971)与[分支检查](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52433024649)均通过。合并后的[主线 CI 与 Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52434607924)、[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)和上面的版本发布记录可分别核对。
+
+- 商品编号按浏览器小写规则匹配保留编号，旧商品可以读取和改名。恢复预览拒绝本地年份超过 9999 的时间戳。请保留原备份，按提示核对记录。见[使用手册](USER_GUIDE.md)和[任务卡](../specs/completed/R05.md)。
+- macOS 托管任务曾因未分到运行器而取消。固定版工具链在 macOS 上需要 Apple Silicon。保留三系统与四后端检查，把 macOS 任务时限从 15 分钟延至 60 分钟。见[复核记录](REVIEW.md)。
+- 实机字符集、切刀、蜂鸣和钱箱仍待按[设备记录表](VERIFICATION.md#device-check)验证。
 
 ## R04 · 已合并并部署
 
@@ -16,7 +22,7 @@
 
 从 v0.4.2（`9e9fe9c`）升级仓库 CI 至 `moonc 1.0.0-rc3+59b6157b9`。复验时先检查 `moonc -v`，再按[九项对照](VERIFICATION.md#checklist)运行。旧工具链会将八份接口文件的生成注释改回旧格式。详见[任务卡](../specs/completed/RC3.md)和[本地复核](REVIEW.md)。
 
-本轮保持已发布的 GitHub Release 与 Mooncakes 0.4.2 不变。核对远端时分别查看[合并请求](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr+head%3Aci%2Fcontest-rc3)、[主线运行](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Amain)和[在线设计器](https://wcx-dev-4837.github.io/moon-escpos/)。
+[PR #37](https://github.com/wcx-dev-4837/moon-escpos/pull/37) 只升级工具链和验收说明。0.4.3 沿用 rc3。
 
 ## 0.4.2 发布记录
 

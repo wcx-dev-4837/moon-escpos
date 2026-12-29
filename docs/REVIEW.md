@@ -1,5 +1,14 @@
 # 独立复核记录
 
+## 0.4.3 · 主线与发布复验 · 2026-12-29
+
+Codex 使用独立检出目录复验 [R04](../specs/completed/R04.md) 与 [R05](../specs/completed/R05.md)，本轮未安排其他审查人。公开接口与 v0.4.2 相比只有八份生成文件的首行注释变化。
+
+- **对照测试**　用 R05 的三个用例分别验证 `e81b046` 和 `1922de5`。前者可保存保留编号的 Unicode 变体，结账时才拒绝。两笔本地年份为 10000 的流水恢复后被归入同一天，无法日结。后者在保存或预览时拒绝，内存中的目标数据未改动。
+- **远端检查**　[原任务](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52300738878)重跑时，macOS 等待 15 分钟仍未分到运行器，未执行任何测试。调整时限后，[PR 检查](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52433029971)和[分支检查](https://github.com/wcx-dev-4837/moon-escpos/actions/runs/52433024649)通过。合并提交为 [`c8831ad`](https://github.com/wcx-dev-4837/moon-escpos/commit/c8831ad439e7ba76e15a46cfbbc388521f5b45b3)。
+- **本地验收**　Windows 使用 `moonc 1.0.0-rc3+59b6157b9`。四后端检查、构建、普通与 Release 测试通过，每个后端每种模式 394 项，三个示例结果一致。差分 104 项、CLI 56 项、自审单测 7 项、Node.js 128 项和 Chrome 19 项通过。断网演示恢复两笔流水，净收 204.95 元。
+- **交付核对**　[发布说明](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.3)记录注册表安装和独立示例包的复验结果。仅使用合成数据，未连接打印机。
+
 ## R05 · 备份日期、保留编号与验收演示 · 2026-12-28
 
 以 [PR #38 合并提交](https://github.com/wcx-dev-4837/moon-escpos/commit/e81b0465e17faddfd0c9e4cd81d43546341326a5) 为基准。Codex 按[任务卡](../specs/completed/R05.md)先复现，再用失败用例验证修复，最后自查提交和测试结果。本轮没有独立第三方复审。
