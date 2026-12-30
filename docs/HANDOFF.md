@@ -1,10 +1,18 @@
-# 开发交接 · 0.4.5
+# 开发交接 · 0.4.6
 
 ## 安装和复验
 
-[GitHub Release v0.4.5](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.5) 对应本版独立安装示例和离线演示。使用 [Mooncakes](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos) 时，在仓库以外的项目按 [README](../README.md#install) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.5`，用 `moon view wcx-dev-4837/moon-escpos@0.4.5` 核对注册表。详见[任务卡](../specs/completed/R08.md)和[变更记录](../CHANGELOG.md)。
+[GitHub Release v0.4.6](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.6) 对应本版独立安装示例和离线演示。使用 [Mooncakes 0.4.6](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos@0.4.6) 时，在仓库以外的项目按 [README](../README.md#install) 执行安装和测试。用 `moon tree` 确认解析到 `wcx-dev-4837/moon-escpos@0.4.6`，用 `moon view wcx-dev-4837/moon-escpos@0.4.6` 核对注册表。详见[任务卡](../specs/completed/R09.md)和[变更记录](../CHANGELOG.md)。
 
 打开[三分钟演示](https://wcx-dev-4837.github.io/moon-escpos/demo.html)，或用 Chrome 离线打开单文件。默认销售 208.00 元，退差额 3.05 元，日结净收 204.95 元。恢复后应有两笔流水。演示只使用内存数据。从源码构建请执行 `node web/build.mjs`，离线版位于 `_build/demo.html`，完整站点位于 `_build/site`。
+
+## R09 · 跨文件链接与版本同步
+
+0.4.5 的相对路径在 Mooncakes 上指向原始文件。部分浏览器会误判中文编码，章节链接也无法定位。详见 [Mooncakes #210](https://github.com/moonbitlang/mooncakes.io/issues/210)。0.4.6 将 README 的 28 处跨文件链接固定到 GitHub 同版标签，覆盖 19 个文件。中文目录与正文保留，三个页内片段沿用 R08。
+
+1. 升版时同步更新 `moon.mod`、README 的安装命令、Release 地址和所有 `/blob/v版本号/` 路径。运行 `node --test web/readme.test.mjs` 核对本地文件、章节与标签。新标签推送前请用本地文件核对目标。
+2. 发布后从 [GitHub](https://github.com/wcx-dev-4837/moon-escpos/blob/v0.4.6/README.md)、[Mooncakes 默认页](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos)和固定版本页进入。核对文件、章节、页内目录、徽章和外部链接，检查最终地址、中文和目标内容。按[验收指南](VERIFICATION.md#checklist)复测「九项验收对照」与「从原单选品」。
+3. 分别查看[本地复核](REVIEW.md)、[修复分支的 PR](https://github.com/wcx-dev-4837/moon-escpos/pulls?q=is%3Apr+head%3Afix%2Fr09-readme-links)、[主线 CI 与 Pages](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Amain)、[标签 CI](https://github.com/wcx-dev-4837/moon-escpos/actions/workflows/ci.yml?query=branch%3Av0.4.6)和上方两个发布入口。[上版附件](https://github.com/wcx-dev-4837/moon-escpos/releases/tag/v0.4.5)保留供对照。
 
 ## R08 · 中文目录跳转
 

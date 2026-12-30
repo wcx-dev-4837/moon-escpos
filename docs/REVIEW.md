@@ -1,5 +1,13 @@
 # 独立复核记录
 
+## R09 · README 跨文件导航 · 2026-12-30
+
+Codex 按[任务卡](../specs/completed/R09.md)复现并自查[修复提交](https://github.com/wcx-dev-4837/moon-escpos/commit/e03d8a0044c89b6d80cb6577f290a614a42dcc18)，未另行安排独立审查。
+
+- **复现**　在 [Mooncakes 0.4.5](https://mooncakes.io/docs/wcx-dev-4837/moon-escpos@0.4.5) 点击「九项验收对照」和「从原单选品」。本机 Chrome 按 GBK 显示 UTF-8 的原始 Markdown，滚动位置均为 0。改为 GitHub 的同版文件页可同时保留中文与章节定位。
+- **链接检查**　旧 README 未通过新增检查。对照修复前后的链接，28 处文件入口保留原路径与章节。另在临时副本分别引入相对路径、旧文件标签、缺失文件、错误片段和旧 Release 地址，测试均能拦截。用 Mooncakes 前端在 1360 和 390 像素宽的窗口本地回放，三个页内链接均能定位。发布后线上核对方法见[交接记录](HANDOFF.md)。
+- **本地回归**　四后端检查、构建、普通和优化测试均通过，每组 394 项。三组下游示例、104 个差分场景、56 项 CLI、7 项自审测试、131 项 Node 和 23 项 Chrome 测试均通过。未更改协议、公开接口和持久化逻辑。
+
 ## R08 · README 目录定位 · 2026-12-29
 
 Codex 根据[任务卡](../specs/completed/R08.md)复现并自查[目录修复](https://github.com/wcx-dev-4837/moon-escpos/commit/71fde90dd6b41578a6fa504be3a4fbf78c60e894)，未另行安排独立审查。

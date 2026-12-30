@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 
 const markdown = readFileSync('README.md', 'utf8');
-const headingId = title => title.toLowerCase().replaceAll(' ', '-');
+const headingId = title => title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, '').replaceAll(' ', '-');
 const sections = [
   ['三分钟演示', 'demo', '三分钟演示'],
   ['安装与最小示例', 'install', '安装与最小示例'],
@@ -34,4 +34,34 @@ test('README keeps the previous Chinese GitHub links beside the corresponding se
     assert.ok(heading, alias);
     assert.equal(headingId(heading[1]), id);
   }
+});
+
+test('README opens project files and sections on the GitHub tag matching moon.mod', () => {
+  const [, version] = readFileSync('moon.mod', 'utf8').match(/^version = "([^"]+)"/m);
+  const repo = 'https://github.com/wcx-dev-4837/moon-escpos/';
+  const prefix = new URL('blob/v' + version + '/', repo);
+  const destinations = new Set();
+  for (const [, href] of markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (href.startsWith('#')) continue;
+    // Mooncakes rewrites relative files to the raw /source/ host, losing section navigation.
+    assert.ok(href.startsWith('https://'), 'Relative README target: ' + href);
+    const url = new URL(href);
+    assert.notEqual(url.hostname, 'assets.mooncakes.io', href);
+    if (!href.startsWith(repo) || href.startsWith(repo + 'actions/')) continue;
+    if (href.startsWith(repo + 'releases/')) {
+      assert.equal(href, repo + 'releases/tag/v' + version);
+      continue;
+    }
+    assert.ok(url.href.startsWith(prefix.href), href);
+    const file = decodeURIComponent(url.pathname.slice(prefix.pathname.length));
+    assert.ok(statSync(file).isFile(), href);
+    if (!url.hash) continue;
+    const id = decodeURIComponent(url.hash.slice(1));
+    const source = readFileSync(file, 'utf8');
+    const headings = [...source.matchAll(/^#+ (.+)$/gm)].map(([, title]) => headingId(title));
+    assert.ok(headings.includes(id) || source.includes('<a id="' + id + '">'), href);
+    destinations.add(file + '#' + id);
+  }
+  assert.ok(destinations.has('docs/VERIFICATION.md#checklist'));
+  assert.ok(destinations.has('docs/VERIFICATION.md#场景四--按原单退款'));
 });

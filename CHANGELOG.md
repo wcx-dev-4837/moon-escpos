@@ -1,5 +1,10 @@
 # 变更记录
 
+## 0.4.6（2026-12-30）
+
+- README 中的跨文件链接固定到对应版本的 GitHub 文件页。从 Mooncakes 打开「九项验收对照」「从原单选品」等链接时，可在 GitHub 阅读中文并定位到目标章节。相关平台问题见 [Mooncakes #210](https://github.com/moonbitlang/mooncakes.io/issues/210)。
+- 保留中文目录、正文、三个页内链接和 GitHub 旧中文锚点。新增版本、文件与章节检查。公开接口、打印字节、交易计算和备份格式不变。
+
 ## 0.4.5（2026-12-29）
 
 - README 保留中文目录和正文，使用 `#demo`、`#install` 和 `#ci-checks` 定位到三个英文标题。在 GitHub 上也保留旧的中文链接。详见 [Mooncakes 中文锚点问题](https://github.com/moonbitlang/mooncakes.io/issues/216)。
